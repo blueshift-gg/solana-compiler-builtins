@@ -9,6 +9,10 @@ mod int;
 mod mem;
 
 #[cfg(target_arch = "bpf")]
+pub use int::__divti3;
+#[cfg(target_arch = "bpf")]
+pub use int::__modti3;
+#[cfg(target_arch = "bpf")]
 pub use int::__multi3;
 #[cfg(target_arch = "bpf")]
 pub use int::__udivti3;

@@ -37,11 +37,13 @@
 //!
 //! The float operators (`a + b` and so on) lower to a direct `call` to the
 //! libcall; the conversions and the memory builtins' `dyn`/`fwd`/`bwd`/`eq`/
-//! `ne` scenarios use `callx` through a black-boxed function pointer.
+//! `ne` scenarios and the signed division and remainder scenarios use `callx`
+//! through a black-boxed function pointer.
 
 pub mod adddf3;
 pub mod bcmp;
 pub mod divdf3;
+pub mod divti3;
 pub mod fixunsdfdi;
 pub mod floatundidf;
 pub mod gedf2;
@@ -51,6 +53,7 @@ pub mod memcmp;
 pub mod memcpy;
 pub mod memmove;
 pub mod memset;
+pub mod modti3;
 pub mod muldf3;
 pub mod multi3;
 pub mod negdf2;
