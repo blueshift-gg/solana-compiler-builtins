@@ -8,27 +8,29 @@ namespace Builtins.Generated
 of the one `call`/`callx` in the timed window of its harness wrapper. See
 xtask/src/extract.rs for how it is found and checked. -/
 def entry : String → Option Nat
-  | "adddf3" => some 19174  -- call at slot 42
-  | "bcmp" => some 21315  -- callx at slot 3198
-  | "divdf3" => some 19493  -- call at slot 115
-  | "fixunsdfdi" => some 19743  -- callx at slot 183
-  | "floatundidf" => some 19767  -- callx at slot 242
-  | "gedf2" => some 19830  -- callx at slot 325
-  | "gtdf2" => some 19858  -- callx at slot 401
-  | "memcmp" => some 21398  -- callx at slot 535
-  | "memcpy" => some 21481  -- callx at slot 943
-  | "memmove" => some 21494  -- callx at slot 1570
-  | "memset" => some 21516  -- callx at slot 2181
-  | "muldf3" => some 19886  -- call at slot 2606
-  | "multi3" => some 20164  -- call at slot 2689
-  | "negdf2" => some 20200  -- callx at slot 2755
-  | "subdf3" => some 20205  -- call at slot 2828
-  | "udivti3" => some 20210  -- call at slot 2919
-  | "umodti3" => some 20765  -- call at slot 3026
+  | "adddf3" => some 19364  -- call at slot 42
+  | "bcmp" => some 22687  -- callx at slot 3372
+  | "divdf3" => some 19683  -- call at slot 115
+  | "divti3" => some 19933  -- callx at slot 204
+  | "fixunsdfdi" => some 20539  -- callx at slot 270
+  | "floatundidf" => some 20563  -- callx at slot 329
+  | "gedf2" => some 20626  -- callx at slot 412
+  | "gtdf2" => some 20654  -- callx at slot 488
+  | "memcmp" => some 22770  -- callx at slot 622
+  | "memcpy" => some 22853  -- callx at slot 1030
+  | "memmove" => some 22866  -- callx at slot 1657
+  | "memset" => some 22888  -- callx at slot 2268
+  | "modti3" => some 20682  -- callx at slot 2709
+  | "muldf3" => some 21258  -- call at slot 2780
+  | "multi3" => some 21536  -- call at slot 2863
+  | "negdf2" => some 21572  -- callx at slot 2929
+  | "subdf3" => some 21577  -- call at slot 3002
+  | "udivti3" => some 21582  -- call at slot 3093
+  | "umodti3" => some 22137  -- call at slot 3200
   | _ => none
 
 /-- The builtins `entry` knows, in registry order. -/
 def builtins : List String :=
-  ["adddf3", "bcmp", "divdf3", "fixunsdfdi", "floatundidf", "gedf2", "gtdf2", "memcmp", "memcpy", "memmove", "memset", "muldf3", "multi3", "negdf2", "subdf3", "udivti3", "umodti3"]
+  ["adddf3", "bcmp", "divdf3", "divti3", "fixunsdfdi", "floatundidf", "gedf2", "gtdf2", "memcmp", "memcpy", "memmove", "memset", "modti3", "muldf3", "multi3", "negdf2", "subdf3", "udivti3", "umodti3"]
 
 end Builtins.Generated

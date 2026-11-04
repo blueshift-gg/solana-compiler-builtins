@@ -1,6 +1,8 @@
 import Sbpf.Check
 import Builtins.Generated.Program
 import Builtins.Generated.Entries
+import Builtins.Divti3
+import Builtins.Modti3
 import Builtins.Multi3
 import Builtins.Udivti3
 import Builtins.Umodti3
@@ -23,7 +25,7 @@ import Builtins.Float.Gtdf2
 Used by `scripts/cu-bounds.sh` (`xtask cu-bounds`). Whether a spec is proved is
 `lean/proved.txt`'s business, not this file's: the float specs other than `negdf2` are
 pending (`sorry`), and their bounds are checked against the longest path by
-`spec-check` instead. -/
+`spec-check` instead. The `divti3` and `modti3` specs are pending too. -/
 
 open Sbpf Builtins
 
@@ -40,6 +42,8 @@ def specOf : (name : String) → Option (SpecOf name)
   | "multi3" => some ⟨_, multi3_verified⟩
   | "udivti3" => some ⟨_, udivti3_verified⟩
   | "umodti3" => some ⟨_, umodti3_verified⟩
+  | "divti3" => some ⟨_, divti3_verified⟩
+  | "modti3" => some ⟨_, modti3_verified⟩
   | "memcpy" => some ⟨_, Mem.memcpy_verified⟩
   | "memmove" => some ⟨_, Mem.memmove_verified⟩
   | "memset" => some ⟨_, Mem.memset_verified⟩
