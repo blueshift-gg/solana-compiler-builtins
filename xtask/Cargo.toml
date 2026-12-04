@@ -1,0 +1,17 @@
+[package]
+name = "xtask"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+description = "Developer tasks: CU baseline comparison against another revision"
+
+# Standalone: not a member of the root crate's (absent) workspace.
+[workspace]
+
+[dependencies]
+# The CU baseline format (host side of the harness).
+program-test = { path = "../program-test" }
+
+[profile.release]
+debug = 1

@@ -1,15 +1,96 @@
-NIGHTLY_TOOLCHAIN := nightly
+NIGHTLY_TOOLCHAIN := nightly-2026-11-24
 
-.PHONY: nightly-version format clippy program-test
+.PHONY: nightly-version format clippy program-test cu-bless fuzz cu-diff cu-check xtask-test program-test-weak fingerprint fingerprint-check
 
 nightly-version:
 	@echo $(NIGHTLY_TOOLCHAIN)
 
+# The CU baselines were produced with this sbpf-linker; another version can
+# change the bytes and every CU. Targets that build the harness check
+# `sbpf-linker --version` first: a mismatch fails the targets that write
+# baselines or references (cu-bless, fingerprint) and, when CI is set (GitHub
+# Actions sets CI=true), every target; otherwise it warns.
+SBPF_LINKER_VERSION := 0.2.8
+# $(call check_linker,fail|warn)
+define check_linker
+	@v=$$(sbpf-linker --version 2>/dev/null | head -n1 | awk '{print $$2}'); \
+	if [ "$$v" != "$(SBPF_LINKER_VERSION)" ]; then \
+		msg="sbpf-linker $${v:-not found}, expected $(SBPF_LINKER_VERSION) (cargo install sbpf-linker --version $(SBPF_LINKER_VERSION) --locked)"; \
+		if [ "$(1)" = fail ] || [ -n "$$CI" ]; then echo "error: $$msg" >&2; exit 1; fi; \
+		echo "warning: $$msg; bytes and CUs may differ from the committed ones" >&2; \
+	fi
+endef
+
 format:
 	@cargo +$(NIGHTLY_TOOLCHAIN) fmt --all -- --check
+	@cd program-test && cargo +$(NIGHTLY_TOOLCHAIN) fmt -- --check
+	@cd xtask && cargo +$(NIGHTLY_TOOLCHAIN) fmt -- --check
 
 clippy:
 	@cargo +$(NIGHTLY_TOOLCHAIN) clippy --all --all-features --all-targets -- -D warnings
+	@cd program-test && cargo +$(NIGHTLY_TOOLCHAIN) clippy --locked --all-targets -- -D warnings
+	@cd program-test && cargo +$(NIGHTLY_TOOLCHAIN) clippy --locked --release --target bpfel-unknown-none -Z build-std=core,alloc -- -D warnings
+	@cd xtask && cargo +$(NIGHTLY_TOOLCHAIN) clippy --locked --all-targets -- -D warnings
 
+# Differential fuzz iterations per builtin in `make program-test` (and CI).
+FUZZ_ITERS ?= 4096
+
+# Everything but the fuzzer in debug, then the fuzzer in release (it is
+# dominated by Mollusk, which is far faster optimized).
 program-test:
-	@cd program-test && cargo +$(NIGHTLY_TOOLCHAIN) build-bpf --locked && cargo test --locked
+	$(call check_linker,warn)
+	@cd program-test && cargo +$(NIGHTLY_TOOLCHAIN) build-bpf --locked && cargo test --locked -- --skip fuzz_all && FUZZ_ITERS=$(FUZZ_ITERS) cargo test --locked --release --test fuzz
+
+# Rewrite program-test/cu/*.txt with the CUs measured now.
+cu-bless:
+	$(call check_linker,fail)
+	@cd program-test && cargo +$(NIGHTLY_TOOLCHAIN) build-bpf --locked && CU_BLESS=1 cargo test --locked --test cu
+
+# Long differential fuzz run (CI runs $(FUZZ_ITERS) per builtin via program-test).
+fuzz:
+	$(call check_linker,warn)
+	@cd program-test && cargo +$(NIGHTLY_TOOLCHAIN) build-bpf --locked && FUZZ_ITERS=$${FUZZ_ITERS:-20000} cargo test --locked --release --test fuzz
+
+# Per-scenario CU of the working tree against BASE: make cu-diff BASE=<ref> [NAMES="divdf3 muldf3"]
+cu-diff:
+	@test -n "$(BASE)" || { echo "usage: make cu-diff BASE=<ref> [NAMES=\"name ...\"]" >&2; exit 2; }
+	@cargo xtask cu-diff $(BASE) $(NAMES)
+
+# The CU gate's check: fail if a baseline got worse against BASE (make cu-check BASE=<ref>).
+cu-check:
+	@test -n "$(BASE)" || { echo "usage: make cu-check BASE=<ref>" >&2; exit 2; }
+	@cargo xtask cu-check $(BASE)
+
+# xtask's unit tests (stable Rust, like `cargo xtask`).
+xtask-test:
+	@cd xtask && cargo test --locked --release
+
+program-test-weak:
+	$(call check_linker,warn)
+	@cd program-test && cargo +$(NIGHTLY_TOOLCHAIN) build-bpf --locked --features solana-compiler-builtins/weak-linkage
+
+PROGRAM_SO := program-test/target/bpfel-unknown-none/release/libprogram_test.so
+FINGERPRINT := program-test/fingerprint.txt
+
+fingerprint:
+	$(call check_linker,fail)
+	@cd program-test && cargo +$(NIGHTLY_TOOLCHAIN) build-bpf --locked
+	@scripts/fingerprint.sh $(PROGRAM_SO) > $(FINGERPRINT).tmp && mv $(FINGERPRINT).tmp $(FINGERPRINT)
+	@cat $(FINGERPRINT)
+
+fingerprint-check:
+	$(call check_linker,warn)
+	@test -f $(FINGERPRINT) || { echo "no reference: run 'make fingerprint' on your base revision first" >&2; exit 1; }
+	@cd program-test && cargo +$(NIGHTLY_TOOLCHAIN) build-bpf --locked
+	@scripts/fingerprint.sh $(PROGRAM_SO) > $(FINGERPRINT).new
+	@get() { grep "^$$1 " "$$2"; }; \
+	if [ "$$(get sha256 $(FINGERPRINT))" = "$$(get sha256 $(FINGERPRINT).new)" ]; then \
+		echo identical; rm -f $(FINGERPRINT).new; \
+	else \
+		echo "MISMATCH: the .so is not byte-identical; compare $(FINGERPRINT) with $(FINGERPRINT).new" >&2; \
+		if [ "$$(get insns $(FINGERPRINT))" = "$$(get insns $(FINGERPRINT).new)" ] && [ "$$(get data $(FINGERPRINT))" = "$$(get data $(FINGERPRINT).new)" ]; then \
+			echo "note: same instruction multiset and non-code bytes, but branch and call targets are not compared, so control flow may differ" >&2; \
+		fi; \
+		echo "hint: diff <(llvm-objdump -d --no-show-raw-insn BASE.so) <(llvm-objdump -d --no-show-raw-insn $(PROGRAM_SO))  (keep a copy of the base .so)" >&2; \
+		exit 1; \
+	fi

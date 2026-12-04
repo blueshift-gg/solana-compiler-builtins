@@ -1,0 +1,16 @@
+inf_operand 49
+nan_operand 39
+normal 93
+normal_tie_even 99
+overflow_inf 86
+snan_operand 39
+subnormal_operand 177
+subnormal_result 108
+underflow_zero 179
+vec_01 97
+vec_02 97
+vec_03 97
+vec_06 45
+vec_08 54
+worst_cu 205
+zero_operand 54

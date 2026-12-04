@@ -39,7 +39,7 @@ jobs:
       - name: Install sbpf linker (build from source)
         uses: taiki-e/install-action@3f74d7c16a4242f1c95561e98edc25d36adb4375 # v2.87.12
         with:
-          tool: sbpf-linker
+          tool: sbpf-linker@0.2.8
           fallback: cargo-install
 
       - name: Run tests

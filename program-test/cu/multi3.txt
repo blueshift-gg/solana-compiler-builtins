@@ -1,0 +1,4 @@
+negative 52
+overflow 52
+small 52
+wide 52

@@ -1,0 +1,15 @@
+exact_2p53 66
+max 66
+round_tie_even 66
+round_up 66
+small 66
+vec_02 66
+vec_03 66
+vec_05 66
+vec_06 66
+vec_07 66
+vec_09 66
+vec_12 66
+vec_13 66
+vec_14 66
+zero 11

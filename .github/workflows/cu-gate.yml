@@ -1,0 +1,40 @@
+name: CU gate
+
+# Separate from ci.yml so that toggling the label re-runs only this job.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+jobs:
+  cu_increase:
+    name: CU increase check
+    runs-on: ubuntu-latest
+    env:
+      BASE: origin/${{ github.base_ref }}
+    steps:
+      # Full history: the base branch (master, or the PR below in a stack) is
+      # compared as origin/<base>.
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Install stable Rust (xtask)
+        uses: dtolnay/rust-toolchain@stable
+      - name: Stable rustc version
+        id: rustc
+        run: echo "version=$(rustc +stable --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            xtask/target
+          key: ${{ runner.os }}-cargo-xtask-${{ steps.rustc.outputs.version }}-${{ hashFiles('xtask/Cargo.lock', 'program-test/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-xtask-${{ steps.rustc.outputs.version }}-
+      - name: CU diff (job summary)
+        run: cargo xtask cu-diff --markdown "$BASE" >> "$GITHUB_STEP_SUMMARY"
+      # Skipped while the cu-regression-ok label is present.
+      - name: Check CU baselines did not increase
+        if: ${{ !contains(github.event.pull_request.labels.*.name, 'cu-regression-ok') }}
+        run: cargo xtask cu-check "$BASE"

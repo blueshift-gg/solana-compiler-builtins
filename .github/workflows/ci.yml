@@ -3,8 +3,8 @@ name: CI
 on:
   push:
     branches: ["master"]
+  # Every PR, including one stacked on another PR's branch.
   pull_request:
-    branches: ["master"]
 
 env:
   CARGO_TERM_COLOR: always
@@ -45,7 +45,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ steps.nightly.outputs.version }}
-          components: clippy
+          components: clippy, rust-src
       - name: Run clippy
         run: make clippy
 
@@ -74,7 +74,38 @@ jobs:
       - name: Install sbpf linker (build from source)
         uses: taiki-e/install-action@v2
         with:
-          tool: sbpf-linker
+          tool: sbpf-linker@0.2.8
           fallback: cargo-install
+      # Scenarios and CU baselines in debug, then the differential fuzzer in
+      # release with FUZZ_ITERS per builtin (see the Makefile).
       - name: Run tests
         run: make program-test
+        env:
+          FUZZ_ITERS: 4096
+          RUST_LOG: error
+      - name: Build with weak linkage
+        run: make program-test-weak
+
+  xtask:
+    name: xtask tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install stable Rust (xtask)
+        uses: dtolnay/rust-toolchain@stable
+      - name: Stable rustc version
+        id: rustc
+        run: echo "version=$(rustc +stable --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+      # Same key as the CU gate's xtask build.
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            xtask/target
+          key: ${{ runner.os }}-cargo-xtask-${{ steps.rustc.outputs.version }}-${{ hashFiles('xtask/Cargo.lock', 'program-test/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-xtask-${{ steps.rustc.outputs.version }}-
+      - name: Run xtask tests
+        run: make xtask-test
