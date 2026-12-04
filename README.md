@@ -59,7 +59,7 @@ Without the feature, builtins are strong so a second definition will result in a
 
 ## Contributing
 
-Missing a compiler builtin or have an idea to improve performance? [Open an issue](https://github.com/blueshift-gg/solana-compiler-builtins/issues). Contributions are welcome!
+Missing a compiler builtin or have an idea to improve performance? [Open an issue](https://github.com/blueshift-gg/solana-compiler-builtins/issues). Contributions are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for the test and CU baseline workflow.
 
 ## License
 

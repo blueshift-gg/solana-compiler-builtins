@@ -1,0 +1,19 @@
+name: CU gate
+
+# Separate from ci.yml so that toggling the label re-runs only this job.
+on:
+  pull_request:
+    branches: ["master"]
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+jobs:
+  cu_increase:
+    name: CU increase check
+    runs-on: ubuntu-latest
+    if: ${{ !contains(github.event.pull_request.labels.*.name, 'cu-regression-ok') }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Check CU baselines did not increase
+        run: scripts/cu-increase-check.sh origin/${{ github.base_ref }}
