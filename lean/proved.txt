@@ -1,0 +1,110 @@
+# Theorems CI treats as fully proved.
+#
+# Format: one entry per line, "<Lean module> <theorem name>", e.g.
+#   Builtins.Divdf3 Builtins.divdf3_correct
+# Blank lines and lines starting with '#' are ignored; '#' after an entry
+# also starts a comment.
+#
+# scripts/lean-check.sh rejects any listed module that (transitively, through
+# modules of this project) contains `sorry`, `admit` or an `axiom` declaration,
+# and any listed theorem whose `#print axioms` goes beyond propext,
+# Classical.choice and Quot.sound. Specs not listed here may use `sorry`.
+#
+# A listed module must not contain pending specs: keep `sorry` specs in
+# separate files that no listed module imports.
+
+# run-until-return, function summaries, and the Satisfies baseline.
+Sbpf.Triple Sbpf.runDepth_zero
+Sbpf.Triple Sbpf.runDepth_lift
+Sbpf.Triple Sbpf.step_call
+Sbpf.Triple Sbpf.step_callx
+Sbpf.Triple Sbpf.Satisfies.call
+Sbpf.Triple Sbpf.Satisfies.mono
+Sbpf.Test.Triple Sbpf.Test.Triple.add5_satisfies
+Sbpf.Test.Triple Sbpf.Test.Triple.add5_not_add6
+Sbpf.Test.Triple Sbpf.Test.Triple.add5_not_cu2
+Sbpf.Test.Triple Sbpf.Test.Triple.twoFn_caller
+Sbpf.Test.Triple Sbpf.Test.Triple.add5_verified
+Sbpf.Test.Triple Sbpf.Test.Triple.loop_vac_not_verified
+Sbpf.Test.Triple Sbpf.Test.Triple.loop_capped_not_verified
+Sbpf.Test.Triple Sbpf.Test.Triple.add5_off_entry_not_verified
+
+# the verified VC generator and its tests.
+Sbpf.Symbolic Sbpf.wpInsn_sound
+Sbpf.Vcgen Sbpf.vcgen_sound
+Sbpf.Vcgen Sbpf.vcgen_verified
+Sbpf.Test.Vcgen Sbpf.Test.Vcgen.sl_ok
+Sbpf.Test.Vcgen Sbpf.Test.Vcgen.cnt_ok
+Sbpf.Test.Vcgen Sbpf.Test.Vcgen.callee_ok
+Sbpf.Test.Vcgen Sbpf.Test.Vcgen.caller_ok
+Sbpf.Test.Vcgen Sbpf.Test.Vcgen.caller_verified
+Sbpf.Test.Vcgen Sbpf.Test.Vcgen.snip_ok
+Sbpf.Test.Vcgen Sbpf.Test.Vcgen.snip_verified
+Sbpf.Symbolic Sbpf.readLE_writeLE_self8
+Sbpf.Symbolic Sbpf.readLE_writeLE_disjoint
+Sbpf.Symbolic Sbpf.readLE_writeLE_offsets
+Sbpf.Symbolic Sbpf.accOk_v3Regions
+Sbpf.Symbolic Sbpf.Syscall.body_keeps
+Sbpf.Symbolic Sbpf.Syscall.body_ok
+Sbpf.Test.Vcgen Sbpf.Test.Vcgen.ms_ok
+Sbpf.Test.Vcgen Sbpf.Test.Vcgen.callee_by_name
+Sbpf.Test.Vcgen Sbpf.Test.Vcgen.mul5_ok
+Sbpf.Symbolic Sbpf.and_mask_eq_setWidth
+
+# the first shipped builtins, against the extracted bytecode.
+Builtins.Multi3 Builtins.multi3_verified
+Builtins.Float.Negdf2 Builtins.Float.negdf2_verified
+
+# memory builtins (memcpy, memmove, memset, memcmp, bcmp).
+Builtins.Mem.Memset Builtins.Mem.memset_verified
+Builtins.Mem.Memcpy Builtins.Mem.memcpy_verified
+Builtins.Mem.Memmove Builtins.Mem.memmove_verified
+Builtins.Mem.Memcmp Builtins.Mem.memcmp_verified
+Builtins.Mem.Memcmp Builtins.Mem.memcmp_sign
+Builtins.Mem.Bcmp Builtins.Mem.bcmp_verified
+Builtins.Udivti3 Builtins.udivti3_verified
+Builtins.Umodti3 Builtins.umodti3_verified
+Builtins.Udivmod128 Builtins.Udivmod128.callEntry_divPre
+
+# Final wave: semantic no-vacuity checks (refuted from the run, Builtins/NoVacuity.lean).
+Builtins.NoVacuity Sbpf.Satisfies.refute
+Builtins.NoVacuity Sbpf.Satisfies.refute_post
+Builtins.NoVacuity Sbpf.Satisfies.refute_cu
+Builtins.Multi3 Builtins.multi3_cu_exact
+Builtins.Multi3 Builtins.multi3_run_example
+Builtins.Multi3 Builtins.multi3_not_wrong_post
+Builtins.Multi3 Builtins.multi3_not_cu35
+Builtins.Float.Negdf2 Builtins.Float.negdf2_cu_exact
+Builtins.Float.Negdf2 Builtins.Float.negdf2_not_wrong_post
+Builtins.Float.Negdf2 Builtins.Float.negdf2_not_cu3
+Builtins.Mem.Memset Builtins.Mem.memset_cu_exact
+Builtins.Mem.Memset Builtins.Mem.memset_not_wrong_byte
+Builtins.Mem.Memset Builtins.Mem.memset_not_tight_inline
+Builtins.Mem.Memset Builtins.Mem.memset_not_tight_sys
+Builtins.Mem.Memcpy Builtins.Mem.memcpy_cu_exact
+Builtins.Mem.Memcpy Builtins.Mem.memcpy_not_wrong_byte
+Builtins.Mem.Memcpy Builtins.Mem.memcpy_not_tight_inline
+Builtins.Mem.Memcpy Builtins.Mem.memcpy_not_tight_sys
+Builtins.Mem.Memcpy Builtins.Mem.memcpy_not_tight_same
+Builtins.Mem.Memmove Builtins.Mem.memmove_cu_exact
+Builtins.Mem.Memmove Builtins.Mem.memmove_not_wrong_byte
+Builtins.Mem.Memmove Builtins.Mem.memmove_not_tight2
+Builtins.Mem.Memmove Builtins.Mem.memmove_not_tight_sys
+Builtins.Mem.Memcmp Builtins.Mem.memcmp_cu_straight
+Builtins.Mem.Memcmp Builtins.Mem.memcmp_cu_byte1
+Builtins.Mem.Memcmp Builtins.Mem.memcmp_not_wrong_post
+Builtins.Mem.Memcmp Builtins.Mem.memcmp_not_tight_zero
+Builtins.Mem.Memcmp Builtins.Mem.memcmp_not_tight_sys
+Builtins.Mem.Memcmp Builtins.Mem.memcmp_not_tight_byte
+Builtins.Mem.Bcmp Builtins.Mem.bcmp_cu_straight
+Builtins.Mem.Bcmp Builtins.Mem.bcmp_cu_byte1
+Builtins.Mem.Bcmp Builtins.Mem.bcmp_not_wrong_post
+Builtins.Mem.Bcmp Builtins.Mem.bcmp_not_tight_zero
+Builtins.Mem.Bcmp Builtins.Mem.bcmp_not_tight_sys
+Builtins.Mem.Bcmp Builtins.Mem.bcmp_not_tight_byte
+Builtins.Udivti3Worst Builtins.Udivti3.Worst.cu
+Builtins.Udivti3Worst Builtins.udivti3_not_cu_240
+Builtins.Udivti3Worst Builtins.udivti3_not_wrong_post
+Builtins.Umodti3Worst Builtins.Umodti3.Worst.cu
+Builtins.Umodti3Worst Builtins.umodti3_not_cu_246
+Builtins.Umodti3Worst Builtins.umodti3_not_wrong_post

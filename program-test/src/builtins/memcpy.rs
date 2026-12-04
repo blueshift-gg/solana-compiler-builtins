@@ -14,7 +14,8 @@
 //!   equal pointers. The scenarios ([`SAME_LENGTHS`]) are inline lengths,
 //!   where they happen to work. Above the inline threshold the call aborts
 //!   in `sol_memcpy_` ("Overlapping copy"): those cases ([`faults`]) are not
-//!   scenarios (no CU line) but are checked to abort by `tests/cu.rs`.
+//!   scenarios (no CU line) but are checked to abort, by `tests/cu.rs`,
+//!   `xtask extract --verify` and `xtask difftest`.
 //! - `fixed_<n>` (`SUB_FIXED`): calls an `#[inline(never)]` wrapper around
 //!   `ptr::copy_nonoverlapping` with a compile-time `n`, which LLVM expands
 //!   inline for small `n` (and otherwise lowers to a `memcpy` call). It times
@@ -182,7 +183,9 @@ pub fn scenarios() -> Vec<Scenario> {
 /// The `same_ptr_<n>` calls that abort: `src == dst` with `n` above the
 /// inline threshold, which `sol_memcpy_` rejects ("Overlapping copy"). Not
 /// [`scenarios`]: they have no CU and no result. `tests/cu.rs` checks that
-/// each aborts with that error.
+/// each aborts with that error, `xtask extract --verify` that the Lean model
+/// and the reference VM fault alike on the direct call, and `xtask difftest`
+/// that they agree on the whole run.
 #[cfg(not(target_arch = "bpf"))]
 pub fn faults() -> Vec<Scenario> {
     SAME_FAULT_LENGTHS

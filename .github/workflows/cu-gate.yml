@@ -1,6 +1,7 @@
 name: CU gate
 
-# Separate from ci.yml so that toggling the label re-runs only this job.
+# Separate from ci.yml so that toggling a label re-runs only these jobs:
+# cu-regression-ok skips the CU check, proved-removal-ok the proved.txt check.
 on:
   pull_request:
     types: [opened, synchronize, reopened, labeled, unlabeled]
@@ -38,3 +39,31 @@ jobs:
       - name: Check CU baselines did not increase
         if: ${{ !contains(github.event.pull_request.labels.*.name, 'cu-regression-ok') }}
         run: cargo xtask cu-check "$BASE"
+
+  proved_kept:
+    name: Proved theorems kept
+    runs-on: ubuntu-latest
+    if: ${{ !contains(github.event.pull_request.labels.*.name, 'proved-removal-ok') }}
+    env:
+      BASE: origin/${{ github.base_ref }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Install stable Rust (xtask)
+        uses: dtolnay/rust-toolchain@stable
+      - name: Stable rustc version
+        id: rustc
+        run: echo "version=$(rustc +stable --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            xtask/target
+          key: ${{ runner.os }}-cargo-xtask-${{ steps.rustc.outputs.version }}-${{ hashFiles('xtask/Cargo.lock', 'program-test/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-xtask-${{ steps.rustc.outputs.version }}-
+      - name: Check lean/proved.txt lost no theorems
+        run: cargo xtask proved-check "$BASE"

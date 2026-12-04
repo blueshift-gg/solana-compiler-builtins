@@ -116,3 +116,73 @@ jobs:
           echo "FLOAT_MODEL_DRAWS=$draws" >> "$GITHUB_ENV"
       - name: Float model sweep
         run: make float-model
+
+  difftest:
+    name: difftest
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+      - name: Get nightly toolchain version
+        id: nightly
+        run: echo "version=$(make nightly-version)" >> "$GITHUB_OUTPUT"
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.nightly.outputs.version }}
+          components: rust-src
+      - name: Install stable Rust (xtask)
+        uses: dtolnay/rust-toolchain@stable
+      - name: Stable rustc version
+        id: rustc
+        run: echo "version=$(rustc +stable --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+      # The xtask build key of ci.yml.
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            xtask/target
+          key: ${{ runner.os }}-cargo-xtask-${{ steps.rustc.outputs.version }}-${{ hashFiles('xtask/Cargo.lock', 'program-test/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-xtask-${{ steps.rustc.outputs.version }}-
+      - name: Install sbpf linker (build from source)
+        uses: taiki-e/install-action@v2
+        with:
+          tool: sbpf-linker@0.2.8
+          fallback: cargo-install
+      - name: Install elan
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/v4.5.0/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      # The Lean model key of ci.yml's difftest job.
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.elan/toolchains
+            lean/.lake
+          key: ${{ runner.os }}-lean-model-${{ hashFiles('lean/lean-toolchain', 'lean/lakefile.toml', 'lean/**/*.lean') }}
+          restore-keys: |
+            ${{ runner.os }}-lean-model-
+      - name: Pick seed
+        run: |
+          # xtask takes a decimal seed; a 0x-hex input is converted.
+          seed=$(printf '%u' "${INPUT_SEED:-0x$(openssl rand -hex 8)}")
+          cases=$((300000 * ${INPUT_SCALE:-1}))
+          repro="DIFFTEST_SEED=$seed DIFFTEST_CASES=$cases make difftest"
+          echo "::notice title=difftest seed::$repro"
+          {
+            echo "### difftest"
+            echo
+            echo "Reproduce with (on x86_64 to compare the JIT too):"
+            echo
+            echo "    $repro"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "DIFFTEST_SEED=$seed" >> "$GITHUB_ENV"
+          echo "DIFFTEST_CASES=$cases" >> "$GITHUB_ENV"
+      # ubuntu-latest is x86_64, so the JIT is compared as well; fail if not.
+      - name: Differential test
+        run: |
+          test "$(uname -m)" = x86_64 || { echo "difftest needs an x86_64 runner for the JIT"; exit 1; }
+          make difftest DIFFTEST_FLAGS=--require-jit

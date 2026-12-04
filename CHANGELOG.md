@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - A compute-unit (CU) test suite (`program-test`) with per-builtin baselines in `program-test/cu/`.
+- Lean 4 proofs (`lean/`) that the canonical test build's bytecode of nine builtins meets its spec; see the README.
 
 ### Changed
 

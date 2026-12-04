@@ -7,7 +7,7 @@
 //! fuzz generator produce `d == 0`. `run` uses `checked_div`, which compiles to
 //! the same zero test plus the libcall, and fails the instruction instead of
 //! panicking if a malformed payload carries `d == 0`. The zero-divisor path is
-//! not covered by these black-box tests.
+//! covered by the Lean spec, not by these black-box tests.
 //!
 //! The scenarios and the fuzz generator are shared with `umodti3`: both
 //! builtins are `udivmod128` underneath, so their names are the paths through
@@ -65,6 +65,7 @@ pub const CASES: &[(&str, u128, u128, u128, u128)] = &[
     ("divlu_max_corrections", 0x4000_0000_7FFF_FFFE_FFFF_FFFF_FFFF_FFFF, 0x4000_0000_7FFF_FFFF, 0xFFFF_FFFF_FFFF_FFFF, 0x4000_0000_7FFF_FFFE),
     // The most CUs an adversarial search found (both on the `QU64` path): the first is the
     // worst input for `__udivti3` (241 CU in the function), the second for `__umodti3` (247).
+    // The proved bounds are 283 and 287 (the longest syntactic paths).
     ("worst_cu_udiv", 0xFB60_C9BC_A195_3ABB_69D3_CC6D_5BC6_93B2, 0x4FCB_3349_FD35_0477_EB19_5AD3, 0x3_267D_3373, 0x4FBF_E418_5E5F_4763_0743_BDE9),
     ("worst_cu_umod", 0xE770_657D_EAEE_0D6E_5B9D_A726_184E_4582, 0x4CB7_C540_7E6C_D88B_5FE0_EC7E, 0x3_044A_1FCF, 0x1F8D_F67E_0DF5_ADA7_005F_C9A0),
     ("vec_19", 0x20_0000_0000_0000_0000_0000_6079, 0x10_0000_0000_0000_0000_0000_3039, 0x2, 0x7),
