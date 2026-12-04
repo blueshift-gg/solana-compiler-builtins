@@ -67,7 +67,7 @@ If the generated code should not change, use `make fingerprint` on the base revi
 
 `lean/` proves, in Lean 4 (core and Std only, toolchain pinned in `lean/lean-toolchain`), that the sBPF v3 bytes of the builtins in the canonical `program-test` build meet their specs on every input. Each proved builtin has a theorem `<name>_verified : Verified program entry spec` (`lean/Sbpf/Triple.lean`). It says that from every call entry meeting the spec's `pre`, the run returns to the caller without a fault, `post` holds, the ABI is kept (`AbiOk` in `lean/Sbpf/Abi.lean`: `r6`–`r9` and `r10` restored, the frame popped, no memory written outside the spec's `writes` and the callee's own stack frame), and at most `cuBound` CUs are used. `Verified` also requires the spec to be met by a real call entry (`Feasible`) and the bound not to read the CU meter (`CuIndep`), so a spec cannot be proved by being vacuous.
 
-`lean/proved.txt` lists the theorems CI treats as proved: `__multi3`, `__negdf2`, `memcpy`, `memmove`, `memset`, `memcmp`, `bcmp`, `__udivti3` and `__umodti3`. The other float builtins have specs with pending proofs (see "Picking up a pending float proof").
+`lean/proved.txt` lists the theorems CI treats as proved: `__multi3`, `__negdf2`, `__floatundidf`, `__fixunsdfdi`, `__gedf2`, `__gtdf2`, `memcpy`, `memmove`, `memset`, `memcmp`, `bcmp`, `__udivti3` and `__umodti3`. `__adddf3`, `__subdf3`, `__muldf3` and `__divdf3` have specs with pending proofs (see "Picking up a pending float proof").
 
 | Command | What it does |
 | --- | --- |

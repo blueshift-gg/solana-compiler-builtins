@@ -12,7 +12,7 @@ import Builtins.Float.Gtdf2
 /-!
 # `lake exe spec-check`: the float builtins' bytecode against their specs
 
-A test of the pending specs (`Builtins/Float/*.lean`), not a proof. For each of the
+A test of the float specs (`Builtins/Float/*.lean`), not a proof. For each of the
 eight float builtins it checks two things.
 
 1. **The CU bound is the longest path.** The CFG from the entry (in
