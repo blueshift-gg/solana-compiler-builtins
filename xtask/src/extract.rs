@@ -1297,12 +1297,9 @@ pub fn cu_bounds(cu_dir: &Path, proved: &Path, exe: &Path) -> Result<(), String>
             .ok_or_else(|| format!("{}: no entry in the generated files", b.name))?;
         let base = std::fs::read_to_string(cu_dir.join(format!("{}.txt", b.name)))
             .map_err(|e| format!("{}/{}.txt: {e}", cu_dir.display(), b.name))?;
-        let base: BTreeMap<&str, u64> = base
-            .lines()
-            .filter_map(|l| {
-                let (n, c) = l.rsplit_once(' ')?;
-                Some((n, c.parse().ok()?))
-            })
+        let base: BTreeMap<String, u64> = program_test::host::baseline::parse(&base)
+            .map_err(|e| format!("{}/{}.txt: {e}", cu_dir.display(), b.name))?
+            .into_iter()
             .collect();
         let mut names = Vec::new();
         let mut input = Vec::new();

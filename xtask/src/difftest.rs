@@ -842,13 +842,11 @@ pub fn harness_case(name: String, entry: u64, data: &[u8]) -> Case {
 
 /// Baseline CU of each scenario from program-test/cu/<name>.txt.
 fn baselines(dir: &Path, name: &str) -> BTreeMap<String, u64> {
-    std::fs::read_to_string(dir.join(format!("{name}.txt")))
-        .unwrap_or_default()
-        .lines()
-        .filter_map(|l| {
-            let (n, c) = l.rsplit_once(' ')?;
-            Some((n.to_string(), c.parse().ok()?))
-        })
+    let path = dir.join(format!("{name}.txt"));
+    let text = std::fs::read_to_string(&path).unwrap_or_default();
+    program_test::host::baseline::parse(&text)
+        .unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+        .into_iter()
         .collect()
 }
 

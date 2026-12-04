@@ -1,5 +1,6 @@
 //! Developer tasks, run as `cargo xtask <task>` from the repository root.
-//! `cu-check` and `cu-diff`: see `cu.rs`; `difftest`: see `difftest.rs`;
+//! `cu-check` and `cu-diff`: see `cu.rs`; `proved-check`: see `proved.rs`;
+//! `difftest`: see `difftest.rs`;
 //! `extract` and `cu-bounds`: see `extract.rs`.
 
 mod cu;
@@ -8,12 +9,14 @@ mod elf;
 mod extract;
 mod generate;
 mod git;
+mod proved;
 mod vm;
 
 use std::path::{Path, PathBuf};
 
 const USAGE: &str = "usage: xtask cu-check <base-ref>
        xtask cu-diff [--markdown] <base-ref> [name...]
+       xtask proved-check <base-ref>
        xtask difftest [--cases N] [--seed S] [--jobs J] [--builtins] [--fuzz F]
                       [--regressions] [--require-jit] [--sbpf-run PATH] [--so PATH]
        xtask extract [--verify] [--so PATH] [--out DIR] [--sbpf-check PATH]
@@ -29,6 +32,9 @@ cu-diff: per scenario of program-test/cu/<name>.txt (default: every file on eith
   the sum over the scenarios present on both sides
   --markdown      only the new, removed and changed scenarios and each such file's
                   sums, as Markdown tables (\"No changes.\" if none)
+
+proved-check: fail if a theorem listed in lean/proved.txt at <base-ref> is no longer
+  listed in the working tree (compared by name; new entries do not count)
 
 difftest:
   --cases N       generated cases (default 0 unless no other mode is given: 10000)
@@ -66,6 +72,7 @@ fn main() {
     match args.first().map(String::as_str) {
         Some("cu-check") => cu_check_main(&root, &args[1..]),
         Some("cu-diff") => cu_diff_main(&root, &args[1..]),
+        Some("proved-check") => proved_check_main(&root, &args[1..]),
         Some("difftest") => difftest_main(&root, &args[1..]),
         Some("extract") => extract_main(&root, &args[1..]),
         Some("cu-bounds") => cu_bounds_main(&root, &args[1..]),
@@ -98,6 +105,21 @@ fn cu_check_main(root: &Path, args: &[String]) {
         Ok(false) => std::process::exit(1),
         Err(e) => {
             eprintln!("cu-check: {e}");
+            std::process::exit(2)
+        }
+    }
+}
+
+fn proved_check_main(root: &Path, args: &[String]) {
+    let [base] = args else {
+        usage_exit("proved-check takes one argument, the base ref")
+    };
+    require_commit(root, base);
+    match proved::check_main(root, base) {
+        Ok(true) => {}
+        Ok(false) => std::process::exit(1),
+        Err(e) => {
+            eprintln!("proved-check: {e}");
             std::process::exit(2)
         }
     }

@@ -139,7 +139,7 @@ Proved theorems may rest only on the kernel and `propext`, `Classical.choice` an
 
 `scripts/lean-check.sh` (run by `make lean` and CI) enforces this for every theorem in `lean/proved.txt`. It builds each listed module, rejects one that contains `sorry`, `admit` or an `axiom` declaration (itself or any project module it imports), checks that each theorem is defined in its listed module, and runs `#print axioms` on it, failing on anything beyond the three. A module listed there must not import a file with a pending `sorry`, so pending specs live in files of their own.
 
-`lean-check.sh` only checks the theorems that are listed, so removing a line would let its proof go back to `sorry` with CI green. On pull requests the `Proved theorems kept` job (`.github/workflows/cu-gate.yml`) runs `scripts/proved-check.sh origin/<base>`, which fails if a theorem listed in `lean/proved.txt` on the base branch is no longer listed (compared by theorem name, so moving one to another module is fine). If a removal is intended, explain it in the PR and add the `proved-removal-ok` label, which skips the job.
+`lean-check.sh` only checks the theorems that are listed, so removing a line would let its proof go back to `sorry` with CI green. On pull requests the `Proved theorems kept` job (`.github/workflows/cu-gate.yml`) runs `cargo xtask proved-check origin/<base>` (`make proved-check BASE=<ref>` locally), which fails if a theorem listed in `lean/proved.txt` on the base branch is no longer listed (compared by theorem name, so moving one to another module is fine). If a removal is intended, explain it in the PR and add the `proved-removal-ok` label, which skips the job.
 
 ### Picking up a pending float proof
 

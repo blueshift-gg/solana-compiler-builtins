@@ -1,6 +1,6 @@
 NIGHTLY_TOOLCHAIN := nightly-2026-11-24
 
-.PHONY: nightly-version format clippy program-test cu-bless fuzz float-model cu-diff cu-check xtask-test program-test-weak fingerprint fingerprint-check lean difftest extract extract-verify cu-bounds
+.PHONY: nightly-version format clippy program-test cu-bless fuzz float-model cu-diff cu-check proved-check xtask-test program-test-weak fingerprint fingerprint-check lean difftest extract extract-verify cu-bounds
 
 nightly-version:
 	@echo $(NIGHTLY_TOOLCHAIN)
@@ -67,6 +67,11 @@ cu-diff:
 cu-check:
 	@test -n "$(BASE)" || { echo "usage: make cu-check BASE=<ref>" >&2; exit 2; }
 	@cargo xtask cu-check $(BASE)
+
+# The CU gate's proved.txt check: fail if a theorem listed at BASE is gone (make proved-check BASE=<ref>).
+proved-check:
+	@test -n "$(BASE)" || { echo "usage: make proved-check BASE=<ref>" >&2; exit 2; }
+	@cargo xtask proved-check $(BASE)
 
 # xtask's unit tests (stable Rust, like `cargo xtask`).
 xtask-test:
