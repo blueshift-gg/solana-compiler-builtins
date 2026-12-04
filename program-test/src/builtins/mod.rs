@@ -14,7 +14,7 @@
 //! Every baseline is the cost of the instructions between two
 //! `sol_remaining_compute_units` syscalls (`call` to murmur3 hash
 //! `0xEDEF5AEE`, shown by `llvm-objdump` as `call -0x1210a512`) minus
-//! [`CALIBRATION`]. Tools that read the program's disassembly
+//! [`CALIBRATION`]. Tools that read the program's disassembly (`xtask extract`)
 //! rely on this contract:
 //!
 //! - The builtin is the only `call` or `callx` between the two syscalls.
@@ -22,12 +22,18 @@
 //!   moves, spills and reloads, and in `udivti3`/`umodti3` the zero-divisor
 //!   test that `/` and `%` emit. `_harness` is the one window with no call.
 //! - A `callx` target is an `lddw` constant (the symbol's address) that was
-//!   stored to a stack slot before the first syscall, through `black_box`,
-//!   and is reloaded from that slot inside the window.
+//!   stored to a stack slot through `black_box` before the first syscall. It
+//!   reaches the `callx` register only through stack spills and reloads
+//!   (`stxdw`/`ldxdw` on `r10`) and register moves, possibly reloaded before
+//!   the window into a callee-saved register, or spilled again inside it
+//!   with the other inputs.
 //! - `fixed_*` windows of the memory builtins call the `#[inline(never)]`
 //!   `fixed::<N>` wrapper (chosen by `n` before the window), not the
 //!   builtin. The intrinsic is expanded inside the wrapper and may itself
 //!   call the builtin for large `N`.
+//!
+//! `xtask extract` (xtask/src/extract.rs) checks all of this on a traced run
+//! of every scenario and fails if any window deviates.
 //!
 //! The float operators (`a + b` and so on) lower to a direct `call` to the
 //! libcall; the conversions and the memory builtins' `dyn`/`fwd`/`bwd`/`eq`/

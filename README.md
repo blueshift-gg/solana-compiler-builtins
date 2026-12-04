@@ -39,6 +39,10 @@ Results:
 
 Also run `make program-test-weak` to check the `weak-linkage` build.
 
+## Proofs
+
+`lean/` proves in Lean 4 that the sBPF v3 bytecode of the canonical `program-test` build (pinned nightly, `sbpf-linker` 0.2.8, fat LTO, `codegen-units = 1`, overflow checks on) of `__multi3`, `__negdf2`, `memcpy`, `memmove`, `memset`, `memcmp`, `bcmp`, `__udivti3` and `__umodti3` meets its spec for every input that satisfies the spec's precondition. That covers the result, return to the caller, the calling convention and a compute-unit bound. The other float builtins have specs with proofs pending. The proofs rest on a trusted base: Lean's kernel with its three standard axioms; the Lean sBPF v3 model and syscall specs, which are differentially tested against `solana-sbpf` 0.23.0 and `solana-syscalls` 4.3.0 but not proved; the extraction of the bytes from the canonical build (pinned nightly and `sbpf-linker`; CI regenerates them and fails on a difference); and the specs themselves. The crate ships source, so the bytecode in your program comes from your build: built with another toolchain or other flags, it is not covered. Some preconditions are obligations on the caller, such as `memcpy`'s non-overlapping ranges: `dst == src` with `n > 2` aborts in the VM, although LLVM's `llvm.memcpy` contract allows equal pointers, so a program whose codegen emits `memcpy(p, p, n)` would abort. [CONTRIBUTING.md](CONTRIBUTING.md#proofs-lean) lists them, along with the proof workflow and how to pick up a pending proof.
+
 ## Overriding a builtin
 
 Enable the `weak-linkage` feature to declare the builtins `weak_odr`. You can then replace any of them by defining the same symbol in your program or in one of its dependencies, as LLVM takes a strong definition over a weak one:

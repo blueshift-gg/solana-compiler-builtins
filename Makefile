@@ -1,15 +1,15 @@
 NIGHTLY_TOOLCHAIN := nightly-2026-11-24
 
-.PHONY: nightly-version format clippy program-test cu-bless fuzz float-model cu-diff cu-check xtask-test program-test-weak fingerprint fingerprint-check
+.PHONY: nightly-version format clippy program-test cu-bless fuzz float-model cu-diff cu-check xtask-test program-test-weak fingerprint fingerprint-check lean difftest extract extract-verify cu-bounds
 
 nightly-version:
 	@echo $(NIGHTLY_TOOLCHAIN)
 
-# The CU baselines were produced with this sbpf-linker; another version can
-# change the bytes and every CU. Targets that build the harness check
-# `sbpf-linker --version` first: a mismatch fails the targets that write
-# baselines or references (cu-bless, fingerprint) and, when CI is set (GitHub
-# Actions sets CI=true), every target; otherwise it warns.
+# The CU baselines and lean/Builtins/Generated were produced with this
+# sbpf-linker; another version can change the bytes and every CU. Targets that
+# build the harness check `sbpf-linker --version` first: a mismatch fails the
+# targets that write committed files (cu-bless, extract, fingerprint) and, when
+# CI is set (GitHub Actions sets CI=true), every target; otherwise it warns.
 SBPF_LINKER_VERSION := 0.2.8
 # $(call check_linker,fail|warn)
 define check_linker
@@ -101,3 +101,45 @@ fingerprint-check:
 		echo "hint: diff <(llvm-objdump -d --no-show-raw-insn BASE.so) <(llvm-objdump -d --no-show-raw-insn $(PROGRAM_SO))  (keep a copy of the base .so)" >&2; \
 		exit 1; \
 	fi
+
+# Build the Lean proofs and enforce the no-sorry/axiom rules on lean/proved.txt.
+lean:
+	@cd lean && lake build && ../scripts/lean-check.sh
+
+# Differential test of the Lean model (lean/Sbpf) against solana-sbpf 0.23.0:
+# the regression cases, DIFFTEST_CASES generated cases, and every builtin
+# scenario of the harness .so (see xtask/src/difftest.rs). On x86_64 the JIT
+# is compared too.
+DIFFTEST_CASES ?= 10000
+DIFFTEST_SEED ?= 1
+# e.g. --require-jit (CI on x86_64)
+DIFFTEST_FLAGS ?=
+
+difftest:
+	$(call check_linker,warn)
+	@cd program-test && cargo +$(NIGHTLY_TOOLCHAIN) build-bpf --locked
+	@cd lean && lake build sbpf-run
+	@cd xtask && cargo run --locked --release -- difftest --regressions --cases $(DIFFTEST_CASES) --seed $(DIFFTEST_SEED) --builtins $(DIFFTEST_FLAGS)
+
+# Regenerate lean/Builtins/Generated/{Program,Entries}.lean (the harness .so's text and
+# each builtin's entry slot) from a fresh build; see xtask/src/extract.rs. Commit the
+# result: CI rebuilds, regenerates and fails on any difference.
+extract:
+	$(call check_linker,fail)
+	@cd program-test && cargo +$(NIGHTLY_TOOLCHAIN) build-bpf --locked
+	@cd xtask && cargo run --locked --release -- extract
+
+# Without writing: fail if lean/Builtins/Generated is stale, then run every
+# non-fixed scenario of every builtin from its generated entry in the Lean model
+# (sbpf-check) and the reference VM; both must agree and give the expected result.
+extract-verify:
+	$(call check_linker,warn)
+	@cd program-test && cargo +$(NIGHTLY_TOOLCHAIN) build-bpf --locked
+	@cd lean && lake build sbpf-check
+	@cd xtask && cargo run --locked --release -- extract --verify
+
+# Each builtin's spec CU bound (lean/CuBound.lean) next to its CU on every
+# non-fixed scenario and the program-test/cu baseline; fails if a CU exceeds
+# its bound. Needs the proofs built (make lean). See scripts/cu-bounds.sh.
+cu-bounds:
+	@scripts/cu-bounds.sh

@@ -6,7 +6,7 @@ license = "MIT"
 description = "Solana compiler builtins"
 repository = "https://github.com/blueshift-gg/solana-compiler-builtins"
 keywords = ["solana", "sbpf", "builtins", "no-std"]
-# The crate is src/ only; program-test/ and scripts/ are dev tooling.
+# The crate is src/ only; lean/, program-test/, xtask/, docs/ and scripts/ are dev tooling.
 include = ["src/**", "README.md", "CHANGELOG.md", "LICENSE*", "Cargo.toml"]
 
 [features]

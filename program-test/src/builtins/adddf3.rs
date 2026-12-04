@@ -68,7 +68,8 @@ fn rows() -> Vec<Row> {
         ("underflow_zero", MIN_SUB, -MIN_SUB, Some(0)),
         ("snan_operand", SNAN, 1.0, Some(0x7FF8_0000_0000_0000)),
         ("zero_operand", 2.5, 0.0, Some(0x4004_0000_0000_0000)),
-        // The longest path measured: two subnormals of opposite signs, exact difference.
+        // The longest path measured (review of the Lean spec): two subnormals of opposite
+        // signs, exact difference.
         ("worst_cu", f(0x4), f(0x8000_0000_0000_0002), Some(2)),
     ]
 }
