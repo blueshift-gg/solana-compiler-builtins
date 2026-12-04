@@ -2,7 +2,8 @@
 # Usage: scripts/cu-diff.sh <base-ref> [name...]
 #
 # Prints, for each scenario of program-test/cu/<name>.txt, `name  base  head
-# delta` comparing the working tree with <base-ref>, then the per-file sum.
+# delta` comparing the working tree with <base-ref>, then the per-file sum and the sum over the scenarios present on both sides
+# (`sum (common)`).
 # `new` / `removed` mark a scenario present on one side only (a missing side
 # counts as 0 in the sum). Without names, every baseline file on either side
 # is compared. Works with bash 3.2 (macOS) and Linux.
@@ -58,13 +59,15 @@ for name in "${names[@]}"; do
                 for (n in seen) {
                     if (!(n in old)) { printf "%-28s %8s %8d %8s\n", n, "new", cur[n], "new"; sh += cur[n] }
                     else if (!(n in cur)) { printf "%-28s %8d %8s %8s\n", n, old[n], "removed", "removed"; sb += old[n] }
-                    else { printf "%-28s %8d %8d %+8d\n", n, old[n], cur[n], cur[n] - old[n]; sb += old[n]; sh += cur[n] }
+                    else { printf "%-28s %8d %8d %+8d\n", n, old[n], cur[n], cur[n] - old[n]; sb += old[n]; sh += cur[n]; cb += old[n]; ch += cur[n] }
                 }
                 printf "~sum %8d %8d %+8d\n", sb, sh, sh - sb
+                printf "~csum %8d %8d %+8d\n", cb, ch, ch - cb
             }
         ' <(printf '%s\n' "$base_text") "$head_file"
     )
     echo "== $name"
-    echo "$out" | grep -v '^~sum ' | LC_ALL=C sort
+    echo "$out" | grep -v '^~c\?sum ' | LC_ALL=C sort
     echo "$out" | grep '^~sum ' | sed 's/^~sum /sum                         /'
+    echo "$out" | grep '^~csum ' | sed 's/^~csum /sum (common)                /'
 done

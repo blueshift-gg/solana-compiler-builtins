@@ -7,7 +7,7 @@
 //! fuzz generator produce `d == 0`. `run` uses `checked_div`, which compiles to
 //! the same zero test plus the libcall, and fails the instruction instead of
 //! panicking if a malformed payload carries `d == 0`. The zero-divisor path is
-//! covered by the Lean spec, not by these black-box tests.
+//! not covered by these black-box tests.
 //!
 //! The scenarios and the fuzz generator are shared with `umodti3`: both
 //! builtins are `udivmod128` underneath, so their names are the paths through

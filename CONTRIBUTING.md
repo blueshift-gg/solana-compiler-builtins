@@ -4,6 +4,8 @@
 
 Each builtin has one source file under `src/{mem,int,float}/` and one test module under `program-test/src/builtins/`. Its compute-unit (CU) cost is recorded in `program-test/cu/<name>.txt`, one `name cu` line per scenario, sorted. CI compares them exactly.
 
+The baselines come from `sbpf-linker` 0.2.8 (`cargo install sbpf-linker --version 0.2.8 --locked`); another version can change every CU and byte. The `make` targets that build the harness check `sbpf-linker --version`: a mismatch fails `cu-bless` and `fingerprint`, and only warns for the others unless `CI` is set, as on GitHub Actions, where it fails.
+
 1. Edit `src/<group>/<name>.rs`.
 2. Run `make program-test`. It builds the test program, runs the scenarios in Mollusk, checks results against the host's answers, compares CUs with the baselines and then runs the differential fuzzer in release mode (4096 iterations per builtin, as in CI; a few seconds). A CU change fails `cu_baselines` and prints a table of `baseline -> measured (delta)`.
 3. If the change is intended, run `make cu-bless` and commit the updated `program-test/cu/<name>.txt`.
@@ -13,7 +15,7 @@ Each builtin has one source file under `src/{mem,int,float}/` and one test modul
 
 ### Comparing CUs with another revision
 
-`make cu-diff BASE=<ref>` (or `scripts/cu-diff.sh <base-ref> [name…]`) prints, for each scenario of `program-test/cu/<name>.txt`, `name  base  head  delta` against the file at `<ref>` (`new` or `removed` where a side is missing), and the per-file sum. Name arguments restrict it to those baseline files (`NAMES="divdf3 muldf3"` with make).
+`make cu-diff BASE=<ref>` (or `scripts/cu-diff.sh <base-ref> [name…]`) prints, for each scenario of `program-test/cu/<name>.txt`, `name  base  head  delta` against the file at `<ref>` (`new` or `removed` where a side is missing), the per-file sum, and `sum (common)`, the sum over the scenarios present on both sides (so added or removed scenarios do not skew the comparison). Name arguments restrict it to those baseline files (`NAMES="divdf3 muldf3"` with make).
 
 ### The CU gate
 
@@ -45,7 +47,3 @@ If the generated code should not change, use `make fingerprint` on the base revi
 3. Add `program-test/src/builtins/<name>.rs` with the program-side `run` plus the host-side `scenarios()` and `fuzz()`, and `pub mod <name>;` in `program-test/src/builtins/mod.rs`. Copy a builtin with the same kind of signature.
 4. Add one line to the `builtins!` list in `program-test/src/registry.rs`, keeping it sorted (a test checks).
 5. Run `make cu-bless` and commit the new `program-test/cu/<name>.txt`, then `make program-test`.
-
-## Proofs (Lean)
-
-Coming in a later phase.

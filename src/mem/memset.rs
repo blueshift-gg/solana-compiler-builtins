@@ -2,6 +2,8 @@ use core::ffi::c_void;
 
 use super::syscalls::sol_memset;
 
+/// Not part of the stable API (`pub` only so `program-test` can read it); may change
+/// in any release.
 #[cfg(target_arch = "bpf")]
 #[doc(hidden)]
 pub const INLINE_MEMSET_THRESHOLD: usize = 2;
