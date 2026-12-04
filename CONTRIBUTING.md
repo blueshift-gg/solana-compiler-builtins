@@ -19,6 +19,7 @@ The baselines come from `sbpf-linker` 0.2.8 (`cargo install sbpf-linker --versio
 `.github/workflows/fuzz.yml` runs every night with a fresh random seed (scheduled workflows run only from the default branch; start one on any branch with "Run workflow", optionally giving a seed and an iteration multiplier). Each job prints its seed and writes the exact repro command to the run's summary. To reproduce a failure, run that command locally:
 
 - builtin fuzz: `FUZZ_SEED=0x… FUZZ_ITERS=1000000 make fuzz` (1,000,000 iterations per builtin; the failure message names the builtin and iteration, and `FUZZ_ONLY=<name>` skips the others).
+- float model sweep: `FLOAT_MODEL_SEED=0x… FLOAT_MODEL_DRAWS=2000000000 make float-model` (2·10^9 draws per builtin; `FLOAT_MODEL_ONLY=<name>` restricts it, and the table prints the first mismatching input of each class).
 
 ### Comparing CUs with another revision
 
