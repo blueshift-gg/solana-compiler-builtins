@@ -32,3 +32,5 @@ fixed_8 27
 fixed_80 171
 fixed_81 173
 fixed_9 29
+same_ptr_1 24
+same_ptr_2 27

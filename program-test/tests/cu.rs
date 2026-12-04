@@ -325,11 +325,46 @@ fn mem_oversize_fails() {
     assert!(!ok(memmove::data(false, 4, 9, &[1u8; 13])));
     // A fixed scenario at a length without a compiled wrapper.
     assert!(!ok(memcpy::data(true, &[1u8; 4], &[2u8; 4])));
-    // An unknown sub-mode (the slot after `n`; 0 is dyn, 1 is fixed).
+    // An unknown sub-mode (the slot after `n`; 0 is dyn, 1 is fixed, 2 is
+    // memcpy's same-pointer).
     let mut data = scenario("memcpy", "dyn_33");
     assert!(ok(data.clone()));
-    data[24..32].copy_from_slice(&2u64.to_le_bytes());
+    data[24..32].copy_from_slice(&3u64.to_le_bytes());
     assert!(!ok(data));
+}
+
+/// `memcpy` with `dst == src` above the inline threshold aborts in
+/// `sol_memcpy_` with "Overlapping copy" (`memcpy` requires non-overlapping
+/// ranges), and nowhere else: the same calls with disjoint buffers succeed.
+#[test]
+fn memcpy_same_ptr_aborts() {
+    use program_test::builtins::memcpy;
+    use solana_instruction::error::InstructionError;
+    use solana_svm_log_collector::LogCollector;
+    let mut m = mollusk();
+    for s in memcpy::faults() {
+        let logs = LogCollector::new_ref();
+        m.logger = Some(logs.clone());
+        let result = execute(&m, s.data);
+        assert_eq!(
+            result.raw_result,
+            Err(InstructionError::ProgramFailedToComplete),
+            "memcpy/{}",
+            s.name
+        );
+        let logs = logs.borrow();
+        assert!(
+            logs.get_recorded_content()
+                .iter()
+                .any(|l| l.contains("Overlapping copy")),
+            "memcpy/{}: no \"Overlapping copy\" in {:?}",
+            s.name,
+            logs.get_recorded_content()
+        );
+        let n: usize = s.name["same_ptr_".len()..].parse().unwrap();
+        let data = memcpy::data(false, &vec![1u8; n], &vec![2u8; n]);
+        assert!(execute(&m, data).program_result.is_ok(), "memcpy dyn {n}");
+    }
 }
 
 /// A wrong expected buffer or sign fails the memory builtins.

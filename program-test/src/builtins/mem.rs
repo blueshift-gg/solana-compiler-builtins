@@ -24,6 +24,9 @@ pub const MAX_OFFSET: usize = 8;
 pub const SUB_DYN: u8 = 0;
 /// Sub-mode: call the compile-time-`n` intrinsic wrapper.
 pub const SUB_FIXED: u8 = 1;
+/// Sub-mode (`memcpy` only): as [`SUB_DYN`], with the source pointer equal
+/// to the destination (aborts for `n` above the inline threshold).
+pub const SUB_SAME: u8 = 2;
 
 /// The `n` of the `fixed_<n>` scenarios.
 pub const FIXED_LENGTHS: [usize; 20] = [
@@ -93,11 +96,20 @@ mod target {
     }
     pub(crate) use fixed_case;
 
-    /// `[n][sub]`: `None` if `n > MAX_N` or `sub` is unknown.
+    /// `[n][sub]`: `None` if `n > MAX_N` or `sub` is neither [`SUB_DYN`]
+    /// nor [`SUB_FIXED`].
     #[inline(always)]
     pub fn header(r: &mut Reader) -> Option<(usize, u8)> {
         let n = usize::try_from(r.u64()?).ok().filter(|&n| n <= MAX_N)?;
         let sub = r.u8().filter(|&s| s == SUB_DYN || s == SUB_FIXED)?;
+        Some((n, sub))
+    }
+
+    /// `[n][sub]`: `None` if `n > MAX_N` or `sub` is not in `subs`.
+    #[inline(always)]
+    pub fn header_in(r: &mut Reader, subs: &[u8]) -> Option<(usize, u8)> {
+        let n = usize::try_from(r.u64()?).ok().filter(|&n| n <= MAX_N)?;
+        let sub = r.u8().filter(|s| subs.contains(s))?;
         Some((n, sub))
     }
 
@@ -183,14 +195,16 @@ mod host {
         payload.resize(payload.len().next_multiple_of(crate::wire::SLOT), 0);
     }
 
-    /// The `[n][sub]` slots.
+    /// The `[n][sub]` slots, `sub` being [`SUB_FIXED`] or [`SUB_DYN`].
     pub fn header(n: usize, fixed: bool) -> Vec<u8> {
+        header_sub(n, if fixed { SUB_FIXED } else { SUB_DYN })
+    }
+
+    /// The `[n][sub]` slots.
+    pub fn header_sub(n: usize, sub: u8) -> Vec<u8> {
         let mut payload = Vec::new();
         slot(&mut payload, n as u64);
-        slot(
-            &mut payload,
-            u64::from(if fixed { SUB_FIXED } else { SUB_DYN }),
-        );
+        slot(&mut payload, u64::from(sub));
         payload
     }
 
