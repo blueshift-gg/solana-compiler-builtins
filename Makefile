@@ -1,6 +1,6 @@
 NIGHTLY_TOOLCHAIN := nightly-2026-11-24
 
-.PHONY: nightly-version format clippy program-test cu-bless fuzz cu-diff program-test-weak fingerprint fingerprint-check
+.PHONY: nightly-version format clippy program-test cu-bless fuzz cu-diff cu-check xtask-test program-test-weak fingerprint fingerprint-check
 
 nightly-version:
 	@echo $(NIGHTLY_TOOLCHAIN)
@@ -24,11 +24,13 @@ endef
 format:
 	@cargo +$(NIGHTLY_TOOLCHAIN) fmt --all -- --check
 	@cd program-test && cargo +$(NIGHTLY_TOOLCHAIN) fmt -- --check
+	@cd xtask && cargo +$(NIGHTLY_TOOLCHAIN) fmt -- --check
 
 clippy:
 	@cargo +$(NIGHTLY_TOOLCHAIN) clippy --all --all-features --all-targets -- -D warnings
 	@cd program-test && cargo +$(NIGHTLY_TOOLCHAIN) clippy --locked --all-targets -- -D warnings
 	@cd program-test && cargo +$(NIGHTLY_TOOLCHAIN) clippy --locked --release --target bpfel-unknown-none -Z build-std=core,alloc -- -D warnings
+	@cd xtask && cargo +$(NIGHTLY_TOOLCHAIN) clippy --locked --all-targets -- -D warnings
 
 # Differential fuzz iterations per builtin in `make program-test` (and CI).
 FUZZ_ITERS ?= 4096
@@ -52,7 +54,16 @@ fuzz:
 # Per-scenario CU of the working tree against BASE: make cu-diff BASE=<ref> [NAMES="divdf3 muldf3"]
 cu-diff:
 	@test -n "$(BASE)" || { echo "usage: make cu-diff BASE=<ref> [NAMES=\"name ...\"]" >&2; exit 2; }
-	@scripts/cu-diff.sh $(BASE) $(NAMES)
+	@cargo xtask cu-diff $(BASE) $(NAMES)
+
+# The CU gate's check: fail if a baseline got worse against BASE (make cu-check BASE=<ref>).
+cu-check:
+	@test -n "$(BASE)" || { echo "usage: make cu-check BASE=<ref>" >&2; exit 2; }
+	@cargo xtask cu-check $(BASE)
+
+# xtask's unit tests (stable Rust, like `cargo xtask`).
+xtask-test:
+	@cd xtask && cargo test --locked --release
 
 program-test-weak:
 	$(call check_linker,warn)

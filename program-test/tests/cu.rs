@@ -13,7 +13,7 @@ use std::{fmt::Write as _, fs, path::PathBuf};
 
 use mollusk_svm::{result::InstructionResult, Mollusk};
 use program_test::{
-    host::{encode, Builtin, HARNESS},
+    host::{baseline, encode, Builtin, HARNESS},
     registry::BUILTINS,
     wire::MODE_EXACT,
 };
@@ -90,26 +90,6 @@ fn measure(m: &Mollusk, builtin: &Builtin) -> Vec<(String, u64)> {
     rows
 }
 
-fn render(rows: &[(String, u64)]) -> String {
-    rows.iter().map(|(n, cu)| format!("{n} {cu}\n")).collect()
-}
-
-fn parse(text: &str) -> Vec<(String, u64)> {
-    text.lines()
-        .filter(|l| !l.trim().is_empty())
-        .map(|l| {
-            let (n, cu) = l
-                .rsplit_once(' ')
-                .unwrap_or_else(|| panic!("bad baseline line: {l:?}"));
-            (
-                n.to_string(),
-                cu.parse()
-                    .unwrap_or_else(|_| panic!("bad baseline line: {l:?}")),
-            )
-        })
-        .collect()
-}
-
 /// A `scenario  baseline → measured (±delta)` table covering every name in either list.
 fn delta_table(baseline: &[(String, u64)], measured: &[(String, u64)]) -> String {
     let mut names: Vec<&str> = baseline
@@ -150,11 +130,13 @@ fn cu_baselines() {
         let path = dir.join(format!("{}.txt", builtin.name));
         if bless {
             fs::create_dir_all(&dir).unwrap();
-            fs::write(&path, render(&measured)).unwrap();
+            fs::write(&path, baseline::render(&measured)).unwrap();
             continue;
         }
         let baseline = match fs::read_to_string(&path) {
-            Ok(text) => parse(&text),
+            Ok(text) => {
+                baseline::parse(&text).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+            }
             Err(e) => {
                 let _ = writeln!(
                     failures,

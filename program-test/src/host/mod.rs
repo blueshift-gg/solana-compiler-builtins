@@ -1,5 +1,6 @@
 //! Host-side harness: scenario and fuzz-input generation (not built for bpf).
 
+pub mod baseline;
 pub mod f64class;
 pub mod rng;
 

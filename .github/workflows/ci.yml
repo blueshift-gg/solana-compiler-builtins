@@ -84,3 +84,27 @@ jobs:
           FUZZ_ITERS: 4096
       - name: Build with weak linkage
         run: make program-test-weak
+
+  xtask:
+    name: xtask tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install stable Rust (xtask)
+        uses: dtolnay/rust-toolchain@stable
+      - name: Stable rustc version
+        id: rustc
+        run: echo "version=$(rustc +stable --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+      # Same key as the CU gate's xtask build.
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            xtask/target
+          key: ${{ runner.os }}-cargo-xtask-${{ steps.rustc.outputs.version }}-${{ hashFiles('xtask/Cargo.lock', 'program-test/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-xtask-${{ steps.rustc.outputs.version }}-
+      - name: Run xtask tests
+        run: make xtask-test

@@ -8,6 +8,8 @@ deploy
 .npmrc
 program-test/target
 !program-test/Cargo.lock
+!xtask/Cargo.lock
+xtask/target
 !scripts/*.sh
 program-test/fingerprint.txt.new
 program-test/fingerprint.txt

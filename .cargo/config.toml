@@ -1,0 +1,3 @@
+[alias]
+# `cargo xtask <task>` from the repository root; see xtask/src/main.rs.
+xtask = "run --locked --release --manifest-path xtask/Cargo.toml --"
