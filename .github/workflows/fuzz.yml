@@ -1,0 +1,76 @@
+name: Nightly fuzz
+
+# Long randomized runs with a fresh seed each night. Scheduled workflows run
+# only from the default branch. A failure's seed and repro command are in the
+# job summary (CONTRIBUTING.md, "Nightly fuzzing").
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+    inputs:
+      scale:
+        description: "Multiplier for every job's iteration count"
+        type: number
+        default: 1
+      seed:
+        description: "Seed for every job instead of a random one (0x-hex or decimal)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  INPUT_SCALE: ${{ inputs.scale }}
+  INPUT_SEED: ${{ inputs.seed }}
+
+jobs:
+  builtin_fuzz:
+    name: builtin fuzz
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      # Mollusk logs every instruction at debug level unless RUST_LOG is set.
+      RUST_LOG: error
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+          key: ${{ runner.os }}-cargo-tests-upstream-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-tests-upstream
+      - name: Get nightly toolchain version
+        id: nightly
+        run: echo "version=$(make nightly-version)" >> "$GITHUB_OUTPUT"
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.nightly.outputs.version }}
+          components: rust-src
+      - name: Install sbpf linker (build from source)
+        uses: taiki-e/install-action@v2
+        with:
+          tool: sbpf-linker@0.2.8
+          fallback: cargo-install
+      - name: Pick seed
+        run: |
+          seed="${INPUT_SEED:-0x$(openssl rand -hex 8)}"
+          iters=$((1000000 * ${INPUT_SCALE:-1}))
+          repro="FUZZ_SEED=$seed FUZZ_ITERS=$iters make fuzz"
+          echo "::notice title=builtin fuzz seed::$repro"
+          {
+            echo "### builtin fuzz"
+            echo
+            echo "Reproduce with:"
+            echo
+            echo "    $repro"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "FUZZ_SEED=$seed" >> "$GITHUB_ENV"
+          echo "FUZZ_ITERS=$iters" >> "$GITHUB_ENV"
+      - name: Fuzz
+        run: make fuzz

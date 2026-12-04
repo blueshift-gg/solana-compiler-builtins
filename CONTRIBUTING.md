@@ -13,6 +13,12 @@ The baselines come from `sbpf-linker` 0.2.8 (`cargo install sbpf-linker --versio
 5. Run `make format clippy program-test-weak` too. `format` and `clippy` cover `program-test` and `xtask` as well as the crate. The bpf pass of `make clippy` builds `core` and `alloc` from source, so it needs the `rust-src` component (`rustup component add rust-src --toolchain <NIGHTLY_TOOLCHAIN>`).
 6. Open the PR. The diff of the baseline files is the CU diff reviewers see.
 
+### Nightly fuzzing
+
+`.github/workflows/fuzz.yml` runs every night with a fresh random seed (scheduled workflows run only from the default branch; start one on any branch with "Run workflow", optionally giving a seed and an iteration multiplier). Each job prints its seed and writes the exact repro command to the run's summary. To reproduce a failure, run that command locally:
+
+- builtin fuzz: `FUZZ_SEED=0x… FUZZ_ITERS=1000000 make fuzz` (1,000,000 iterations per builtin; the failure message names the builtin and iteration, and `FUZZ_ONLY=<name>` skips the others).
+
 ### Comparing CUs with another revision
 
 `make cu-diff BASE=<ref>` (or `cargo xtask cu-diff <base-ref> [name…]`) prints, for each scenario of `program-test/cu/<name>.txt`, `name  base  head  delta` against the file at `<ref>` (`new` or `removed` where a side is missing), the per-file sum, and `sum (common)`, the sum over the scenarios present on both sides (so added or removed scenarios do not skew the comparison). Name arguments restrict it to those baseline files (`NAMES="divdf3 muldf3"` with make). `--markdown` prints only the new, removed and changed scenarios, with each such file's sums, as Markdown tables.

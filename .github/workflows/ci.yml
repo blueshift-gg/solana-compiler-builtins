@@ -82,6 +82,7 @@ jobs:
         run: make program-test
         env:
           FUZZ_ITERS: 4096
+          RUST_LOG: error
       - name: Build with weak linkage
         run: make program-test-weak
 
