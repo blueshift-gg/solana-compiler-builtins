@@ -1,6 +1,6 @@
 NIGHTLY_TOOLCHAIN := nightly-2026-11-24
 
-.PHONY: nightly-version format clippy program-test cu-bless fuzz program-test-weak fingerprint fingerprint-check
+.PHONY: nightly-version format clippy program-test cu-bless fuzz cu-diff program-test-weak fingerprint fingerprint-check
 
 nightly-version:
 	@echo $(NIGHTLY_TOOLCHAIN)
@@ -28,7 +28,12 @@ cu-bless:
 
 # Long differential fuzz run (CI runs $(FUZZ_ITERS) per builtin via program-test).
 fuzz:
-	@cd program-test && cargo +$(NIGHTLY_TOOLCHAIN) build-bpf --locked && FUZZ_ITERS=20000 cargo test --locked --release --test fuzz
+	@cd program-test && cargo +$(NIGHTLY_TOOLCHAIN) build-bpf --locked && FUZZ_ITERS=$${FUZZ_ITERS:-20000} cargo test --locked --release --test fuzz
+
+# Per-scenario CU of the working tree against BASE: make cu-diff BASE=<ref> [NAMES="divdf3 muldf3"]
+cu-diff:
+	@test -n "$(BASE)" || { echo "usage: make cu-diff BASE=<ref> [NAMES=\"name ...\"]" >&2; exit 2; }
+	@scripts/cu-diff.sh $(BASE) $(NAMES)
 
 program-test-weak:
 	@cd program-test && cargo +$(NIGHTLY_TOOLCHAIN) build-bpf --locked --features solana-compiler-builtins/weak-linkage

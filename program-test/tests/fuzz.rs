@@ -6,6 +6,8 @@
 //! or changing one's draws leaves the others' inputs unchanged. The base seed
 //! is `FUZZ_SEED` from the environment (hex with `0x`, or decimal) or else
 //! [`program_test::host::FUZZ_SEED`]. A failure prints both seeds.
+//! `FUZZ_ONLY=<name>[,<name>]` restricts the run to those builtins and fails
+//! on an unknown name or an empty list.
 
 use std::fmt::Write as _;
 
@@ -51,7 +53,30 @@ fn fuzz_all() {
         "target/bpfel-unknown-none/release/libprogram_test",
     );
 
+    let only: Option<Vec<String>> = std::env::var("FUZZ_ONLY").ok().map(|v| {
+        v.split(',')
+            .map(|n| n.trim().to_string())
+            .filter(|n| !n.is_empty())
+            .collect()
+    });
+    if let Some(names) = &only {
+        assert!(!names.is_empty(), "FUZZ_ONLY: no builtin names given");
+        for n in names {
+            assert!(
+                BUILTINS.iter().any(|b| b.name == n),
+                "FUZZ_ONLY: unknown builtin {n:?}"
+            );
+        }
+        println!("fuzz: only {names:?}");
+    }
+
     for builtin in BUILTINS {
+        if only
+            .as_ref()
+            .is_some_and(|names| !names.iter().any(|n| n == builtin.name))
+        {
+            continue;
+        }
         let seed = base ^ wire::id(builtin.name);
         let mut rng = Rng::new(seed);
         for i in 0..iters {

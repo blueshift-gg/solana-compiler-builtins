@@ -14,7 +14,7 @@
 //! Every baseline is the cost of the instructions between two
 //! `sol_remaining_compute_units` syscalls (`call` to murmur3 hash
 //! `0xEDEF5AEE`, shown by `llvm-objdump` as `call -0x1210a512`) minus
-//! [`CALIBRATION`]. Tools that read the program's disassembly (Phase 4)
+//! [`CALIBRATION`]. Tools that read the program's disassembly
 //! rely on this contract:
 //!
 //! - The builtin is the only `call` or `callx` between the two syscalls.

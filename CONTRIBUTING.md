@@ -7,9 +7,13 @@ Each builtin has one source file under `src/{mem,int,float}/` and one test modul
 1. Edit `src/<group>/<name>.rs`.
 2. Run `make program-test`. It builds the test program, runs the scenarios in Mollusk, checks results against the host's answers, compares CUs with the baselines and then runs the differential fuzzer in release mode (4096 iterations per builtin, as in CI; a few seconds). A CU change fails `cu_baselines` and prints a table of `baseline -> measured (delta)`.
 3. If the change is intended, run `make cu-bless` and commit the updated `program-test/cu/<name>.txt`.
-4. Run `make fuzz` locally for a long differential run (20000 iterations per builtin). Set `FUZZ_ITERS` to change the count of either target, and `FUZZ_SEED` (`0x…` hex or decimal) to change the base seed, default `0x5EED_CAFE_F00D_D00D`. Each builtin is seeded with `FUZZ_SEED ^ wire::id(name)`, so builtins draw independent streams and adding one does not change the others' inputs. A failure prints the seed; rerun with it to reproduce. Plain `cargo test` in `program-test` runs the fuzzer in debug with 256 iterations.
+4. Run `make fuzz` locally for a long differential run (20000 iterations per builtin). Set `FUZZ_ITERS` to change the count of either target, and `FUZZ_SEED` (`0x…` hex or decimal) to change the base seed, default `0x5EED_CAFE_F00D_D00D`. Each builtin is seeded with `FUZZ_SEED ^ wire::id(name)`, so builtins draw independent streams and adding one does not change the others' inputs. `FUZZ_ONLY=divdf3,muldf3` restricts the run to those builtins (an unknown name or an empty list fails). A failure prints the seed; rerun with it to reproduce. Plain `cargo test` in `program-test` runs the fuzzer in debug with 256 iterations.
 5. Run `make format clippy program-test-weak` too. `format` and `clippy` cover `program-test` as well as the crate. The bpf pass of `make clippy` builds `core` and `alloc` from source, so it needs the `rust-src` component (`rustup component add rust-src --toolchain <NIGHTLY_TOOLCHAIN>`).
 6. Open the PR. The diff of the baseline files is the CU diff reviewers see.
+
+### Comparing CUs with another revision
+
+`make cu-diff BASE=<ref>` (or `scripts/cu-diff.sh <base-ref> [name…]`) prints, for each scenario of `program-test/cu/<name>.txt`, `name  base  head  delta` against the file at `<ref>` (`new` or `removed` where a side is missing), and the per-file sum. Name arguments restrict it to those baseline files (`NAMES="divdf3 muldf3"` with make).
 
 ### The CU gate
 

@@ -1,5 +1,10 @@
+exact_power_of_two 979
 inf_div_inf 28
 inf_operand 31
+just_below_binade 816
+max_finite_quotient 816
+max_quotient_significand 823
+max_subnormal_result 833
 nan_operand 19
 normal 880
 overflow_inf 819
