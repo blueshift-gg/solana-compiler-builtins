@@ -1,4 +1,3 @@
-#[cfg(target_arch = "bpf")]
 #[inline]
 pub(crate) fn cmp_f64_gt_ge(a: f64, b: f64) -> i64 {
     let sign_bit: u64 = 1u64 << 63;

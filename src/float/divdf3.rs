@@ -1,8 +1,7 @@
 use super::common::normalize_f64;
 
-#[cfg(target_arch = "bpf")]
 #[cfg_attr(feature = "weak-linkage", linkage = "weak_odr")]
-#[unsafe(no_mangle)]
+#[cfg_attr(target_arch = "bpf", unsafe(no_mangle))]
 pub extern "C" fn __divdf3(a: f64, b: f64) -> f64 {
     const SIGNIFICAND_BITS: u32 = 52;
     const IMPLICIT_BIT: u64 = 1u64 << SIGNIFICAND_BITS;
@@ -113,11 +112,13 @@ pub extern "C" fn __divdf3(a: f64, b: f64) -> f64 {
         significand += 1;
     }
 
-    // `significand` includes the implicit bit: [2^52, 2^53] for a normal
-    // result, at most 2^52 for a subnormal one. Adding it to
-    // `(exponent - 1) << 52` (0 when subnormal) packs both: a rounding carry
-    // to 2^53 bumps the exponent (to infinity from 0x7fe), and a subnormal
-    // result that rounds up to 2^52 becomes `MIN_POSITIVE`.
+    // `significand` includes the implicit bit. Adding it to
+    // `(exponent - 1) << 52` (0 when subnormal) packs both, and a subnormal
+    // result that rounds up to 2^52 becomes `MIN_POSITIVE` through the carry
+    // into the exponent field. The same addition would also absorb a normal
+    // significand rounding up to 2^53 (and, from exponent 0x7fe, to
+    // infinity), but for division that cannot occur: Q <= 2^55 - 3, so a
+    // normal significand is at most 2^53 - 1 after rounding.
     if exponent >= 0x7ff {
         return f64::from_bits(INFINITY | sign);
     }

@@ -1,8 +1,7 @@
 use super::common::normalize_f64;
 
-#[cfg(target_arch = "bpf")]
 #[cfg_attr(feature = "weak-linkage", linkage = "weak_odr")]
-#[unsafe(no_mangle)]
+#[cfg_attr(target_arch = "bpf", unsafe(no_mangle))]
 pub extern "C" fn __adddf3(a: f64, b: f64) -> f64 {
     let one: u64 = 1;
     let zero: u64 = 0;
