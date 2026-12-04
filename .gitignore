@@ -13,3 +13,5 @@ xtask/target
 !scripts/*.sh
 program-test/fingerprint.txt.new
 program-test/fingerprint.txt
+lean/.lake
+lean/CheckAxioms.lean
