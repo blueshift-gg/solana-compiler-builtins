@@ -6,11 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed
+
+- `__divdf3` returned ±0 instead of ±`f64::MIN_POSITIVE` when a subnormal quotient rounds up to the smallest normal (for example `f64::from_bits(0x001f_ffff_ffff_ffff) / 2.0`). It affects every release, v0.1.0 through v0.3.0. The rounding tail masked the significand for every result, which dropped the carry into the exponent field; it now adds the rounded significand to the biased exponent, so the carry lands in the exponent. The `round_up_to_min_positive` scenario pins the example.
+
 ### Added
 
 - A compute-unit (CU) test suite (`program-test`) with per-builtin baselines in `program-test/cu/`.
 
 ### Changed
 
+- `__divdf3` is about 8× cheaper: the normal-operand case drops from 880 to 108 CU. See [docs/perf/divdf3.md](docs/perf/divdf3.md).
 - Each builtin has its own source file under `src/{mem,int,float}/`.
 - The `INLINE_*_THRESHOLD` constants (`INLINE_MEMCMP_THRESHOLD`, `INLINE_MEMCPY_THRESHOLD`, `INLINE_MEMMOVE_FORWARD_THRESHOLD`, `INLINE_MEMMOVE_BACKWARD_THRESHOLD`, `INLINE_MEMSET_THRESHOLD`) are now `pub` at the crate root (bpf only) so the test harness can read them. They are `#[doc(hidden)]` and not part of the stable API: their values and names may change in any release.

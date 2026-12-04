@@ -1,4 +1,3 @@
-#[cfg(target_arch = "bpf")]
 #[inline]
 pub(crate) fn widen_mul_u64(a: u64, b: u64) -> (u64, u64) {
     let a_lo = a & 0xFFFF_FFFF;
@@ -23,7 +22,6 @@ pub(crate) fn widen_mul_u64(a: u64, b: u64) -> (u64, u64) {
     (lo, hi)
 }
 
-#[cfg(target_arch = "bpf")]
 #[inline]
 pub(crate) fn normalize_f64(significand: u64) -> (i32, u64) {
     let implicit_bit: u64 = 1u64 << 52;

@@ -1,6 +1,6 @@
 NIGHTLY_TOOLCHAIN := nightly-2026-11-24
 
-.PHONY: nightly-version format clippy program-test cu-bless fuzz cu-diff cu-check xtask-test program-test-weak fingerprint fingerprint-check
+.PHONY: nightly-version format clippy program-test cu-bless fuzz float-model cu-diff cu-check xtask-test program-test-weak fingerprint fingerprint-check
 
 nightly-version:
 	@echo $(NIGHTLY_TOOLCHAIN)
@@ -50,6 +50,13 @@ cu-bless:
 fuzz:
 	$(call check_linker,warn)
 	@cd program-test && cargo +$(NIGHTLY_TOOLCHAIN) build-bpf --locked && FUZZ_ITERS=$${FUZZ_ITERS:-20000} cargo test --locked --release --test fuzz
+
+# Host model sweep of the float builtins (program-test/tests/float_model.rs):
+# every exponent (pair) with sampled significands plus FLOAT_MODEL_DRAWS (default 10^8) draws
+# per builtin against the host's native operations. The default test run
+# (make program-test, CI) does a 2^20-draw slice.
+float-model:
+	@cd program-test && cargo test --locked --release --test float_model -- --ignored --nocapture
 
 # Per-scenario CU of the working tree against BASE: make cu-diff BASE=<ref> [NAMES="divdf3 muldf3"]
 cu-diff:

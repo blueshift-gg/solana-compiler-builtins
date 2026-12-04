@@ -1,6 +1,5 @@
-#[cfg(target_arch = "bpf")]
 #[cfg_attr(feature = "weak-linkage", linkage = "weak_odr")]
-#[unsafe(no_mangle)]
+#[cfg_attr(target_arch = "bpf", unsafe(no_mangle))]
 pub extern "C" fn __fixunsdfdi(f: f64) -> u64 {
     let significand_bits: u32 = 52;
 

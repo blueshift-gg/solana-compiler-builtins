@@ -13,7 +13,9 @@
 //! The scenarios with two normal operands and a normal quotient are
 //! `normal`, `vec_01`, `vec_02`, `vec_03`, `vec_15`, `vec_18`,
 //! `just_below_binade`, `max_quotient_significand` and
-//! `exact_power_of_two`.
+//! `exact_power_of_two`. The division algorithms were selected on the 6
+//! original ones (`normal`, `vec_01`, `vec_02`, `vec_03`, `vec_15`,
+//! `vec_18`); the other 3 were added later.
 //! `overflow_inf`, `subnormal_result`, `max_subnormal_result` and
 //! `max_finite_quotient` also have normal operands but leave the normal
 //! range (or sit at its very top).
@@ -33,9 +35,13 @@
 //! the neighbour below a power of two (`max_finite_quotient`: `f64::MAX`) with
 //! the all-ones significand, and `max_subnormal_result` the largest subnormal.
 //!
-//! Half of the fuzz draws are quotients within a tiny fraction of an ulp of
-//! a rounding midpoint (`f64class::near_div`). Uniformly random operands
-//! almost never land there, so a wrong sticky bit would go unnoticed.
+//! Three quarters of the fuzz draws are quotients on or near a rounding
+//! midpoint: half of all draws within a tiny fraction of an ulp of a normal
+//! midpoint (`f64class::near_div`), a quarter on or near a subnormal one
+//! (`f64class::near_div_subnormal`, exact ties included, some of them
+//! rounding up to `MIN_POSITIVE`). The last quarter comes from the
+//! `f64class` draw. Uniformly random operands almost never land near a
+//! midpoint, so a wrong sticky bit or a lost carry would go unnoticed.
 
 #[cfg(target_arch = "bpf")]
 use {super::measure_f64_binary, crate::wire::Reader};
@@ -48,7 +54,10 @@ pub fn run(mode: u8, r: &mut Reader) -> bool {
 
 #[cfg(not(target_arch = "bpf"))]
 use crate::host::{
-    f64class::{binary_fuzz_near, binary_scenarios, f, near_div, Row, MIN_SUB, QNAN, SNAN},
+    f64class::{
+        binary_data, binary_fuzz, binary_scenarios, f, near_div, near_div_subnormal, Row, MIN_SUB,
+        QNAN, SNAN,
+    },
     rng::Rng,
     Scenario,
 };
@@ -63,11 +72,17 @@ pub fn scenarios() -> Vec<Scenario> {
     binary_scenarios("divdf3", op, &rows())
 }
 
-/// `a, b` near a rounding midpoint half of the time, from the `f64class`
+/// `a, b` near a normal rounding midpoint half of the time, on or near a
+/// subnormal one (ties included) a quarter of the time, from the `f64class`
 /// draw otherwise; the expected result is the host's.
 #[cfg(not(target_arch = "bpf"))]
 pub fn fuzz(rng: &mut Rng) -> Vec<u8> {
-    binary_fuzz_near("divdf3", op, near_div, rng)
+    let (a, b) = match rng.below(4) {
+        0 | 1 => near_div(rng),
+        2 => near_div_subnormal(rng),
+        _ => return binary_fuzz("divdf3", op, rng),
+    };
+    binary_data("divdf3", op, a, b)
 }
 
 #[cfg(not(target_arch = "bpf"))]
@@ -117,13 +132,18 @@ fn rows() -> Vec<Row> {
         // result is MAX and not infinity: the closest a quotient of normal
         // operands gets to 2^1024 without being exact.
         ("max_finite_quotient", f(0x7FEF_FFFF_FFFF_FFFE), f(0x3FEF_FFFF_FFFF_FFFF), Some(0x7FEF_FFFF_FFFF_FFFF)),
+        // a = (2^53 - 1) * 2^-1074 (the smallest exponent, all-ones
+        // significand), b = 2: the quotient (2^52 - 1/2) * 2^-1074 is an
+        // exact tie between the largest subnormal (odd) and MIN_POSITIVE
+        // (even), so rounding carries into the exponent field.
+        ("round_up_to_min_positive", f(0x001F_FFFF_FFFF_FFFF), 2.0, Some(0x0010_0000_0000_0000)),
     ]
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::host::f64class::check;
+    use crate::host::f64class::{check, MAX_SUB};
 
     #[test]
     fn known_answers() {
@@ -152,6 +172,7 @@ mod tests {
                 "max_subnormal_result",
                 "exact_power_of_two",
                 "max_finite_quotient",
+                "round_up_to_min_positive",
             ],
         );
     }
@@ -260,5 +281,50 @@ mod tests {
         // exact ma/mb * 2^(ea-eb) is below mq * 2^eq
         let s = ea - eb - eq;
         assert!(s >= 0 && ma << s < mq * mb);
+    }
+
+    /// The quotient is exactly halfway between the largest subnormal and
+    /// `MIN_POSITIVE`, and the tie goes to `MIN_POSITIVE` (even significand).
+    #[test]
+    fn round_up_to_min_positive() {
+        let (a, b, q) = row("round_up_to_min_positive");
+        assert!(a.is_normal() && b == 2.0);
+        // a = (2^53 - 1) * 2^-1074, so a / b = (2^52 - 1/2) * 2^-1074.
+        assert_eq!(check::parts(a), ((1 << 53) - 1, -1074));
+        assert_eq!(q, f64::MIN_POSITIVE);
+        assert_eq!(f(q.to_bits() - 1), MAX_SUB, "the odd neighbour below");
+    }
+
+    /// `near_div_subnormal` quotients are at most `MIN_POSITIVE` (the u = 0
+    /// ties round to zero); with a power-of-two divisor they are exact ties,
+    /// and some of those round up to `MIN_POSITIVE`.
+    #[test]
+    fn near_div_subnormal_ties() {
+        use crate::host::{f64class::near_div_subnormal, rng::Rng};
+        let mut rng = Rng::new(1);
+        let (mut ties, mut to_min_positive) = (0, 0);
+        for _ in 0..10_000 {
+            let (a, b) = near_div_subnormal(&mut rng);
+            let q = (a / b).abs();
+            assert!(q <= f64::MIN_POSITIVE, "{a:e} / {b:e}");
+            let (mb, eb) = check::parts(b.abs());
+            if mb != 1 << 52 {
+                continue;
+            }
+            // a / b in units of 2^-1074 is ma * 2^(ea - eb - 52 + 1074) =
+            // ma / 2^k: a tie when the low k bits of ma are 100...0.
+            let (ma, ea) = check::parts(a.abs());
+            let k = eb + 52 - 1074 - ea;
+            assert!(k >= 1, "{a:e} / {b:e}");
+            assert_eq!(ma & ((1 << k) - 1), 1 << (k - 1), "{a:e} / {b:e}");
+            ties += 1;
+            if q == f64::MIN_POSITIVE {
+                to_min_positive += 1;
+            }
+        }
+        assert!(
+            ties > 1000 && to_min_positive > 100,
+            "{ties} {to_min_positive}"
+        );
     }
 }
