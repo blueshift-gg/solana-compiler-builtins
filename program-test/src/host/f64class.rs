@@ -240,6 +240,33 @@ pub fn near_div(rng: &mut Rng) -> (f64, f64) {
     (scaled(rng, a, ea), scaled(rng, b, eb))
 }
 
+/// `divdf3` operands whose quotient is a subnormal rounding midpoint
+/// `(u + 1/2) · 2^-1074` (an exact tie when `b` is a power of two, within
+/// about half a unit of it otherwise), for `u < 2^52` drawn uniformly, small,
+/// or `2^52 - 1` (the tie just below `MIN_POSITIVE`, which rounds up to it).
+///
+/// `v = (2u + 1) · 2^-1074` is exact (its bits are `2u + 1`), `b = ±m · 2^j`
+/// with `j` in `1..=200`, and `a = v · (b / 2)` is the host's rounding of
+/// `(u + 1/2) · 2^-1074 · b`, exact when `m = 1`. Exact ties of a quotient
+/// only exist among subnormal results, so [`near_div`] (normal quotients)
+/// never draws one.
+pub fn near_div_subnormal(rng: &mut Rng) -> (f64, f64) {
+    let u = match rng.below(4) {
+        0 => (1 << 52) - 1,
+        1 => rng.below(1 << 8),
+        _ => rng.next_u64() & MANT,
+    };
+    let m = if rng.bool() {
+        1 << 52
+    } else {
+        1 << 52 | rng.next_u64() & MANT
+    };
+    let j = 1 + rng.below(200);
+    let b = signed(rng, (1023 + j) << 52 | m & MANT);
+    let a = f(2 * u + 1) * (b / 2.0);
+    (if rng.bool() { -a } else { a }, b)
+}
+
 /// Integer significands `(a, b, k)` whose exact product `p` has `53 + k`
 /// bits, so rounding it to 53 bits discards its low `k` bits, and those are
 /// `2^(k-1) + t` for a small signed `t`: `p` lies on or near the midpoint

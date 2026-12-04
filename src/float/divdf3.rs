@@ -113,17 +113,18 @@ pub extern "C" fn __divdf3(a: f64, b: f64) -> f64 {
         significand += 1;
     }
 
-    if exponent > 0 && significand == (IMPLICIT_BIT << 1) {
-        significand >>= 1;
-        exponent += 1;
-    }
+    // `significand` includes the implicit bit: [2^52, 2^53] for a normal
+    // result, at most 2^52 for a subnormal one. Adding it to
+    // `(exponent - 1) << 52` (0 when subnormal) packs both: a rounding carry
+    // to 2^53 bumps the exponent (to infinity from 0x7fe), and a subnormal
+    // result that rounds up to 2^52 becomes `MIN_POSITIVE`.
     if exponent >= 0x7ff {
         return f64::from_bits(INFINITY | sign);
     }
     let exponent_bits = if exponent > 0 {
-        (exponent as u64) << SIGNIFICAND_BITS
+        ((exponent - 1) as u64) << SIGNIFICAND_BITS
     } else {
         0
     };
-    f64::from_bits(sign | exponent_bits | (significand & SIGNIFICAND_MASK))
+    f64::from_bits(sign | (exponent_bits + significand))
 }
