@@ -1,0 +1,17 @@
+cancel_to_zero 60
+inf_operand 37
+nan_operand 32
+normal 127
+normal_tie_even 100
+overflow_inf 74
+snan_operand 32
+subnormal_operand 195
+subnormal_result 204
+underflow_zero 155
+vec_01 127
+vec_02 97
+vec_04 40
+vec_05 40
+vec_07 37
+vec_08 35
+zero_operand 40

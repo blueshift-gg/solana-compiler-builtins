@@ -45,7 +45,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ steps.nightly.outputs.version }}
-          components: clippy
+          components: clippy, rust-src
       - name: Run clippy
         run: make clippy
 
@@ -76,7 +76,11 @@ jobs:
         with:
           tool: sbpf-linker@0.2.8
           fallback: cargo-install
+      # Scenarios and CU baselines in debug, then the differential fuzzer in
+      # release with FUZZ_ITERS per builtin (see the Makefile).
       - name: Run tests
         run: make program-test
+        env:
+          FUZZ_ITERS: 4096
       - name: Build with weak linkage
         run: make program-test-weak

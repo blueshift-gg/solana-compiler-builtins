@@ -1,0 +1,145 @@
+//! `memcpy`: copy `n` bytes between disjoint buffers.
+//!
+//! Payload: `[n][sub][src: n bytes][dst: n bytes][expected: n bytes]` (see
+//! [`super::mem`] for `[n][sub]`, `n <= 256`). `dst` is copied into a guarded
+//! stack scratch buffer before the timed window; afterwards the buffer must
+//! hold `expected` (the host's `src`), the guards must be intact and the
+//! return value must be `dst`.
+//!
+//! - `dyn_<n>` (`SUB_DYN`): calls the exported `memcpy` symbol through a
+//!   black-boxed function pointer with a runtime `n`, so it times our builtin
+//!   alone (one `callx`).
+//! - `fixed_<n>` (`SUB_FIXED`): calls an `#[inline(never)]` wrapper around
+//!   `ptr::copy_nonoverlapping` with a compile-time `n`, which LLVM expands
+//!   inline for small `n` (and otherwise lowers to a `memcpy` call). It times
+//!   what user code gets, wrapper call included; use it to tune the inline
+//!   threshold, not to compare with `dyn_*`.
+
+#[cfg(target_arch = "bpf")]
+use {
+    super::{
+        measure_with,
+        mem::{fixed_case, header, verdict, Scratch, SUB_DYN},
+    },
+    crate::wire::Reader,
+    core::{ffi::c_void, hint::black_box, ptr},
+};
+
+#[cfg(target_arch = "bpf")]
+extern "C" {
+    fn memcpy(dst: *mut c_void, src: *const c_void, n: usize) -> *mut c_void;
+}
+
+#[cfg(target_arch = "bpf")]
+#[inline(never)]
+unsafe fn fixed<const N: usize>(dst: *mut u8, src: *const u8) {
+    unsafe { ptr::copy_nonoverlapping(src, dst, N) }
+}
+
+#[cfg(target_arch = "bpf")]
+#[inline(never)]
+pub fn run(mode: u8, r: &mut Reader) -> bool {
+    let Some((n, sub)) = header(r) else {
+        return false;
+    };
+    let (Some(src), Some(init), Some(expected)) = (r.bytes(n), r.bytes(n), r.bytes(n)) else {
+        return false;
+    };
+    let Some(mut buf) = Scratch::new(init) else {
+        return false;
+    };
+    // Escapes the buffer, so its initialization is finished before the window.
+    let buf = black_box(&raw mut buf);
+    let dst = Scratch::region(buf);
+    let src = src.as_ptr();
+    let check = |ret_ok: bool| verdict(mode, || ret_ok && unsafe { Scratch::check(buf, expected) });
+    if sub == SUB_DYN {
+        let f: unsafe extern "C" fn(*mut c_void, *const c_void, usize) -> *mut c_void =
+            black_box(memcpy);
+        measure_with(
+            r,
+            (f, dst, src, n),
+            |(f, d, s, n)| unsafe { f(d.cast(), s.cast(), n) },
+            |ret| check(ret == dst.cast()),
+        )
+    } else {
+        let Some(f) = fixed_case!(n, fixed, unsafe fn(*mut u8, *const u8)) else {
+            return false;
+        };
+        let f = black_box(f);
+        measure_with(
+            r,
+            (f, dst, src),
+            |(f, d, s)| unsafe { f(d, s) },
+            |()| check(true),
+        )
+    }
+}
+
+#[cfg(not(target_arch = "bpf"))]
+use {
+    super::mem::{buf, draw_n, header, name, pattern, random_bytes, FIXED_LENGTHS},
+    crate::{
+        host::{encode, rng::Rng, Scenario},
+        wire::MODE_EXACT,
+    },
+};
+
+/// Instruction data copying `src` over `dst` (`src.len() == dst.len()`).
+#[cfg(not(target_arch = "bpf"))]
+pub fn data(fixed: bool, src: &[u8], dst: &[u8]) -> Vec<u8> {
+    assert_eq!(src.len(), dst.len());
+    let mut payload = header(src.len(), fixed);
+    for b in [src, dst, src] {
+        buf(&mut payload, b);
+    }
+    encode("memcpy", MODE_EXACT, &payload)
+}
+
+/// Dynamic lengths of the `dyn_<n>` scenarios. They include the inline
+/// threshold and the length above it, which a const check enforces.
+pub const DYN_LENGTHS: [usize; 14] = [0, 1, 2, 3, 7, 8, 9, 16, 31, 32, 33, 64, 128, 256];
+
+#[cfg(target_arch = "bpf")]
+const _: () = assert!(
+    super::mem::straddles(
+        &DYN_LENGTHS,
+        solana_compiler_builtins::INLINE_MEMCPY_THRESHOLD
+    ),
+    "the dyn_<n> scenarios must include INLINE_MEMCPY_THRESHOLD - 1, itself and + 1"
+);
+
+#[cfg(not(target_arch = "bpf"))]
+pub fn scenarios() -> Vec<Scenario> {
+    let dyns = DYN_LENGTHS.map(|n| (name(format!("dyn_{n}")), false, n));
+    let fixed = FIXED_LENGTHS.map(|n| (name(format!("fixed_{n}")), true, n));
+    dyns.into_iter()
+        .chain(fixed)
+        .map(|(name, fixed, n)| Scenario {
+            name,
+            data: data(fixed, &pattern(n, 1), &pattern(n, 200)),
+        })
+        .collect()
+}
+
+/// Random length (a quarter of them on the fixed path) and random bytes.
+#[cfg(not(target_arch = "bpf"))]
+pub fn fuzz(rng: &mut Rng) -> Vec<u8> {
+    let (n, fixed) = draw_n(rng);
+    let src = random_bytes(rng, n);
+    let dst = random_bytes(rng, n);
+    data(fixed, &src, &dst)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{super::mem::*, *};
+
+    #[test]
+    fn scenario_names() {
+        assert_eq!(
+            names_of(scenarios()),
+            expected_names(&[("dyn_", &[0, 1, 2, 3, 7, 8, 9, 16, 31, 32, 33, 64, 128, 256])])
+        );
+    }
+}

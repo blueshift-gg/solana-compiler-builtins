@@ -1,18 +1,34 @@
 NIGHTLY_TOOLCHAIN := nightly-2026-11-24
 
-.PHONY: nightly-version format clippy program-test program-test-weak fingerprint fingerprint-check
+.PHONY: nightly-version format clippy program-test cu-bless fuzz program-test-weak fingerprint fingerprint-check
 
 nightly-version:
 	@echo $(NIGHTLY_TOOLCHAIN)
 
 format:
 	@cargo +$(NIGHTLY_TOOLCHAIN) fmt --all -- --check
+	@cd program-test && cargo +$(NIGHTLY_TOOLCHAIN) fmt -- --check
 
 clippy:
 	@cargo +$(NIGHTLY_TOOLCHAIN) clippy --all --all-features --all-targets -- -D warnings
+	@cd program-test && cargo +$(NIGHTLY_TOOLCHAIN) clippy --locked --all-targets -- -D warnings
+	@cd program-test && cargo +$(NIGHTLY_TOOLCHAIN) clippy --locked --release --target bpfel-unknown-none -Z build-std=core,alloc -- -D warnings
 
+# Differential fuzz iterations per builtin in `make program-test` (and CI).
+FUZZ_ITERS ?= 4096
+
+# Everything but the fuzzer in debug, then the fuzzer in release (it is
+# dominated by Mollusk, which is far faster optimized).
 program-test:
-	@cd program-test && cargo +$(NIGHTLY_TOOLCHAIN) build-bpf --locked && cargo test --locked
+	@cd program-test && cargo +$(NIGHTLY_TOOLCHAIN) build-bpf --locked && cargo test --locked -- --skip fuzz_all && FUZZ_ITERS=$(FUZZ_ITERS) cargo test --locked --release --test fuzz
+
+# Rewrite program-test/cu/*.txt with the CUs measured now.
+cu-bless:
+	@cd program-test && cargo +$(NIGHTLY_TOOLCHAIN) build-bpf --locked && CU_BLESS=1 cargo test --locked --test cu
+
+# Long differential fuzz run (CI runs $(FUZZ_ITERS) per builtin via program-test).
+fuzz:
+	@cd program-test && cargo +$(NIGHTLY_TOOLCHAIN) build-bpf --locked && FUZZ_ITERS=20000 cargo test --locked --release --test fuzz
 
 program-test-weak:
 	@cd program-test && cargo +$(NIGHTLY_TOOLCHAIN) build-bpf --locked --features solana-compiler-builtins/weak-linkage

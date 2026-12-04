@@ -1,0 +1,10 @@
+inf_operand 12
+nan_operand 12
+normal 12
+snan_operand 12
+subnormal_operand 12
+vec_01 12
+vec_03 12
+vec_05 12
+vec_06 12
+zero_operand 12
