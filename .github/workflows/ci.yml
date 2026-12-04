@@ -3,8 +3,8 @@ name: CI
 on:
   push:
     branches: ["master"]
+  # Every PR, including one stacked on another PR's branch.
   pull_request:
-    branches: ["master"]
 
 env:
   CARGO_TERM_COLOR: always
