@@ -14,6 +14,21 @@ This crate provides SVM-optimized implementations of compiler-generated operatio
 | 64-bit floating-point conversions | `__floatundidf`, `__fixunsdfdi` |
 | 64-bit floating-point comparisons | `__gedf2`, `__gtdf2` |
 
+## Checking a refactor
+
+To check that a refactor did not change the generated code:
+
+1. On the base revision, before refactoring, run `make fingerprint`. This writes `program-test/fingerprint.txt` (git-ignored).
+2. After refactoring, run `make fingerprint-check`.
+
+Results:
+
+- `identical`: the `.so` is byte-for-byte the same.
+- `sha differs; same instruction multiset ...`: the sorted instruction listing and the non-code bytes match, but the code was reordered or its control flow changed. This is not proof of equivalence; diff the unsorted disassemblies (`llvm-objdump -d --no-show-raw-insn`).
+- `MISMATCH`: the instructions or data changed.
+
+Also run `make program-test-weak` to check the `weak-linkage` build.
+
 ## Overriding a builtin
 
 Enable the `weak-linkage` feature to declare the builtins `weak_odr`. You can then replace any of them by defining the same symbol in your program or in one of its dependencies, as LLVM takes a strong definition over a weak one:

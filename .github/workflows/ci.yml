@@ -74,7 +74,9 @@ jobs:
       - name: Install sbpf linker (build from source)
         uses: taiki-e/install-action@v2
         with:
-          tool: sbpf-linker
+          tool: sbpf-linker@0.2.8
           fallback: cargo-install
       - name: Run tests
         run: make program-test
+      - name: Build with weak linkage
+        run: make program-test-weak
