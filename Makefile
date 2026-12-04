@@ -86,10 +86,11 @@ fingerprint-check:
 	@get() { grep "^$$1 " "$$2"; }; \
 	if [ "$$(get sha256 $(FINGERPRINT))" = "$$(get sha256 $(FINGERPRINT).new)" ]; then \
 		echo identical; rm -f $(FINGERPRINT).new; \
-	elif [ "$$(get insns $(FINGERPRINT))" = "$$(get insns $(FINGERPRINT).new)" ] && [ "$$(get data $(FINGERPRINT))" = "$$(get data $(FINGERPRINT).new)" ]; then \
-		echo "sha differs; same instruction multiset (NOT proof of equivalence — diff the disassembly)"; \
-		echo "hint: diff <(llvm-objdump -d --no-show-raw-insn BASE.so) <(llvm-objdump -d --no-show-raw-insn $(PROGRAM_SO))  (keep a copy of the base .so)"; \
-		rm -f $(FINGERPRINT).new; \
 	else \
-		echo "MISMATCH: instructions or data changed; compare $(FINGERPRINT) with $(FINGERPRINT).new" >&2; exit 1; \
+		echo "MISMATCH: the .so is not byte-identical; compare $(FINGERPRINT) with $(FINGERPRINT).new" >&2; \
+		if [ "$$(get insns $(FINGERPRINT))" = "$$(get insns $(FINGERPRINT).new)" ] && [ "$$(get data $(FINGERPRINT))" = "$$(get data $(FINGERPRINT).new)" ]; then \
+			echo "note: same instruction multiset and non-code bytes, but branch and call targets are not compared, so control flow may differ" >&2; \
+		fi; \
+		echo "hint: diff <(llvm-objdump -d --no-show-raw-insn BASE.so) <(llvm-objdump -d --no-show-raw-insn $(PROGRAM_SO))  (keep a copy of the base .so)" >&2; \
+		exit 1; \
 	fi

@@ -8,8 +8,9 @@
 # The normalized listing drops addresses, replaces goto/call targets and <...>
 # annotations with X, and sorts lines. Equal insns+data means the same
 # multiset of instructions and the same non-code bytes; it does NOT prove the
-# programs are equivalent (control flow and call targets are erased). When the
-# sha256 differs, diff the unsorted disassemblies to check a refactor.
+# programs are equivalent (control flow and call targets are erased), so
+# `make fingerprint-check` fails whenever the sha256 differs and only reports
+# insns/data as a diagnostic. Diff the unsorted disassemblies to review it.
 set -euo pipefail
 
 so="${1:?usage: fingerprint.sh <so-path>}"

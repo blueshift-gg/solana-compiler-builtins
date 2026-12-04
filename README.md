@@ -35,8 +35,7 @@ To check that a refactor did not change the generated code:
 Results:
 
 - `identical`: the `.so` is byte-for-byte the same.
-- `sha differs; same instruction multiset ...`: the sorted instruction listing and the non-code bytes match, but the code was reordered or its control flow changed. This is not proof of equivalence; diff the unsorted disassemblies (`llvm-objdump -d --no-show-raw-insn`).
-- `MISMATCH`: the instructions or data changed.
+- `MISMATCH` (exit 1): anything else. If the sorted instruction listing and the non-code bytes still match, a note says so, but that does not show the code was only reordered: branch and call targets are not compared, so control flow may have changed. Diff the disassemblies (`llvm-objdump -d --no-show-raw-insn`) to review the change.
 
 Also run `make program-test-weak` to check the `weak-linkage` build.
 
