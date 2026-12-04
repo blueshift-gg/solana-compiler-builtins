@@ -4,14 +4,31 @@ version = "0.1.0"
 edition = "2021"
 license = "MIT"
 publish = false
-description = "Developer tasks: CU baseline comparison against another revision"
+description = "Developer tasks: CU baseline comparison against another revision, differential test of the Lean sBPF model against solana-sbpf, extraction of the builtins' bytecode into Lean"
 
 # Standalone: not a member of the root crate's (absent) workspace.
 [workspace]
 
 [dependencies]
-# The CU baseline format (host side of the harness).
+# The reference VM and runtime, pinned to the versions Mollusk 0.16.0 runs in
+# program-test (see program-test/Cargo.lock and the semantics note §1).
+solana-sbpf = "=0.23.0"
+solana-program-runtime = { version = "=4.3.0", features = ["agave-unstable-api", "dev-context-only-utils"] }
+solana-syscalls = { version = "=4.3.0", features = ["agave-unstable-api"] }
+solana-svm-feature-set = { version = "=4.3.0", features = ["agave-unstable-api"] }
+solana-svm-callback = { version = "=4.3.0", features = ["agave-unstable-api"] }
+solana-svm-log-collector = { version = "=4.3.0", features = ["agave-unstable-api"] }
+solana-transaction-context = { version = "=4.3.0", features = ["agave-unstable-api"] }
+solana-account = "4.5.0"
+solana-pubkey = "4.3.0"
+solana-sdk-ids = "3.1.0"
+# Scenario and fuzz inputs of every builtin, and the CU baseline format (host
+# side of the harness).
 program-test = { path = "../program-test" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# `soSha256` of the generated Program.lean (`xtask extract`).
+sha2 = "0.10.9"
 
 [profile.release]
 debug = 1
