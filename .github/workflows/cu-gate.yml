@@ -1,6 +1,7 @@
 name: CU gate
 
-# Separate from ci.yml so that toggling the label re-runs only this job.
+# Separate from ci.yml so that toggling a label re-runs only these jobs:
+# cu-regression-ok skips the CU check, proved-removal-ok the proved.txt check.
 on:
   pull_request:
     types: [opened, synchronize, reopened, labeled, unlabeled]
@@ -38,3 +39,14 @@ jobs:
       - name: Check CU baselines did not increase
         if: ${{ !contains(github.event.pull_request.labels.*.name, 'cu-regression-ok') }}
         run: cargo xtask cu-check "$BASE"
+
+  proved_kept:
+    name: Proved theorems kept
+    runs-on: ubuntu-latest
+    if: ${{ !contains(github.event.pull_request.labels.*.name, 'proved-removal-ok') }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Check lean/proved.txt lost no theorems
+        run: scripts/proved-check.sh origin/${{ github.base_ref }}
