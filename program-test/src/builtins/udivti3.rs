@@ -58,6 +58,15 @@ pub const CASES: &[(&str, u128, u128, u128, u128)] = &[
     ("vec_16", u128::MAX, 0x8000_0000_0000_0000_0000_0000_0000_0000, 0x1, 0x7FFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF),
     ("q_le_33_bits", 0xAC85_A081_0625_55D6_7C6A_A3A6_40C7, 0xAC85_A081_9378_6CCC_DB21, 0xFFFF_FFFF, 0x1F32_898B_34C2_1073_1BE8),
     ("q_33_bits_boundary", 0x33B_2E3C_A30B_AE79_87D0_803C_E7FF_FFFF, 0x33B_2E3C_9FD0_803C_E800_0000, 0x1_0000_0000, 0x33B_2E3C_9FD0_803C_E7FF_FFFF),
+    // One scenario per correction loop at its maximum count (see `tests::corrections`).
+    ("q33_max_corrections", 0xFFFF_FFFF_FFFF_FFFB_FFFF_FFFF_FFFF_FFFF, 0x8000_0000_0000_0000_0000_0000, 0x1_FFFF_FFFF, 0x7FFF_FFFB_FFFF_FFFF_FFFF_FFFF),
+    ("divlu_q1_max_corrections", 0x4000_0000_5FFF_FFFE_C000_0000_8000_0000, 0x4000_0000_7FFF_FFFF, 0xFFFF_FFFF_8000_0000, 0x0),
+    ("divlu_q0_max_corrections", 0x3FFF_FFFF_FFFF_FFFE_0000_0001, 0x4000_0000_7FFF_FFFF, 0xFFFF_FFFD, 0x4000_0000_7FFF_FFFE),
+    ("divlu_max_corrections", 0x4000_0000_7FFF_FFFE_FFFF_FFFF_FFFF_FFFF, 0x4000_0000_7FFF_FFFF, 0xFFFF_FFFF_FFFF_FFFF, 0x4000_0000_7FFF_FFFE),
+    // The most CUs an adversarial search found (both on the `QU64` path): the first is the
+    // worst input for `__udivti3` (241 CU in the function), the second for `__umodti3` (247).
+    ("worst_cu_udiv", 0xFB60_C9BC_A195_3ABB_69D3_CC6D_5BC6_93B2, 0x4FCB_3349_FD35_0477_EB19_5AD3, 0x3_267D_3373, 0x4FBF_E418_5E5F_4763_0743_BDE9),
+    ("worst_cu_umod", 0xE770_657D_EAEE_0D6E_5B9D_A726_184E_4582, 0x4CB7_C540_7E6C_D88B_5FE0_EC7E, 0x3_044A_1FCF, 0x1F8D_F67E_0DF5_ADA7_005F_C9A0),
     ("vec_19", 0x20_0000_0000_0000_0000_0000_6079, 0x10_0000_0000_0000_0000_0000_3039, 0x2, 0x7),
     ("vec_20", 0x2468_ACF1_0000_0000_0000_0000, 0x1234_5678_FFFF_FFFF_FFFF_FFFF, 0x1, 0x1234_5678_0000_0000_0000_0001),
     ("vec_21", 0x2468_ACF1_FFFF_FFFF_FFFF_FFFF, 0x1234_5678_FFFF_FFFF_FFFF_FFFF, 0x2, 0x1),
@@ -241,6 +250,12 @@ mod tests {
             ("q_33_bits_boundary", Path::Q33),
             ("q_u64_estimate", Path::QU64),
             ("q_u64_max", Path::QU64),
+            ("q33_max_corrections", Path::Q33),
+            ("divlu_q1_max_corrections", Path::DU64),
+            ("divlu_q0_max_corrections", Path::DU64),
+            ("divlu_max_corrections", Path::DU64),
+            ("worst_cu_udiv", Path::QU64),
+            ("worst_cu_umod", Path::QU64),
         ];
         for (name, path) in expect {
             let &(_, n, d, _, _) = CASES.iter().find(|c| c.0 == name).unwrap();
@@ -251,6 +266,100 @@ mod tests {
                 expect.iter().any(|e| e.1 == path),
                 "{path:?} has no scenario"
             );
+        }
+    }
+
+    /// Correction steps of the Q33 path's `while`: how far the estimate
+    /// `nt / (dt + 1)` lands below the quotient. Mirrors `udivmod128`.
+    fn q33_corrections(n: u128, d: u128) -> u32 {
+        assert_eq!(Path::of(n, d), Path::Q33);
+        let k = ((n >> 64) as u64).leading_zeros();
+        let (nt, dt) = ((n << k >> 64) as u64, (d << k >> 64) as u64);
+        let q = if dt == u64::MAX { 0 } else { nt / (dt + 1) };
+        let (mut q, mut r) = (u128::from(q), n - u128::from(q) * d);
+        let mut steps = 0;
+        while r >= d {
+            q += 1;
+            r -= d;
+            steps += 1;
+        }
+        assert_eq!((q, r), (n / d, n % d));
+        steps
+    }
+
+    /// One `divlu_norm` correction loop: the estimate, its final value and the
+    /// number of decrements.
+    fn divlu_loop(un: u64, un_next: u64, v: u64) -> (u64, u32) {
+        const B: u64 = 1 << 32;
+        let (vn1, vn0) = (v >> 32, v & (B - 1));
+        let mut q = un / vn1;
+        let mut rhat = un - q * vn1;
+        let mut steps = 0;
+        while q >= B || q * vn0 > (rhat << 32) + un_next {
+            q -= 1;
+            rhat += vn1;
+            steps += 1;
+            if rhat >= B {
+                break;
+            }
+        }
+        (q, steps)
+    }
+
+    /// Correction steps of the `q1` and `q0` loops of `divlu_norm` on the
+    /// `DU64` path. Mirrors `udivmod128` and `divlu_norm`.
+    fn divlu_corrections(n: u128, d: u128) -> (u32, u32) {
+        assert_eq!(Path::of(n, d), Path::DU64);
+        let (n_hi, n_lo, d) = ((n >> 64) as u64, n as u64, d as u64);
+        let s = d.leading_zeros();
+        let v = d << s;
+        let un32 = ((u128::from(n_hi % d) << 64 | u128::from(n_lo)) << s >> 64) as u64;
+        let un10 = n_lo << s;
+        let (q1, steps1) = divlu_loop(un32, un10 >> 32, v);
+        let un21 = (un32 << 32)
+            .wrapping_add(un10 >> 32)
+            .wrapping_sub(q1.wrapping_mul(v));
+        let (q0, steps0) = divlu_loop(un21, un10 & 0xFFFF_FFFF, v);
+        assert_eq!(
+            u128::from(q1 << 32 | q0),
+            (n % (u128::from(d) << 64)) / u128::from(d)
+        );
+        (steps1, steps0)
+    }
+
+    /// The `*_max_corrections` scenarios run their loop the maximum number of
+    /// times: 4 for the Q33 estimate (`nt / (dt + 1)` with `dt >= 2^31` is
+    /// below the quotient by less than `(2^33 + 1) / (2^31 + 1) + 1 < 5`), and
+    /// 2 for each `divlu_norm` loop (Knuth's D: the digit estimate is at most 2
+    /// high, and the 3-digit test is exact for a 2-digit divisor). A random
+    /// sweep checks that nothing exceeds those bounds.
+    #[test]
+    fn corrections() {
+        let case = |name| {
+            let &(_, n, d, _, _) = CASES.iter().find(|c| c.0 == name).unwrap();
+            (n, d)
+        };
+        let (n, d) = case("q33_max_corrections");
+        assert_eq!(q33_corrections(n, d), 4);
+        let (n, d) = case("divlu_q1_max_corrections");
+        assert_eq!(divlu_corrections(n, d), (2, 0));
+        let (n, d) = case("divlu_q0_max_corrections");
+        assert_eq!(divlu_corrections(n, d), (0, 2));
+        let (n, d) = case("divlu_max_corrections");
+        assert_eq!(n, (d << 64) - 1);
+        assert_eq!(divlu_corrections(n, d), (2, 2));
+
+        let mut rng = Rng::new(FUZZ_SEED);
+        for _ in 0..100_000 {
+            let (n, d) = operands(&mut rng);
+            match Path::of(n, d) {
+                Path::Q33 => assert!(q33_corrections(n, d) <= 4, "{n:#x} / {d:#x}"),
+                Path::DU64 => {
+                    let (a, b) = divlu_corrections(n, d);
+                    assert!(a <= 2 && b <= 2, "{n:#x} / {d:#x}");
+                }
+                _ => {}
+            }
         }
     }
 

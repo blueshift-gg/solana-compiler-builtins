@@ -1,7 +1,11 @@
 both_u64 37
 d_lt_2p32 58
 d_u64 144
+divlu_max_corrections 147
+divlu_q0_max_corrections 158
+divlu_q1_max_corrections 146
 n_lt_d 32
+q33_max_corrections 231
 q_33_bits_boundary 220
 q_le_33_bits 229
 q_one_close 47
@@ -23,3 +27,5 @@ vec_22 224
 vec_23 241
 vec_24 235
 vec_25 242
+worst_cu_udiv 271
+worst_cu_umod 271

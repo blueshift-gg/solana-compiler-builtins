@@ -67,6 +67,8 @@ fn rows() -> Vec<Row> {
         ("overflow_inf", f64::MAX, -f64::MAX, Some(0x7FF0_0000_0000_0000)),
         ("snan_operand", SNAN, 1.0, Some(0x7FF8_0000_0000_0000)),
         ("zero_operand", 2.5, 0.0, Some(0x4004_0000_0000_0000)),
+        // The longest path measured: subnormal minus subnormal, exact.
+        ("worst_cu", f(0x11), f(0x4), Some(0xD)),
     ]
 }
 
@@ -95,6 +97,7 @@ mod tests {
                 "snan_operand",
                 "inf_operand",
                 "zero_operand",
+                "worst_cu",
                 "cancel_to_zero",
             ],
         );

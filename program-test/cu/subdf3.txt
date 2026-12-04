@@ -14,4 +14,5 @@ vec_04 40
 vec_05 40
 vec_07 37
 vec_08 35
+worst_cu 251
 zero_operand 40

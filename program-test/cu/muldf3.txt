@@ -12,4 +12,5 @@ vec_02 97
 vec_03 97
 vec_06 45
 vec_08 54
+worst_cu 205
 zero_operand 54

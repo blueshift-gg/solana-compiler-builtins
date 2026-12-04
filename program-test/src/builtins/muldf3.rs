@@ -69,6 +69,8 @@ fn rows() -> Vec<Row> {
         ("normal_tie_even", f(0x3FF0_0000_0200_0000), f(0x3FF0_0000_0400_0000), Some(0x3FF0_0000_0600_0000)),
         ("subnormal_result", f(0x0018_0000_0000_0000), 0.5, Some(0x000C_0000_0000_0000)),
         ("snan_operand", SNAN, 2.0, Some(0x7FF8_0000_0000_0000)),
+        // The longest path measured: two subnormals, the product underflows to -0.
+        ("worst_cu", f(0x0004_4024_03ED_D8B9), f(0x8004_4024_03ED_D8BE), Some(0x8000_0000_0000_0000)),
     ]
 }
 
@@ -97,6 +99,7 @@ mod tests {
                 "snan_operand",
                 "inf_operand",
                 "zero_operand",
+                "worst_cu",
             ],
         );
     }
