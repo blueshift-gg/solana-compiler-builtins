@@ -40,15 +40,13 @@ pub use cases::*;
 #[cfg(target_arch = "bpf")]
 mod target {
     use core::{hint::black_box, mem::MaybeUninit, ptr, slice};
-    use solana_compiler_builtins::{memcmp, memcpy, memmove, memset};
+    use solana_compiler_builtins::{
+        memcmp, memcpy, memmove, memset, INLINE_MEMCMP_THRESHOLD, INLINE_MEMCPY_THRESHOLD,
+        INLINE_MEMMOVE_BACKWARD_THRESHOLD, INLINE_MEMMOVE_FORWARD_THRESHOLD,
+        INLINE_MEMSET_THRESHOLD,
+    };
 
     use super::*;
-
-    const INLINE_MEMCMP_THRESHOLD: usize = 32;
-    const INLINE_MEMCPY_THRESHOLD: usize = 2;
-    const INLINE_MEMMOVE_FORWARD_THRESHOLD: usize = 2;
-    const INLINE_MEMMOVE_BACKWARD_THRESHOLD: usize = 1;
-    const INLINE_MEMSET_THRESHOLD: usize = 2;
 
     type Case = unsafe fn(*mut u8, *const u8, *mut u8, usize);
 

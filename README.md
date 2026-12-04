@@ -14,6 +14,17 @@ This crate provides SVM-optimized implementations of compiler-generated operatio
 | 64-bit floating-point conversions | `__floatundidf`, `__fixunsdfdi` |
 | 64-bit floating-point comparisons | `__gedf2`, `__gtdf2` |
 
+## Layout
+
+Builtins are organized by category into separate files, one symbol per file:
+
+- **`src/mem/`**: Memory operations (`memcmp`, `bcmp`, `memcpy`, `memmove`, `memset`)
+  - Shared helpers: `syscalls.rs` (Solana syscall definitions), `copy.rs` (copy utilities)
+- **`src/int/`**: 128-bit integer operations (`__multi3`, `__udivti3`, `__umodti3`)
+  - Shared helpers: `udivmod128.rs` (division and modulo implementation)
+- **`src/float/`**: 64-bit floating-point operations (`__adddf3`, `__subdf3`, `__negdf2`, `__muldf3`, `__divdf3`, `__floatundidf`, `__fixunsdfdi`, `__gedf2`, `__gtdf2`)
+  - Shared helpers: `common.rs` (common float operations), `cmp.rs` (comparison operations)
+
 ## Checking a refactor
 
 To check that a refactor did not change the generated code:
