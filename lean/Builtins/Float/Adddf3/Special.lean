@@ -1,9 +1,14 @@
 import Builtins.Float.Adddf3.Annot
+import Builtins.Float.Adddf3.CostBound
 
 /-! # `__adddf3`: the special cases, the operand order and `a`'s normalization
 
 Obligations of `Adddf3.ann` (`Builtins/Float/Adddf3/Annot.lean`), one theorem each,
-assembled in `Builtins/Float/Adddf3/Layer1.lean`. The entry obligation (to `e + 17` or `e + 165`), the special cases `e + 165`, `e + 17 → e + 22 → e + 87`, and the vacuous `e + 319`. -/
+assembled in `Builtins/Float/Adddf3/Layer1.lean`. The entry obligation (to `e + 17` or `e + 165`), the special cases `e + 165`, `e + 17 → e + 22 → e + 87`, and the vacuous `e + 319`.
+
+The entry's CU obligation on the path to `e + 17` is `14 + finiteCost a b ≤ 237`, closed by
+`finiteCost_le` (`Builtins/Float/Adddf3/CostBound.lean`) with the entry test's path
+conditions (`entry_cost`). -/
 
 open Sbpf
 set_option linter.unusedSimpArgs false
@@ -16,6 +21,13 @@ namespace Builtins.Float.Adddf3
 set_option maxHeartbeats 800000
 set_option Elab.async false
 
+-- `entry_cost`: `finiteCost_le`, its hypotheses (neither magnitude is `0` nor at least
+-- `inf_rep`) from the entry test's path conditions.
+macro_rules
+  | `(tactic| entry_cost) => `(tactic| (
+      refine Nat.le_trans (Nat.add_le_add_left (finiteCost_le _ _ ?_ ?_) 14) (by decide) <;>
+        (simp only [infRep, absMask] at *; bv_omega)))
+
 /-- The entry to `e + 17` (no special case) or `e + 165` (the special cases). -/
 theorem vc_entry : EntryVC Builtins.Generated.program e₀ adddf3ImplSpec (ann e₀) := by
   vc_goal [adddf3ImplSpec, ann]
@@ -23,7 +35,7 @@ theorem vc_entry : EntryVC Builtins.Generated.program e₀ adddf3ImplSpec (ann e
   add_close_entry
 
 /-- `e + 165` to the special cases' `exit`s, or back to `e + 17` (unreachable: no special
-case left). -/
+case left, which contradicts `I165`; so that path pays no CUs). -/
 theorem vc_165 : CutVC Builtins.Generated.program e₀ adddf3ImplSpec (ann e₀) (e₀ + 165) := by
   vc_goal [adddf3ImplSpec, ann]
   add_exec
@@ -33,13 +45,13 @@ theorem vc_165 : CutVC Builtins.Generated.program e₀ adddf3ImplSpec (ann e₀)
 theorem vc_17 : CutVC Builtins.Generated.program e₀ adddf3ImplSpec (ann e₀) (e₀ + 17) := by
   vc_goal [adddf3ImplSpec, ann]
   add_exec
-  add_close [addFinite]
+  add_close [addFinite, finiteCost]
 
 /-- `e + 22 → e + 87`: the fields, `a`'s normalization. -/
 theorem vc_22 : CutVC Builtins.Generated.program e₀ adddf3ImplSpec (ann e₀) (e₀ + 22) := by
   vc_goal [adddf3ImplSpec, ann]
   add_exec
-  add_close [addOrdered, normalizeExp, normalizeSig]
+  add_close [addOrdered, normalizeExp, normalizeSig, orderedCost]
 
 /-- `e + 319`, past the end of the function: invariant `False`. -/
 theorem vc_319 : CutVC Builtins.Generated.program e₀ adddf3ImplSpec (ann e₀) (e₀ + 319) := by

@@ -38,8 +38,34 @@ transcription's values at that point, as functions of the entry registers
   (`amt_shift`, `amt_halfway`).
 * `e + 231`: after rounding: `r0 = roundedSig …`.
 
-**CU bound** (208, `divdf3Spec`'s): each variant is the longest remaining path in CUs
-from its cut point (188, 138, 131, 88, 81, 47, 38, 13).
+**CU bound** (197, `divdf3Spec`'s, the worst feasible path). Each variant bounds the
+CUs still needed from its cut point, and depends on the entry state: on whether `a`
+(`SubA`) and `b` (`SubB`) are subnormal. The costs between the cuts: entry to `e + 50`
+20; normalizing `a` 9 (normal) or 50 + 7 (subnormal, via `e + 105`); normalizing `b` 2
+or 43 + 7 (via `e + 160`); the long division at most 34; `e + 203` to `e + 212` 2
+(`exponent > 0`) or 9 (else); the rounding at most 25 (22 without an exact tie); the
+packing at most 13 (12 for a normal result). So:
+
+* both subnormal: `20 + 57 + 50 + 34 + 2 + 22 + 12 = 197`. A subnormal result and an
+  exact tie are infeasible here (`slt_expo_of_sub`, `slt_sext_expo_of_sub`,
+  `no_tie_of_sub` in `Builtins/Float/Divdf3/Tight.lean`); `sub_contra`
+  (`Builtins/Float/Divdf3/Round.lean`) refutes those paths.
+* otherwise at least one normalization costs 48 less: at most `208 - 48 = 160`.
+
+| cut | `SubA ∧ SubB` | otherwise |
+|---|---|---|
+| `e + 50` | 177 | 140 |
+| `e + 105` (`SubA`) | 127 (`SubB`) | 90 |
+| `e + 113` | 120 | 83 (`SubA`, `¬SubB`), 131 (`¬SubA`) |
+| `e + 160` (`SubB`) | 77 (`SubA`) | 88 |
+| `e + 168` | 70 | 81 |
+| `e + 203` | 36 | 47 |
+| `e + 212` | 34 | 38 |
+| `e + 231` | 12 | 13 |
+
+The `otherwise` column is the old longest remaining path (`e + 168` on), or a bound
+using the cheap normalization of the normal operand. `v_close`/`v_split` split each
+variant inequality on `SubA`, `SubB` and evaluate it.
 -/
 
 open Sbpf Builtins.Udivmod128
@@ -48,12 +74,12 @@ set_option linter.unusedSimpArgs false
 namespace Builtins.Float.Divdf3
 
 /-- Layer 1 of `__divdf3`: `r0` is the transcription `divdf3Impl` of the entry `r1`,
-`r2`; no writes; at most 208 CUs (the bound of `divdf3Spec`). -/
+`r2`; no writes; at most 197 CUs (the bound of `divdf3Spec`). -/
 def divdf3ImplSpec : Spec where
   pre _ := True
   post s s' := s'.regs 0 = divdf3Impl (s.regs 1) (s.regs 2)
   writes _ _ := False
-  cuBound _ := 208
+  cuBound _ := 197
 
 /-! ### Unfolding the stages on a path -/
 
@@ -175,6 +201,42 @@ def I231 (s0 s : State) : Prop :=
   s.regs 6 = expo (s0.regs 1) (s0.regs 2) ∧
   ¬ 63#64 < zext32 (rawShift (expo (s0.regs 1) (s0.regs 2))) ∧ Keep s0 s
 
+/-! ### The variants (`s0` the entry state)
+
+`SubA s0`, `SubB s0`: `a`, resp. `b`, is subnormal (its exponent field is `0`). Each
+variant bounds the CUs still needed from its cut point, by the cases of `SubA`/`SubB`.
+-/
+
+/-- `a` is subnormal. -/
+abbrev SubA (s0 : State) : Prop := expField (s0.regs 1) = 0#64
+/-- `b` is subnormal. -/
+abbrev SubB (s0 : State) : Prop := expField (s0.regs 2) = 0#64
+
+/-- The CUs still needed at `e + 50` (after the special cases). Irreducible, so that `dsolve`'s
+`decide` does not unfold it. -/
+@[irreducible] def V50 (s0 _ : State) : Nat := if SubA s0 ∧ SubB s0 then 177 else 140
+/-- The CUs still needed at `e + 105` (`a` subnormal, after its `clz64`). Irreducible, so that `dsolve`'s
+`decide` does not unfold it. -/
+@[irreducible] def V105 (s0 _ : State) : Nat := if SubB s0 then 127 else 90
+/-- The CUs still needed at `e + 113` (after normalizing `a`). Irreducible, so that `dsolve`'s
+`decide` does not unfold it. -/
+@[irreducible] def V113 (s0 _ : State) : Nat := if SubA s0 then (if SubB s0 then 120 else 83) else 131
+/-- The CUs still needed at `e + 160` (`b` subnormal, after its `clz64`). Irreducible, so that `dsolve`'s
+`decide` does not unfold it. -/
+@[irreducible] def V160 (s0 _ : State) : Nat := if SubA s0 then 77 else 88
+/-- The CUs still needed at `e + 168` (after normalizing `b`). Irreducible, so that `dsolve`'s
+`decide` does not unfold it. -/
+@[irreducible] def V168 (s0 _ : State) : Nat := if SubA s0 ∧ SubB s0 then 70 else 81
+/-- The CUs still needed at `e + 203` (after the long division). Irreducible, so that `dsolve`'s
+`decide` does not unfold it. -/
+@[irreducible] def V203 (s0 _ : State) : Nat := if SubA s0 ∧ SubB s0 then 36 else 47
+/-- The CUs still needed at `e + 212` (past the `shift >= 64` return). Irreducible, so that `dsolve`'s
+`decide` does not unfold it. -/
+@[irreducible] def V212 (s0 _ : State) : Nat := if SubA s0 ∧ SubB s0 then 34 else 38
+/-- The CUs still needed at `e + 231` (after rounding). Irreducible, so that `dsolve`'s
+`decide` does not unfold it. -/
+@[irreducible] def V231 (s0 _ : State) : Nat := if SubA s0 ∧ SubB s0 then 12 else 13
+
 /-! ### The annotation -/
 
 def ann (e : Nat) : Annot Builtins.Generated.program where
@@ -186,10 +248,10 @@ def ann (e : Nat) : Annot Builtins.Generated.program where
     else if j = e + 212 then some I212 else if j = e + 231 then some I231
     else none
   variant := fun j =>
-    if j = e + 50 then some (fun _ _ => 188) else if j = e + 105 then some (fun _ _ => 138)
-    else if j = e + 113 then some (fun _ _ => 131) else if j = e + 160 then some (fun _ _ => 88)
-    else if j = e + 168 then some (fun _ _ => 81) else if j = e + 203 then some (fun _ _ => 47)
-    else if j = e + 212 then some (fun _ _ => 38) else if j = e + 231 then some (fun _ _ => 13)
+    if j = e + 50 then some V50 else if j = e + 105 then some V105
+    else if j = e + 113 then some V113 else if j = e + 160 then some V160
+    else if j = e + 168 then some V168 else if j = e + 203 then some V203
+    else if j = e + 212 then some V212 else if j = e + 231 then some V231
     else none
 
 /-! ### Tactics for the obligations -/
@@ -247,6 +309,31 @@ macro_rules
       all_goals vcgen_destruct
       all_goals vcgen_canon
       all_goals try dsolve))
+
+set_option hygiene false in
+/-- Close a variant inequality (`cost + Vj ≤ Vi`): split on `SubA`, `SubB` (in the
+bytecode's form, `x >>> 52 &&& 0x7ff = 0`), then `omega`, or a contradiction with the
+path's own test of the exponent field. -/
+macro "v_close" : tactic => `(tactic| (
+  simp only [V50, V105, V113, V160, V168, V203, V212, V231, SubA, SubB, expField]
+  by_cases hA : s0.regs 1 >>> 52 &&& 0x7ff#64 = 0#64 <;>
+  by_cases hB : s0.regs 2 >>> 52 &&& 0x7ff#64 = 0#64 <;>
+  (try simp only [hA, hB, and_self, and_true, true_and, and_false, false_and, ite_true,
+    ite_false, Nat.reduceAdd, Nat.reduceLeDiff]) <;>
+  first
+    | omega
+    | (exfalso; (try simp only [expField] at *); first | contradiction | simp_all)))
+
+set_option hygiene false in
+/-- `v_close` without the closers: split on `SubA`, `SubB` and evaluate the variants.
+A path whose cost the variant pays is closed; one it does not pay is left as `False`,
+with `hA`, `hB` (both operands subnormal) in context. -/
+macro "v_split" : tactic => `(tactic| (
+  simp only [V50, V105, V113, V160, V168, V203, V212, V231, SubA, SubB, expField]
+  by_cases hA : s0.regs 1 >>> 52 &&& 0x7ff#64 = 0#64 <;>
+  by_cases hB : s0.regs 2 >>> 52 &&& 0x7ff#64 = 0#64 <;>
+  (try simp only [hA, hB, and_self, and_true, true_and, and_false, false_and, ite_true,
+    ite_false, Nat.reduceAdd, Nat.reduceLeDiff])))
 
 /-- Close the clauses of a normalization stage for the operand `x` (`s0.regs 1` or
 `s0.regs 2`): the normal case (`normExp_of_norm`), the `clz64` of `0` (`64`), the SWAR

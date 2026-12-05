@@ -19,7 +19,8 @@
 # and, for input-dependent bounds, every scenario. It also fails if a builtin
 # has no scenario left to check, so that none passes vacuously. "proved" means lean/proved.txt
 # lists <name>_verified; "spec only" marks the float specs with pending proofs
-# (their bound is checked against the longest path by `lake exe spec-check`).
+# (`lake exe spec-check` checks that their bound is at most the longest path and that
+# a worst input uses exactly the bound).
 #
 # Needs the Lean proofs built (`make lean`; cu-bound imports the spec files) and
 # a stable Rust toolchain for xtask. Extra arguments go to `xtask cu-bounds`.

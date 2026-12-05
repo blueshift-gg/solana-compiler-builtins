@@ -29,7 +29,8 @@ Proof, in two layers:
 1. `Muldf3.muldf3_impl` (`Builtins/Float/Muldf3/Layer1.lean`, with the annotation in
    `Muldf3/Annot.lean` and the obligations in `Muldf3/{Entry,Norm,Join}.lean`): the
    bytecode returns `muldf3Impl (r1) (r2)`, the transcription of `src/float/muldf3.rs` in
-   `Muldf3/Impl.lean`, within 221 CUs.
+   `Muldf3/Impl.lean`, within 195 CUs (the variants are split by whether both operands
+   are subnormal, `Muldf3/Annot.lean`).
 2. `Muldf3.muldf3Impl_agrees` (`Muldf3/Math.lean`): `AgreesNaN (mul a b) (muldf3Impl a b)`
    for all `a`, `b`, a pure statement about the reference model. The special operands are
    bit-pattern facts (`Muldf3/{Bits,Front}.lean`); on finite nonzero operands the
@@ -42,11 +43,10 @@ Proof, in two layers:
 
 No vacuity (semantic, `Builtins/NoVacuity.lean`): `muldf3_not_wrong_post` refutes the
 post with the result plus one (on `0x1 · 0x1`, the smallest subnormal squared, result
-`+0`). The bound 221 is the longest syntactic path and is **not tight**: it needs two
-subnormal operands together with a subnormal (shifted) result, which no input reaches
-(`Builtins/Float/Muldf3/Worst.lean` explains why). The most expensive path found is 195
-CUs: `Muldf3.Worst.cu` proves that `a = b = 0x0000000000000001` takes exactly 195 CUs, so
-`muldf3_not_cu194` refutes every bound below 195. The bound over-approximates by 26 CUs.
+`+0`). The bound 195 is **tight**: it is the cost of the worst feasible path (proved by
+`muldf3_impl`), and `Muldf3.Worst.cu` proves that `a = b = 0x0000000000000001` takes
+exactly 195 CUs, so `muldf3_not_cu194` refutes every bound below it. The longest
+syntactic path (221 CUs) is not feasible (`Builtins/Float/Muldf3/Worst.lean`).
 -/
 
 namespace Builtins.Float
@@ -63,11 +63,12 @@ def muldf3Spec : Spec where
   pre _ := True
   post s s' := AgreesNaN (mul (s.regs 1) (s.regs 2)) (s'.regs 0)
   writes _ _ := False
-  -- The longest path through the body, which is loop-free (every jump is forward),
-  -- counting 1 CU per executed instruction (`lddw` is one). `lake exe spec-check`
-  -- recomputes this from the bytecode and fails if it differs, and also runs the
-  -- bytecode against the bound.
-  cuBound _ := 221
+  -- The worst feasible path, counting 1 CU per executed instruction (`lddw` is one):
+  -- two subnormal operands, both `leading_zeros`, and the flush to `±0`. Proved tight:
+  -- `muldf3_not_cu194` refutes 194 with the witness of `Muldf3/Worst.lean`. The longest
+  -- syntactic path (221) combines both normalizations with a rounded result, which no
+  -- input reaches (`Muldf3/Annot.lean`: the variants split on two subnormal operands).
+  cuBound _ := 195
 
 /-- `muldf3Spec` is not vacuous: a real call entry meets its `pre` and bound (proved). -/
 theorem muldf3Spec_feasible : muldf3Spec.Feasible Generated.program muldf3Entry :=
@@ -122,8 +123,8 @@ theorem muldf3_not_wrong_post :
       rw [h'] at h
       revert h; decide
 
-/-- No spec bound below 195 holds: the worst feasible input found takes exactly 195 CUs
-(the spec's 221 is not tight, see the module doc). -/
+/-- No spec bound below 195 holds: the worst feasible input takes exactly 195 CUs, so the
+spec's bound is tight. -/
 theorem muldf3_not_cu194 :
     ¬ Satisfies Generated.program muldf3Entry { muldf3Spec with cuBound := fun _ => 194 } :=
   Muldf3.Worst.cu.refute_cu Muldf3.Worst.witness trivial Muldf3.Worst.witness_pre rfl

@@ -8,7 +8,10 @@ import Builtins.Float.Adddf3.Sum
 `adddf3_impl`: the shipped bytecode of `__adddf3` meets `adddf3ImplSpec`, i.e. returns
 `adddf3Impl a b` (`Builtins/Float/Adddf3/Impl.lean`, the transcription of
 `src/float/adddf3.rs`) for the bit patterns `a = r1`, `b = r2`, writes no memory, and
-takes at most 251 CUs (the bound of the pending `adddf3Spec`, the longest path).
+takes at most 237 CUs (the bound of `adddf3Spec`: the most expensive feasible path, 14
+below the longest syntactic one, and tight by `adddf3_not_cu236`). The variants are the
+cost functions of `Builtins/Float/Adddf3/Cost.lean`; the entry obligation bounds them by
+`finiteCost_le` (`Builtins/Float/Adddf3/CostBound.lean`).
 
 The annotation (10 cut points) and the proof structure are in `Builtins/Float/Adddf3/Annot.lean`;
 each obligation is a theorem of its own (`vc_entry`, `vc_k` for the cut point `e + k`) in
@@ -29,7 +32,7 @@ namespace Builtins.Float.Adddf3
 #guard (Builtins.Generated.entry "adddf3").isSome
 
 /-- `__adddf3` computes `adddf3Impl r1 r2` into `r0`, writes no memory, and takes at most
-251 CUs. -/
+237 CUs. -/
 theorem adddf3_impl :
     Satisfies Builtins.Generated.program ((Builtins.Generated.entry "adddf3").getD 0)
       adddf3ImplSpec :=

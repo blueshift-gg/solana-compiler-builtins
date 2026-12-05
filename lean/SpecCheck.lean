@@ -15,13 +15,15 @@ import Builtins.Float.Gtdf2
 A test of the float specs (`Builtins/Float/*.lean`), not a proof. For each of the
 eight float builtins it checks two things.
 
-1. **The CU bound is the longest path.** The CFG from the entry (in
+1. **The CU bound is reached and within the longest path.** The CFG from the entry (in
    `Builtins.Generated.program`) is walked, and a loop is an error. The longest path
    to the function's own `exit` is computed in executed instructions: 1 CU each
    (`step` charges one per instruction, `lddw` included), with an internal `call`
-   costing the callee's longest path. A syscall or a `callx` is an error. This must
-   equal `spec.cuBound`, so the bound is sound for every input, and the check fails
-   if the bytecode changes.
+   costing the callee's longest path. A syscall or a `callx` is an error.
+   `spec.cuBound` must be at most that, and some input (below) must use exactly
+   `spec.cuBound` CUs, so the check fails if the bytecode changes either way. The
+   bound is below the longest path when that path is infeasible (the arithmetic
+   builtins: their proofs show the worst feasible path, `Builtins/Float/*/Worst.lean`).
 2. **The bytecode meets the spec on concrete inputs.** The real program runs from a
    call entry (`entryState`, with `r1`/`r2` set) in the Lean semantics (`runRet`).
    On each input the check confirms that:
@@ -107,10 +109,12 @@ def u64Edges : List (Bits × Bits) :=
   [0, 1, 2 ^ 53, 2 ^ 53 + 1, 2 ^ 54 + 2, 2 ^ 63, 2 ^ 63 + 1024, 2 ^ 63 + 1025,
    2 ^ 64 - 1024, 2 ^ 64 - 1025, 2 ^ 64 - 1].map fun n => (H n, 0)
 
-/-- Inputs that reached the CU maximum in review (more than the scenario maximum). -/
+/-- The worst-case inputs, which use exactly the bound (the `worst_cu` scenarios of
+`program-test/src/builtins/{adddf3,subdf3,muldf3,divdf3}.rs`). -/
 def worst : List (Bits × Bits) :=
   [(H 0x4, H 0x8000000000000002), (H 0x11, H 0x4),
-   (H 0x0004402403edd8b9, H 0x8004402403edd8be)]
+   (H 0x0004402403edd8b9, H 0x8004402403edd8be),
+   (H 0x0000000780a645d3, H 0x0000000012b3f6ba)]
 
 def targets : List Target := [
   ⟨"adddf3", adddf3Entry, adddf3Spec, spec_dec adddf3Spec, spec_dec adddf3Spec,
@@ -167,8 +171,8 @@ def main (args : List String) : IO UInt32 := do
     match longestPath t.entry with
     | .error e => IO.println s!"{t.name}: longest path: {e}"; bad := bad + 1
     | .ok l =>
-      unless l = bound do
-        IO.println s!"{t.name}: longest path {l} ≠ cuBound {bound}"; bad := bad + 1
+      unless bound ≤ l do
+        IO.println s!"{t.name}: cuBound {bound} > longest path {l}"; bad := bad + 1
     let mut fails := 0
     let mut maxCu := 0
     let mut wit := ""
@@ -185,6 +189,8 @@ def main (args : List String) : IO UInt32 := do
         if fails < 10 then IO.println s!"  {t.name} {hex a} {hex b}: {m}"
         fails := fails + 1
     IO.println s!"{t.name}: {inputs.length} runs, {fails} failures, max CU {maxCu} at {wit}, cuBound {bound}"
+    unless maxCu = bound do
+      IO.println s!"{t.name}: no input uses cuBound {bound} CUs (max {maxCu})"; bad := bad + 1
     bad := bad + fails
   if bad = 0 then
     IO.println "spec-check: OK"

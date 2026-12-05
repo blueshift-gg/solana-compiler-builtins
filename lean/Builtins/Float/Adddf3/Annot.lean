@@ -1,12 +1,12 @@
-import Builtins.Float.Adddf3.Impl
+import Builtins.Float.Adddf3.Cost
 import Builtins.Udivmod128
 
 /-!
 # `__adddf3`: the annotation for `adddf3_impl`
 
 `adddf3_impl` (`Builtins/Float/Adddf3/Layer1.lean`) proves that the shipped bytecode of
-`__adddf3` (entry slot `e = Generated.entry "adddf3"`, 251 CUs on its longest path, 17,728
-paths from the entry to an `exit`) computes the transcription `adddf3Impl`
+`__adddf3` (entry slot `e = Generated.entry "adddf3"`, 251 CUs on its longest syntactic
+path, 237 on its most expensive feasible one, 17,728 paths from the entry to an `exit`) computes the transcription `adddf3Impl`
 (`Builtins/Float/Adddf3/Impl.lean`). This file has the annotation `ann` (cut points,
 invariants, variants), the lemmas the obligations need, and the tactics that execute and
 close them. Slots are relative to `e`.
@@ -23,10 +23,20 @@ the last instruction (a `goto` back to `e + 17`): `simp` would execute that `got
 not-taken continuation into the next function, so the cut point stops it, with invariant
 `False`.
 
-**Variants**: the longest remaining path in CUs from each cut point (`e + 165`: 237,
-`e + 17`: 225, `e + 22`: 220, `e + 87`: 162, `e + 142`: 112, `e + 150`: 89, `e + 196`: 86,
-`e + 252`: 35, `e + 279`: 15; the entry takes 14 to `e + 17` or `e + 165`), so the bound
-comes out at 251.
+**Variants** (path-sensitive): at each cut point of the finite path, the cost function of
+the stage its invariant names, applied to the same live registers
+(`Builtins/Float/Adddf3/Cost.lean`): `finiteCost a b` at `e + 17`, `orderedCost` at
+`e + 22`, `bCost` at `e + 87`, `normalizedCost` at `e + 142`, `alignedCost` at `e + 150`,
+`subCost` at `e + 196`, `roundPackCost` at `e + 252`, `packCost` at `e + 279`. Each is
+written after its stage, with the same `if`s, so an obligation unfolds it and matches its
+branches with the paths exactly as for the result (each path pays the CUs the function
+adds on that branch, or fewer). `e + 165` (the special cases) has `15`, its longest path
+to an `exit`; its path back to `e + 17` contradicts the entry test (`I165`), so it pays
+nothing. The entry takes 14 CUs to `e + 17` (or at most 14 to `e + 165`), and
+`finiteCost_le` (`Builtins/Float/Adddf3/CostBound.lean`) bounds `finiteCost` by 223 on
+the operands the entry test lets through, so the bound comes out at 237: the arithmetic
+of which branches can occur together (two subnormal operands never round a tie) is all
+in that theorem about the transcription.
 
 **`leading_zeros`** is inlined three times (smear, then SWAR popcount). The `fold_*` `rfl`
 lemmas, given to the symbolic execution, fold it back into `clz64 x` step by step, so
@@ -231,11 +241,21 @@ def ann (e : Nat) : Annot Builtins.Generated.program where
     else if j = e + 279 then some I279 else if j = e + 319 then some (fun _ _ => False)
     else none
   variant := fun j =>
-    if j = e + 17 then some (fun _ _ => 225) else if j = e + 22 then some (fun _ _ => 220)
-    else if j = e + 87 then some (fun _ _ => 162) else if j = e + 142 then some (fun _ _ => 112)
-    else if j = e + 150 then some (fun _ _ => 89) else if j = e + 165 then some (fun _ _ => 237)
-    else if j = e + 196 then some (fun _ _ => 86) else if j = e + 252 then some (fun _ _ => 35)
-    else if j = e + 279 then some (fun _ _ => 15) else if j = e + 319 then some (fun _ _ => 0)
+    if j = e + 17 then some (fun s0 _ => finiteCost (s0.regs 1) (s0.regs 2))
+    else if j = e + 22 then some (fun _ s => orderedCost (s.regs 3) (s.regs 6))
+    else if j = e + 87 then
+      some (fun _ s => bCost (s.regs 3) (s.regs 6) (s.regs 5) (s.regs 4) (s.regs 0) (s.regs 6 &&& sigMask))
+    else if j = e + 142 then
+      some (fun s0 s => normalizedCost ((s0.regs 2 ^^^ s0.regs 1) &&& signBit != 0)
+        (s.regs 5) (s.regs 4) (s.regs 0) (s.regs 6))
+    else if j = e + 150 then
+      some (fun s0 s => alignedCost ((s0.regs 2 ^^^ s0.regs 1) &&& signBit != 0) (s.regs 5)
+        (s.regs 4 ||| 0x80000000000000#64) (s.regs 7))
+    else if j = e + 165 then some (fun _ _ => 15)
+    else if j = e + 196 then some (fun _ s => subCost (s.regs 5) (s.regs 4) (s.regs 7))
+    else if j = e + 252 then some (fun _ s => roundPackCost (s.regs 5) (s.regs 1))
+    else if j = e + 279 then some (fun _ s => packCost (s.regs 1))
+    else if j = e + 319 then some (fun _ _ => 0)
     else none
 
 /-- `vcgen_exec` with this file's spec, annotation and invariants, the `clz64` folds, and
@@ -332,8 +352,15 @@ scoped macro "use_inv" : tactic => `(tactic| (
     | with_reducible refine Eq.symm (Eq.trans ‹adddf3Impl _ _ = _› ?_)
   clear_impl))
 
+/-- Fail unless the goal is a CU obligation (`_ ≤ _` on `Nat`). -/
+scoped macro "cost_goal" : tactic => `(tactic| (
+  with_reducible refine (?_ : (_ : Nat) ≤ _)))
+
 /-- After `add_exec`: split the paths, substitute the register clauses (`regs_subst`), and
-close each goal. A goal about the result (`adddf3Impl a b` against the next invariant's
+close each goal. A CU goal (`cost + variant_j ≤ variant_i`, `cost_goal`) unfolds the stage's
+cost function (`defs`), splits its `if`s, and closes each branch by `omega` (the two cost
+terms are the same, up to a known zero or the sticky bit of a carry) or as contradicting
+the path. A goal about the result (`adddf3Impl a b` against the next invariant's
 stage, or against `r0` at an `exit`) goes through `use_inv`: unfold the stage (`defs`),
 split its `if`s, and close each branch as the path's twin (`rfl`, up to commuting an
 `|`, `+`, or a known zero), or as contradicting the path (`contradiction`, `bool_contra`,
@@ -370,8 +397,29 @@ macro_rules
                 exact BitVec.add_comm _ _)
              | (simp only [sum_low _ _ ‹State.regs _ 4 &&& 7#64 = 0#64›,
                   sum_low' _ _ ‹State.regs _ 4 &&& 7#64 = 0#64›]; done))
+        | (cost_goal
+           clear_impl
+           simp only [absMask, sigMask, signBit, infRep, quietBit, qnanRep, implicitBit, slt_m1,
+             bne_iff_ne, beq_iff_eq, beq_eq_false_iff_ne, ne_eq, BitVec.reduceHShiftLeft,
+             BitVec.ofNat_eq_ofNat, BitVec.add_comm, $args,*] at *
+           rw_xor
+           repeat' split
+           all_goals first
+             | omega
+             | contradiction
+             | bool_contra
+             | (exfalso; bv_omega)
+             | (simp [‹_ &&& 4503599627370495#64 = 0#64›, clz64_zero] <;> omega)
+             | (simp only [BitVec.or_zero]; omega)
+             | (simp only [BitVec.or_comm]; omega)
+             | (simp only [sum_low _ _ ‹State.regs _ 4 &&& 7#64 = 0#64›,
+                  sum_low' _ _ ‹State.regs _ 4 &&& 7#64 = 0#64›]; omega))
         | safe (simp_all [BitVec.xor_comm, BitVec.and_assoc, absMask, signBit, sigMask, shl3_and7]; done)
         | bv_omega))
+
+/-- The entry's CU obligation on the path to `e + 17`, `14 + finiteCost a b ≤ 237`: closed
+by `finiteCost_le` (`Builtins/Float/Adddf3/CostBound.lean`), in `Special.lean`. -/
+scoped syntax "entry_cost" : tactic
 
 /-- The entry obligation's closer: the special cases are `adddf3Impl`'s own `if`s, against
 the bytecode's (`a_abs - inf <u 0x8010000000000001` for Rust's
@@ -387,6 +435,7 @@ scoped macro "add_close_entry" : tactic => `(tactic| (
     | done
     | (exfalso; bv_omega)
     | (simp only [signBit, absMask, infRep] at *; bv_omega)
+    | (cost_goal; entry_cost)
     | (simp only [adddf3Impl, signBit, absMask, infRep, quietBit, qnanRep] at *
        repeat' split
        all_goals first

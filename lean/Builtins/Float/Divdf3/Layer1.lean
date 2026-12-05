@@ -6,10 +6,13 @@ import Builtins.Float.Divdf3.Round
 
 `divdf3_impl`: the shipped bytecode of `__divdf3` returns `divdf3Impl a b`
 (`Builtins/Float/Divdf3/Impl.lean`, the transcription of `src/float/divdf3.rs`) for
-`a = r1`, `b = r2`, writes no memory, and takes at most 208 CUs (`divdf3ImplSpec`). The
-spec, the invariants and the annotation are in `Builtins/Float/Divdf3/Annot.lean`; the
+`a = r1`, `b = r2`, writes no memory, and takes at most 197 CUs (`divdf3ImplSpec`), the
+cost of the worst feasible path (tight: `divdf3_not_cu196`). The spec, the invariants
+and the path-sensitive variants are in `Builtins/Float/Divdf3/Annot.lean`; the
 obligations, one theorem each, in `Builtins/Float/Divdf3/{Entry,Round}.lean`, assembled
-here by `vcgen_sound_split`.
+here by `vcgen_sound_split`. The paths the variants do not pay for (a subnormal result
+or an exact tie, with two subnormal operands) are refuted with the facts of
+`Builtins/Float/Divdf3/Tight.lean`.
 
 This module imports nothing pending: `divdf3ImplSpec` is standalone (it does not
 mention `divdf3Spec`), and the entry is `(Generated.entry "divdf3").getD 0` itself.
@@ -25,7 +28,7 @@ namespace Builtins.Float.Divdf3
 -- `getD` default).
 #guard (Builtins.Generated.entry "divdf3").isSome
 
-/-- The bytecode of `__divdf3` computes `divdf3Impl (r1) (r2)` in `r0`, within 208 CUs. -/
+/-- The bytecode of `__divdf3` computes `divdf3Impl (r1) (r2)` in `r0`, within 197 CUs. -/
 theorem divdf3_impl :
     Satisfies Builtins.Generated.program ((Builtins.Generated.entry "divdf3").getD 0)
       divdf3ImplSpec :=

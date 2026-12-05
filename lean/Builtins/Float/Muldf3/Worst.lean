@@ -6,23 +6,24 @@ import Builtins.Float.Muldf3.Simp
 /-!
 # `__muldf3`: a concrete worst-case run (proved)
 
-`muldf3Spec`'s bound (221) is the longest path through the bytecode, counted
-syntactically. That path is not feasible: it combines the two subnormal-operand
-normalizations (`leading_zeros` of `a` at `e + 167 .. e + 214` and of `b` at
-`e + 224 .. e + 269`) with the subnormal-result shift and its sticky bit. Two subnormal
-operands have exponent contributions `Xa, Xb ∈ [-51, 0]`, so the product's biased exponent
-is `Xa + Xb - 1023 ≤ -1022` (at most one more): the shift `1 - E` is at least 1023, and
-the path takes the early `±0` return instead (`muldf3RoundFinite`). With one subnormal
-operand the normalization of the other is skipped. The most expensive path found is two
-subnormal operands whose product's high word is below `2^52` (the one-bit
-normalization of the 128-bit product), then the flush to `±0`: 195 CUs. A search over the
-Lean model (random, subnormal-biased and subnormal-result inputs, the rounding ties
-included) found no input above 195; inputs with one subnormal operand and a subnormal
-result cost at most 172 in that search.
+`muldf3Spec`'s bound, 195, is the cost of the worst feasible path, and it is tight:
+`Worst.cu` shows that `a = b = 0x0000000000000001` (the smallest subnormal, squared: `+0`)
+takes **exactly 195 CUs**, so `muldf3_not_cu194` (in `Builtins/Float/Muldf3.lean`) refutes
+every bound below 195, while `muldf3_impl` proves 195 for every input.
 
-`Worst.cu` shows that `a = b = 0x0000000000000001` (the smallest subnormal, squared:
-`+0`) takes **exactly 195 CUs**, so `muldf3_not_cu194` (in `Builtins/Float/Muldf3.lean`)
-refutes every bound below 195. The bound 221 is not tight, by 26 CUs.
+The longest syntactic path (221 CUs) is not feasible: it combines the two
+subnormal-operand normalizations (`leading_zeros` of `a` at `e + 167 .. e + 214` and of
+`b` at `e + 224 .. e + 269`) with the subnormal-result shift and its sticky bit. Two
+subnormal operands have exponent contributions `Xa, Xb ∈ [-51, 0]`, so the product's
+biased exponent is `Xa + Xb - 1023 ≤ -1022` (at most one more): the shift `1 - E` is at
+least 1023, and the path takes the early `±0` return instead (`muldf3RoundFinite`). With
+one subnormal operand the normalization of the other is skipped. The worst path is two
+subnormal operands whose product's high word is below `2^52` (the one-bit normalization
+of the 128-bit product), then the flush to `±0`: 195 CUs. This argument is proved by the
+layer-1 annotation (`Builtins/Float/Muldf3/Annot.lean`): its variants are split by
+whether both operands are subnormal (`bothSub`), the invariants carry the exponent and
+`scale` ranges under `bothSub`, and `Builtins/Float/Muldf3/Flush.lean` proves the two bit
+facts (`expOf_eq_zero_of_abs_lt`, `flush_of`).
 
 `Worst.cu` is proved by `vcgen_sound_split` with the cut points of the layer-1
 annotation (`Builtins/Float/Muldf3/Annot.lean`); the invariant at each is the concrete
@@ -278,9 +279,9 @@ theorem cu : Satisfies Builtins.Generated.program e₀ cuSpec :=
   vcgen_sound_split (by simp only [Sbpf.CutsAnnotated, ann]; decide) @vc_entry
     ⟨@vc_26, @vc_77, @vc_95, @vc_167, @vc_214, @vc_224, @vc_269⟩
 
-/-- The worst-case input as a concrete call entry, with 221 CUs (the spec's bound). -/
+/-- The worst-case input as a concrete call entry, with 195 CUs (the spec's bound). -/
 def witness : State :=
-  argState ((Builtins.Generated.entry "muldf3").getD 0) 221 0x1#64 0x1#64 0 0
+  argState ((Builtins.Generated.entry "muldf3").getD 0) 195 0x1#64 0x1#64 0 0
 
 theorem witness_pre : Pre witness :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by decide⟩

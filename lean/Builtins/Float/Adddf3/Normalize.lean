@@ -19,12 +19,12 @@ set_option Elab.async false
 theorem vc_87 : CutVC Builtins.Generated.program e₀ adddf3ImplSpec (ann e₀) (e₀ + 87) := by
   vc_goal [adddf3ImplSpec, ann]
   add_exec
-  add_close [addB, normalizeExp, normalizeSig]
+  add_close [addB, normalizeExp, normalizeSig, bCost]
 
 /-- `e + 142 → e + 150`: the guard bits and the alignment of `b`'s significand. -/
 theorem vc_142 : CutVC Builtins.Generated.program e₀ adddf3ImplSpec (ann e₀) (e₀ + 142) := by
   vc_goal [adddf3ImplSpec, ann]
   add_exec
-  add_close [addNormalized, alignSig, or_shl3]
+  add_close [addNormalized, alignSig, or_shl3, normalizedCost, alignCost]
 
 end Builtins.Float.Adddf3

@@ -5,34 +5,41 @@ import Builtins.NoVacuity
 /-!
 # `__adddf3`: a concrete worst-case run (proved)
 
-`adddf3Spec`'s bound (251) is the longest path through the bytecode, counted
-syntactically. That path is not feasible, for two reasons:
+`adddf3Spec`'s bound, 237, is the most expensive feasible path, and this module shows it
+is attained, so the bound is tight. The longest path through the bytecode, counted
+syntactically, is 251 CUs; it is not feasible, for two reasons:
 
 * It enters the special-case block (`e + 165 .. e + 318`, 12 instructions on that path)
   and falls out of it back to the finite path (`e + 318`, `goto e + 17`). The block is
   entered when an operand's magnitude is `0` or at least `inf_rep`, and it returns for
   each such magnitude (NaN, infinity, zero); falling through needs a magnitude that is
-  neither, which the entry test excludes (`adddf3Impl_eq` in
-  `Builtins/Float/Adddf3/Math.lean` shows the same structure). So a feasible path has at
-  most `251 - 12 = 239` CUs.
+  neither, which the entry test excludes. So a feasible path has at most
+  `251 - 12 = 239` CUs.
 * The 239-CU path normalizes both operands (both subnormal: `e + 34 .. e + 87` and
   `e + 89 .. e + 141`) and rounds an exact tie (`round_guard_sticky = 4`,
   `e + 290 .. e + 294`, 2 instructions more than any other rounding). Two subnormal
   operands are multiples of `2^-1074`, and so is their sum or difference, which is then
-  representable exactly: the 3 guard bits of the result are `0`
-  (`Builtins/Float/Adddf3/Core.lean`: the significand is `jam` of the exact value), never
-  a tie. A path that skips one of the two normalizations is shorter by about 50 CUs.
+  representable exactly: the 3 guard bits of the result are `0`, never a tie. A path
+  that skips one of the two normalizations is shorter by about 50 CUs.
+
+Both are proved, in the layer-1 annotation (`Builtins/Float/Adddf3/Annot.lean`), whose
+variants are the CU cost of each stage of the transcription
+(`Builtins/Float/Adddf3/Cost.lean`): the fall-through path contradicts the entry test
+(`vc_165`), and `finiteCost_le` (`Builtins/Float/Adddf3/CostBound.lean`) proves the
+stage costs at most 223 from `e + 17` on finite nonzero operands, the second point being
+`normalizedCost_exact` (the difference of two subnormal operands stays a multiple of
+`2^(4 - X)` at its exponent `X` through the alignment, the renormalization and the
+subnormal shift, so `packCost` is 13, not 15).
 
 The most expensive feasible path is therefore `251 - 14 = 237` CUs: two subnormal
 operands of opposite signs and different exponents, `b`'s significand aligned without
 lost bits, a difference below `2^55` renormalized through the `leading_zeros` sequence,
-the subnormal-result shift without lost bits, and an exact result. A random search over
-the Lean model (subnormal-biased inputs, 20000 pairs) found no input above 237 either.
+the subnormal-result shift without lost bits, and an exact result.
 
 `Worst.cu` shows that the input `a = 0x0008000000000001` (`(2^51 + 1)·2^-1074`),
 `b = 0x8004000000000000` (`-2^50·2^-1074`) takes **exactly 237 CUs** (the result is
 `0x0004000000000001`), so `adddf3_not_cu236` (in `Builtins/Float/Adddf3.lean`) refutes
-every bound below 237; the bound 251 is not tight, by 14 CUs.
+every bound below 237.
 
 `Worst.cu` is proved by `vcgen_sound_split` with the cut points of the layer-1
 annotation (`Builtins/Float/Adddf3/Annot.lean`) that the run visits; the invariant at
@@ -351,9 +358,9 @@ theorem cu : Satisfies Builtins.Generated.program e₀ cuSpec :=
   vcgen_sound_split (by simp only [Sbpf.CutsAnnotated, ann]; decide) @vc_entry
     ⟨@vc_17, @vc_22, @vc_87, @vc_142, @vc_150, @vc_196, @vc_252, @vc_279, @vc_319⟩
 
-/-- The worst-case input as a concrete call entry, with 251 CUs (the spec's bound). -/
+/-- The worst-case input as a concrete call entry, with 237 CUs (the spec's bound). -/
 def witness : State :=
-  argState ((Builtins.Generated.entry "adddf3").getD 0) 251
+  argState ((Builtins.Generated.entry "adddf3").getD 0) 237
     0x0008000000000001#64 0x8004000000000000#64 0 0
 
 theorem witness_pre : Pre witness :=

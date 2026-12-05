@@ -29,7 +29,9 @@ Proof, in two layers:
 1. `Adddf3.adddf3_impl` (`Builtins/Float/Adddf3/Layer1.lean`, with the annotation in
    `Adddf3/Annot.lean` and the obligations in `Adddf3/{Special,Normalize,Sum}.lean`): the
    bytecode returns `adddf3Impl (r1) (r2)`, the transcription of `src/float/adddf3.rs` in
-   `Adddf3/Impl.lean`, within 251 CUs.
+   `Adddf3/Impl.lean`, within 237 CUs. The variants are cost functions of the
+   transcription's stages (`Adddf3/Cost.lean`), bounded on finite nonzero operands by
+   `Adddf3.finiteCost_le` (`Adddf3/CostBound.lean`).
 2. `Adddf3.adddf3Impl_agrees` (`Adddf3/Math.lean`): `AgreesNaN (add a b) (adddf3Impl a b)`
    for all `a`, `b`, a pure statement about the reference model. The special operands
    are bit-pattern facts (`Adddf3/Math.lean`). On finite nonzero operands
@@ -47,13 +49,13 @@ Proof, in two layers:
 
 No vacuity (semantic, `Builtins/NoVacuity.lean`): `adddf3_not_wrong_post` refutes the
 post with the result plus one (on `1.0 + 2.0`, result `0x4008000000000000`).
-The bound 251 is the longest syntactic path and is **not tight**: it falls through the
-special-case block back into the finite path, and rounds an exact tie after normalizing
-two subnormal operands, neither of which an input reaches
-(`Builtins/Float/Adddf3/Worst.lean` explains why). The most expensive feasible path is
-237 CUs: `Adddf3.Worst.cu` proves that `a = 0x0008000000000001`,
-`b = 0x8004000000000000` (both subnormal) takes exactly 237 CUs, so `adddf3_not_cu236`
-refutes every bound below 237. The bound over-approximates by 14 CUs.
+The bound 237 is **tight**: it is the most expensive feasible path, 14 CUs below the
+longest syntactic path (251), which falls through the special-case block back into the
+finite path and rounds an exact tie after normalizing two subnormal operands, neither of
+which an input reaches (`Builtins/Float/Adddf3/Worst.lean`; proved by the layer-1
+annotation, see `Adddf3/CostBound.lean`). `Adddf3.Worst.cu` proves that
+`a = 0x0008000000000001`, `b = 0x8004000000000000` (both subnormal) takes exactly 237
+CUs, so `adddf3_not_cu236` refutes every bound below 237.
 -/
 
 namespace Builtins.Float
@@ -70,11 +72,11 @@ def adddf3Spec : Spec where
   pre _ := True
   post s s' := AgreesNaN (add (s.regs 1) (s.regs 2)) (s'.regs 0)
   writes _ _ := False
-  -- The longest path through the body, which is loop-free (every jump is forward),
-  -- counting 1 CU per executed instruction (`lddw` is one). `lake exe spec-check`
-  -- recomputes this from the bytecode and fails if it differs, and also runs the
-  -- bytecode against the bound.
-  cuBound _ := 251
+  -- The most expensive feasible path through the body, which is loop-free (every jump
+  -- is forward), counting 1 CU per executed instruction (`lddw` is one): 14 below the
+  -- longest syntactic path (251), which no input takes. Proved tight by
+  -- `adddf3_not_cu236`, witnessed in `Adddf3/Worst.lean`.
+  cuBound _ := 237
 
 /-- `adddf3Spec` is not vacuous: a real call entry meets its `pre` and bound (proved). -/
 theorem adddf3Spec_feasible : adddf3Spec.Feasible Generated.program adddf3Entry :=
@@ -95,7 +97,7 @@ theorem adddf3_verified : Verified Generated.program adddf3Entry adddf3Spec wher
 
 /-- `1.0 + 2.0` (`0x3ff0000000000000 + 0x4000000000000000 = 0x4008000000000000`). -/
 def adddf3Witness : State :=
-  argState adddf3Entry 251 0x3ff0000000000000#64 0x4000000000000000#64 0 0
+  argState adddf3Entry 237 0x3ff0000000000000#64 0x4000000000000000#64 0 0
 
 /-- The result plus one. -/
 def adddf3PostPlusOne (s s' : State) : Prop :=
@@ -114,8 +116,8 @@ theorem adddf3_not_wrong_post :
       rw [h2] at h1
       revert h1; decide
 
-/-- No spec bound below 237 holds: the worst feasible input takes exactly 237 CUs (the
-spec's 251 is not tight, see the module doc). -/
+/-- No spec bound below 237 holds: the worst feasible input takes exactly 237 CUs, so the
+spec's bound is tight. -/
 theorem adddf3_not_cu236 :
     ¬ Satisfies Generated.program adddf3Entry { adddf3Spec with cuBound := fun _ => 236 } :=
   Adddf3.Worst.cu.refute_cu Adddf3.Worst.witness trivial Adddf3.Worst.witness_pre rfl

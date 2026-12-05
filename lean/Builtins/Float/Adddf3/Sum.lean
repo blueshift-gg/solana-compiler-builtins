@@ -19,24 +19,24 @@ set_option Elab.async false
 theorem vc_150 : CutVC Builtins.Generated.program e₀ adddf3ImplSpec (ann e₀) (e₀ + 150) := by
   vc_goal [adddf3ImplSpec, ann]
   add_exec
-  add_close [addAligned]
+  add_close [addAligned, alignedCost]
 
 /-- `e + 196 → e + 252`: the difference (or the `+0` exit) and its renormalization. -/
 theorem vc_196 : CutVC Builtins.Generated.program e₀ adddf3ImplSpec (ann e₀) (e₀ + 196) := by
   vc_goal [adddf3ImplSpec, ann]
   add_exec
-  add_close [addAligned]
+  add_close [addAligned, subCost]
 
 /-- `e + 252 → e + 279`: overflow to infinity (an `exit`) or the subnormal shift. -/
 theorem vc_252 : CutVC Builtins.Generated.program e₀ adddf3ImplSpec (ann e₀) (e₀ + 252) := by
   vc_goal [adddf3ImplSpec, ann]
   add_exec
-  add_close [roundPack]
+  add_close [roundPack, roundPackCost]
 
 /-- `e + 279` to the `exit`: packing and rounding. -/
 theorem vc_279 : CutVC Builtins.Generated.program e₀ adddf3ImplSpec (ann e₀) (e₀ + 279) := by
   vc_goal [adddf3ImplSpec, ann]
   add_exec
-  add_close [pack]
+  add_close [pack, packCost]
 
 end Builtins.Float.Adddf3

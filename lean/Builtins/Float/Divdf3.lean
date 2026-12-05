@@ -30,7 +30,8 @@ Proof, in two layers:
 1. `Divdf3.divdf3_impl` (`Builtins/Float/Divdf3/Layer1.lean`, with the annotation in
    `Divdf3/Annot.lean` and the obligations in `Divdf3/{Entry,Round}.lean`): the bytecode
    returns `divdf3Impl (r1) (r2)`, the transcription of `src/float/divdf3.rs` in
-   `Divdf3/Impl.lean`, within 208 CUs.
+   `Divdf3/Impl.lean`, within 197 CUs (path-sensitive variants, with the feasibility
+   facts of `Divdf3/Tight.lean`).
 2. `Divdf3.divdf3Impl_agrees` (`Divdf3/Math.lean`): `AgreesNaN (div a b) (divdf3Impl a b)`
    for all `a`, `b`, a pure statement about the reference model. The special operands
    are bit-pattern facts (`Divdf3/Special.lean`); on finite nonzero operands the
@@ -45,12 +46,12 @@ Proof, in two layers:
 
 No vacuity (semantic, `Builtins/NoVacuity.lean`): `divdf3_not_wrong_post` refutes the
 post with the result plus one (on `1.0 / 3.0`, result `0x3fd5555555555555`).
-The bound 208 is the longest syntactic path and is **not tight**: it needs two subnormal
-operands together with a subnormal result and an exact rounding tie, which no input
-reaches (`Builtins/Float/Divdf3/Worst.lean` explains why). The most expensive feasible
-path is 197 CUs: `Divdf3.Worst.cu` proves that `a = 0x0000000780a645d3`,
-`b = 0x0000000012b3f6ba` (both subnormal) takes exactly 197 CUs, so `divdf3_not_cu196`
-refutes every bound below 197. The bound over-approximates by 11 CUs.
+The bound 197 is the cost of the worst feasible path, and it is **tight**. The longest
+syntactic path (208) needs two subnormal operands together with a subnormal result and
+an exact rounding tie, which no input reaches; layer 1 proves the 197 directly
+(`Divdf3/Annot.lean`'s variants, `Divdf3/Tight.lean`'s facts). `Divdf3.Worst.cu` proves
+that `a = 0x0000000780a645d3`, `b = 0x0000000012b3f6ba` (both subnormal) takes exactly
+197 CUs, so `divdf3_not_cu196` refutes every bound below 197.
 -/
 
 namespace Builtins.Float
@@ -67,11 +68,11 @@ def divdf3Spec : Spec where
   pre _ := True
   post s s' := AgreesNaN (div (s.regs 1) (s.regs 2)) (s'.regs 0)
   writes _ _ := False
-  -- The longest path through the body, which is loop-free (every jump is forward),
-  -- counting 1 CU per executed instruction (`lddw` is one). `lake exe spec-check`
-  -- recomputes this from the bytecode and fails if it differs, and also runs the
-  -- bytecode against the bound.
-  cuBound _ := 208
+  -- The worst feasible path, counting 1 CU per executed instruction (`lddw` is one):
+  -- two subnormal operands, a normal result and no exact tie, 11 CUs below the longest
+  -- syntactic path (208), which no input can take. Proved tight by `divdf3_not_cu196`,
+  -- with the witness input in `Divdf3/Worst.lean`.
+  cuBound _ := 197
 
 /-- `divdf3Spec` is not vacuous: a real call entry meets its `pre` and bound (proved). -/
 theorem divdf3Spec_feasible : divdf3Spec.Feasible Generated.program divdf3Entry :=
@@ -92,7 +93,7 @@ theorem divdf3_verified : Verified Generated.program divdf3Entry divdf3Spec wher
 
 /-- `1.0 / 3.0` (`0x3ff0000000000000 / 0x4008000000000000 = 0x3fd5555555555555`). -/
 def divdf3Witness : State :=
-  argState divdf3Entry 208 0x3ff0000000000000#64 0x4008000000000000#64 0 0
+  argState divdf3Entry 197 0x3ff0000000000000#64 0x4008000000000000#64 0 0
 
 /-- The result plus one. -/
 def divdf3PostPlusOne (s s' : State) : Prop :=
@@ -111,8 +112,8 @@ theorem divdf3_not_wrong_post :
       rw [h2] at h1
       revert h1; decide
 
-/-- No spec bound below 197 holds: the worst feasible input takes exactly 197 CUs (the
-spec's 208 is not tight, see the module doc). -/
+/-- No spec bound below 197 holds: the worst feasible input takes exactly 197 CUs, so the
+spec's bound is exact. -/
 theorem divdf3_not_cu196 :
     ¬ Satisfies Generated.program divdf3Entry { divdf3Spec with cuBound := fun _ => 196 } :=
   Divdf3.Worst.cu.refute_cu Divdf3.Worst.witness trivial Divdf3.Worst.witness_pre rfl
