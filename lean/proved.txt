@@ -86,6 +86,7 @@ Builtins.Mem.Memcpy Builtins.Mem.memcpy_not_wrong_byte
 Builtins.Mem.Memcpy Builtins.Mem.memcpy_not_tight_inline
 Builtins.Mem.Memcpy Builtins.Mem.memcpy_not_tight_sys
 Builtins.Mem.Memcpy Builtins.Mem.memcpy_not_tight_same
+Builtins.Mem.Memcpy Builtins.Mem.memcpy_not_overlap
 Builtins.Mem.Memmove Builtins.Mem.memmove_cu_exact
 Builtins.Mem.Memmove Builtins.Mem.memmove_not_wrong_byte
 Builtins.Mem.Memmove Builtins.Mem.memmove_not_tight2
@@ -102,6 +103,14 @@ Builtins.Mem.Bcmp Builtins.Mem.bcmp_not_wrong_post
 Builtins.Mem.Bcmp Builtins.Mem.bcmp_not_tight_zero
 Builtins.Mem.Bcmp Builtins.Mem.bcmp_not_tight_sys
 Builtins.Mem.Bcmp Builtins.Mem.bcmp_not_tight_byte
+Builtins.Mem.Memcmp Builtins.Mem.memcmp_cu_worst_byte
+Builtins.Mem.Memcmp Builtins.Mem.memcmp_cu_worst_word
+Builtins.Mem.Memcmp Builtins.Mem.memcmp_not_tight_at
+Builtins.Mem.Memcmp Builtins.Mem.memcmp_not_tight_word
+Builtins.Mem.Bcmp Builtins.Mem.bcmp_cu_worst_byte
+Builtins.Mem.Bcmp Builtins.Mem.bcmp_cu_worst_word
+Builtins.Mem.Bcmp Builtins.Mem.bcmp_not_tight_at
+Builtins.Mem.Bcmp Builtins.Mem.bcmp_not_tight_word
 Builtins.Udivti3Worst Builtins.Udivti3.Worst.cu
 Builtins.Udivti3Worst Builtins.udivti3_not_cu_240
 Builtins.Udivti3Worst Builtins.udivti3_not_wrong_post

@@ -50,8 +50,9 @@ From the entry: `n > 32`: 9 instructions + `memOpCost n = max(10, n / 250)`;
 `n = 0`: 8; `1 ≤ n < 8`: `7 + 9 (n - 1) + 12 = 10 + 9 n` (a difference in the last
 byte); `8 ≤ n ≤ 32`: `5 + 55 (n / 8) + 72 = 77 + 55 (n / 8)` (a difference in the
 last byte of the last word; that costs more than equal ranges, whose tail bytes cost
-at most `5 + 9 · 7`). Each case is attained; "No vacuity" below says which are refuted
-with one CU less from the run and which only syntactically.
+at most `5 + 9 · 7`). Each case is attained, by every `n`: `Memcmp/Worst.lean` proves
+the exact cost of the worst inputs, and "No vacuity" in `Memcmp.lean` refutes the bound
+one lower at each `n` from the run.
 -/
 
 namespace Builtins.Mem
@@ -117,8 +118,8 @@ syntax (name := memcmpWordTac) "memcmp_word_tac" (&" case")? : tactic
 syntax (name := memcmpByteTac) "memcmp_byte_tac" : tactic
 /-- `vc_run` with the definitions the `memcmp` obligations unfold. -/
 syntax (name := memcmpRun) "memcmp_run" (" [" Lean.Parser.Tactic.simpArg,* "]")? : tactic
-/-- All three obligations in one theorem (`vcgen_unfold` and the scripts), for the check
-that the scripts fail on a tighter bound (`Memcmp.lean`). -/
+/-- All three obligations in one theorem (`vcgen_unfold` and the scripts). Not used by the
+proofs, which take about 5 GB this way (see above). -/
 syntax (name := memcmpTac) "memcmp_tac" term:max (" [" Lean.Parser.Tactic.simpArg,* "]")? : tactic
 
 macro_rules

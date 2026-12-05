@@ -1,6 +1,9 @@
 import Builtins.NoVacuity
 import Builtins.Mem.Memcmp.WordEq
 import Builtins.Mem.Memcmp.WordNe
+import Builtins.Mem.Memcmp.WorstByte
+import Builtins.Mem.Memcmp.WorstWord
+import Builtins.Mem.Memcmp.WorstWord4
 
 /-!
 # `memcmp` (`src/mem/memcmp.rs`)
@@ -8,7 +11,8 @@ import Builtins.Mem.Memcmp.WordNe
 `memcmp_verified`: the bytecode of `memcmp` meets `memcmpSpec`, and the no-vacuity checks.
 The CFG, the annotation, the CU bound and the proof scripts are in
 `Builtins/Mem/Memcmp/Annot.lean`; the word loop's obligation is proved in
-`Memcmp/WordEq.lean` and `Memcmp/WordNe.lean`, the others here.
+`Memcmp/WordEq.lean` and `Memcmp/WordNe.lean`, the others here. The exact costs of the
+worst inputs, for the no-vacuity checks, are in `Memcmp/Worst*.lean`.
 -/
 
 namespace Builtins.Mem
@@ -60,15 +64,25 @@ theorem memcmp_verified :
 /-! ## No vacuity
 
 Refuted from the run (`Builtins/NoVacuity.lean`): the post with the result plus one
-(`memcmp_not_wrong_post`), and one CU less on the paths whose cost a proof pins exactly:
-`n = 0` (8 CUs), the syscall path `n > 32` (`memcmp_cu_straight`), and the byte loop for
-`n = 1` with differing bytes (19 CUs, `memcmp_cu_byte1`).
+(`memcmp_not_wrong_post`), and the CU bound one lower at every length `n` it can be tested
+at: `memcmp_not_tight_at k` refutes `memcmpCost k - 1` at `n = k`, for every
+`k ≤ 32704` (the longest range that fits twice in the heap with the worst input's
+pointers). So `memcmpCost` is tight at each `n` separately, on every path class:
 
-The word loop's worst path (`8 ≤ n ≤ 32`, a difference in the last byte of the last word)
-has no exact-cost proof: its cost depends on where the first difference is. That bound
-is checked only syntactically: `memcmp_tac` fails on it with one CU less (the `example`
-at the end of this section), which shows the proof script cannot prove it, not that it is
-false. -/
+* `n = 0` and the syscall path `n > 32`: `memcmp_cu_straight` (any `n`) pins the cost to
+  `memcmpCost n` on every input;
+* the byte loop, `1 ≤ n ≤ 7`: `memcmp_cu_worst_byte` (difference in the last byte,
+  `10 + 9 n`; one proof per `n`, `Memcmp/WorstByte.lean`);
+* the word loop, `8 ≤ n ≤ 32`: `memcmp_cu_worst_word` (difference in the last byte of the
+  last word the loop compares, `77 + 55 (n / 8)`; one proof per `n / 8` that covers every
+  `n % 8`, since the input depends only on `n / 8` and the tail bytes are never read;
+  `Memcmp/WorstWord.lean`, `Memcmp/WorstWord4.lean`).
+
+`Memcmp/Worst.lean` explains the choice of the worst inputs. The checks against the
+`memcmpSpecTight*` specs (the bound one lower on a whole path class) are the earlier, more
+specific form: `memcmp_not_tight_zero`, `memcmp_not_tight_sys` (at `n = 33`),
+`memcmp_not_tight_byte` (at `n = 1`, from `memcmp_cu_byte1`, a proof for every input with
+differing bytes) and `memcmp_not_tight_word` (at `n = 8`). -/
 
 def memcmpSpecTightWord : Spec :=
   { memcmpSpec with cuBound := fun s =>
@@ -204,13 +218,122 @@ theorem memcmp_not_tight_byte :
     (by mem_feasible []) (by mem_feasible [memcmpCu1Spec, memcmpSpec, memcmpCost])
     (by mem_feasible [memcmpSpecTightByte, memcmpCost]) (fun _ h => h) (by mem_feasible [memcmpSpecTightByte])
 
-set_option maxHeartbeats 20000000 in
-example : True := by
-  fail_if_success
-    have _h : Satisfies Builtins.Generated.program ((Builtins.Generated.entry "memcmp").getD 0)
-        memcmpSpecTightWord := by
-      memcmp_tac ((Builtins.Generated.entry "memcmp").getD 0) [memcmpSpecTightWord]
-  trivial
+/-- The worst input of `Memcmp/Worst.lean` (`memcmpWorstMem d`, `a = 0x300000000`,
+`b = 0x300000040`) at entry `e`, with length `n` and `2^64` CUs. -/
+abbrev memcmpWorstState (e n d : Nat) : State :=
+  { memEntry e (2 ^ 64) 0x300000000 0x300000040 (BitVec.ofNat 64 n) 0 with mem := memcmpWorstMem d }
+
+theorem memcmpWorstState_pre {e n d : Nat} (hn : n ≤ 32704) :
+    memcmpSpec.pre (memcmpWorstState e n d) := by
+  mem_feasible [memcmpSpec, V3, StackOk, SlotFree]
+  omega
+
+theorem memcmpWorstState_n (e n d : Nat) (hn : n ≤ 32704) :
+    ((memcmpWorstState e n d).regs 3).toNat = n := by
+  simp [memEntry, regsOf_3]; omega
+
+theorem memcmpCost_pos_le (n : Nat) (hn : n ≤ 32704) : 0 < memcmpCost n ∧ memcmpCost n ≤ 2 ^ 64 := by
+  simp only [memcmpCost, memOpCost, memOpBaseCost, cpiBytesPerUnit]
+  split <;> (try split) <;> (try split) <;> omega
+
+/-- A bound below `memcmpCost n` at the worst input fails, for a spec `sp` with
+`memcmpSpec`'s hypotheses (`memcmpSpec` or `bcmpSpec`), from an exact-cost proof of the
+class of `n`. -/
+theorem memcmp_refute_worst {e lo hi d n : Nat} {sp : Spec} {bound' : State → Nat}
+    (hx : Satisfies Builtins.Generated.program e (memcmpCuWorstSpec lo hi d))
+    (hsp : ∀ s, memcmpSpec.pre s → sp.pre s) (hlo : lo ≤ n) (hhi : n ≤ hi) (hn : n ≤ 32)
+    (hb : bound' (memcmpWorstState e n d) < memcmpCost n) :
+    ¬ Satisfies Builtins.Generated.program e { sp with cuBound := bound' } := by
+  have hpre := memcmpWorstState_pre (e := e) (d := d) (by omega : n ≤ 32704)
+  have hr3 := memcmpWorstState_n e n d (by omega)
+  have hc := memcmpCost_pos_le n (by omega)
+  have hcu : (memcmpWorstState e n d).cu = 2 ^ 64 := rfl
+  refine hx.refute_cu (memcmpWorstState e n d) (hsp _ hpre) ⟨hpre, ?_⟩ rfl (by simp [memEntry])
+    ?_ ?_ (fun _ h => h) ?_
+  · exact ⟨rfl, rfl, by omega, by omega, rfl, by simp [memEntry]⟩
+  · show memcmpCost _ ≤ _
+    rw [hr3, hcu]; exact hc.2
+  · rw [hcu]; omega
+  · rw [hr3]; exact hb
+
+/-- The same for `n = 0` and the syscall path, from `memcmpCuSpec` (any input). -/
+theorem memcmp_refute_straight {e n : Nat} {sp : Spec} {bound' : State → Nat}
+    (hx : Satisfies Builtins.Generated.program e memcmpCuSpec)
+    (hsp : ∀ s, memcmpSpec.pre s → sp.pre s) (hn : 32 < n ∨ n = 0) (hn' : n ≤ 32704)
+    (hb : bound' (memcmpWorstState e n 0) < memcmpCost n) :
+    ¬ Satisfies Builtins.Generated.program e { sp with cuBound := bound' } := by
+  have hpre := memcmpWorstState_pre (e := e) (d := 0) hn'
+  have hr3 := memcmpWorstState_n e n 0 hn'
+  have hc := memcmpCost_pos_le n hn'
+  have hcu : (memcmpWorstState e n 0).cu = 2 ^ 64 := rfl
+  refine hx.refute_cu (memcmpWorstState e n 0) (hsp _ hpre) ⟨hpre, by rw [hr3]; omega, by simp [memEntry]⟩
+    rfl (by simp [memEntry]) ?_ ?_ (fun _ h => h) ?_
+  · show memcmpCost _ ≤ _
+    rw [hr3, hcu]; exact hc.2
+  · rw [hcu]; omega
+  · rw [hr3]; exact hb
+
+/-- `memcmpCost` with one CU less at `n = k` only. -/
+def memcmpCostTightAt (k : Nat) (s : State) : Nat :=
+  if (s.regs 3).toNat = k then memcmpCost k - 1 else memcmpCost (s.regs 3).toNat
+
+def memcmpSpecTightAt (k : Nat) : Spec := { memcmpSpec with cuBound := memcmpCostTightAt k }
+
+/-- The bound one lower at any `k ≤ 32704` fails, given the exact-cost proofs of every
+path class at entry `e` (shared with `bcmp`). -/
+theorem memcmp_not_tight_at_of {e : Nat} {sp : Spec} (hsp : ∀ s, memcmpSpec.pre s → sp.pre s)
+    (hs : Satisfies Builtins.Generated.program e memcmpCuSpec)
+    (hb : ∀ n, 1 ≤ n → n ≤ 7 → Satisfies Builtins.Generated.program e (memcmpCuWorstSpec n n (n - 1)))
+    (hw : ∀ k, 1 ≤ k → k ≤ 4 →
+      Satisfies Builtins.Generated.program e (memcmpCuWorstSpec (8 * k) (min (8 * k + 7) 32) (8 * k - 1)))
+    (k : Nat) (hk : k ≤ 32704) :
+    ¬ Satisfies Builtins.Generated.program e { sp with cuBound := memcmpCostTightAt k } := by
+  have hlt : ∀ d, memcmpCostTightAt k (memcmpWorstState e k d) < memcmpCost k := fun d => by
+    have := (memcmpCost_pos_le k hk).1
+    simp only [memcmpCostTightAt, memcmpWorstState_n e k d hk, ↓reduceIte]
+    omega
+  by_cases h0 : 32 < k ∨ k = 0
+  · exact memcmp_refute_straight hs hsp h0 hk (hlt 0)
+  by_cases h8 : k < 8
+  · exact memcmp_refute_worst (hb k (by omega) (by omega)) hsp (Nat.le_refl _) (Nat.le_refl _) (by omega) (hlt _)
+  · exact memcmp_refute_worst (hw (k / 8) (by omega) (by omega)) hsp (by omega) (by omega) (by omega) (hlt _)
+
+/-- Every worst input of the byte loop (`1 ≤ n ≤ 7`) uses exactly `memcmpCost n` CUs. -/
+theorem memcmp_cu_worst_byte (n : Nat) (h1 : 1 ≤ n) (h7 : n ≤ 7) :
+    Satisfies Builtins.Generated.program ((Builtins.Generated.entry "memcmp").getD 0)
+      (memcmpCuWorstSpec n n (n - 1)) := by
+  rcases (by omega : n = 1 ∨ n = 2 ∨ n = 3 ∨ n = 4 ∨ n = 5 ∨ n = 6 ∨ n = 7) with
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  · exact @memcmp_cu_worst_byte1
+  · exact @memcmp_cu_worst_byte2
+  · exact @memcmp_cu_worst_byte3
+  · exact @memcmp_cu_worst_byte4
+  · exact @memcmp_cu_worst_byte5
+  · exact @memcmp_cu_worst_byte6
+  · exact @memcmp_cu_worst_byte7
+
+/-- For `k = n / 8 = 1..4`, the worst input of the word loop uses exactly `memcmpCost n`
+CUs for every `n` with `n / 8 = k` (`8 ≤ n ≤ 32`). -/
+theorem memcmp_cu_worst_word (k : Nat) (h1 : 1 ≤ k) (h4 : k ≤ 4) :
+    Satisfies Builtins.Generated.program ((Builtins.Generated.entry "memcmp").getD 0)
+      (memcmpCuWorstSpec (8 * k) (min (8 * k + 7) 32) (8 * k - 1)) := by
+  rcases (by omega : k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4) with rfl | rfl | rfl | rfl
+  · exact @memcmp_cu_worst_word1
+  · exact @memcmp_cu_worst_word2
+  · exact @memcmp_cu_worst_word3
+  · exact @memcmp_cu_worst_word4
+
+/-- `memcmpCost` is tight at every length `k ≤ 32704`: one CU less at `n = k` fails. -/
+theorem memcmp_not_tight_at (k : Nat) (hk : k ≤ 32704) :
+    ¬ Satisfies Builtins.Generated.program ((Builtins.Generated.entry "memcmp").getD 0) (memcmpSpecTightAt k) :=
+  memcmp_not_tight_at_of (sp := memcmpSpec) (fun _ h => h) memcmp_cu_straight memcmp_cu_worst_byte
+    memcmp_cu_worst_word k hk
+
+/-- The word loop's bound one lower (`memcmpSpecTightWord`) fails, at `n = 8`. -/
+theorem memcmp_not_tight_word :
+    ¬ Satisfies Builtins.Generated.program ((Builtins.Generated.entry "memcmp").getD 0) memcmpSpecTightWord :=
+  memcmp_refute_worst (n := 8) memcmp_cu_worst_word1 (fun _ h => h) (by decide) (by decide) (by decide)
+    (by simp only [memcmpWorstState_n _ 8 7 (by decide)]; decide)
 
 /-! ## The post as a comparison
 

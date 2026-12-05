@@ -64,10 +64,9 @@ Refuted from the run (`Builtins/NoVacuity.lean`): a wrong byte in the post
 path's cost: `memcpy_not_tight_inline`, `_sys`, and `_same`, the inline path with
 `dst = src`, which also shows that the pre's equal-pointer case is reachable).
 
-Allowing any overlap (`memcpySpecOverlap`; the syscall faults on it, `dst = src`
-included) is checked only syntactically, in the `example` below: the proof script
-fails on it. A semantic check would need a proof that the run faults, which
-`Satisfies` cannot express. -/
+Allowing any overlap is refuted by a run that faults (`memcpy_not_overlap`):
+`memcpy(p, p, 3)` reaches the syscall, which rejects equal pointers as an overlapping
+copy (`Satisfies.refute_fault`). -/
 
 def memcpySpecTightInline : Spec :=
   { memcpySpec with cuBound := fun s =>
@@ -135,10 +134,16 @@ theorem memcpy_not_tight_same :
     (by mem_feasible [memcpyCuSpec, memcpySpec, memcpyCost]) (by mem_feasible [memcpySpecTightSame, memcpyCost])
     (fun _ h => h) (by mem_feasible [memcpySpec, memcpyCost, memcpySpecTightSame])
 
-example : True := by
-  fail_if_success
-    have _h : Satisfies Builtins.Generated.program ((Builtins.Generated.entry "memcpy").getD 0) memcpySpecOverlap := by
-      mem_vcgen [memcpySpecOverlap, memcpySpec, memcpyCost, V3, Writable, Readable, Disjoint, Copied, writeLE, copyMem, readLE_one, add_sub_cancel_left']
-  trivial
+/-- The text read a few bytes at a time (`runDepth_eq_runDepthV`). -/
+instance : TextView Builtins.Generated.program.text := TextView.ofChunks _ _ _
+
+/-- `memcpy(p, p, 3)` faults: for `n > 2` the bytecode calls `sol_memcpy_`, which
+rejects equal pointers as an overlapping copy. So the pre cannot allow overlap. -/
+theorem memcpy_not_overlap :
+    ¬ Satisfies Builtins.Generated.program ((Builtins.Generated.entry "memcpy").getD 0) memcpySpecOverlap :=
+  Satisfies.refute_fault (memcpyWitness 0x300000010 3) (by mem_feasible [memcpySpecOverlap, V3])
+    rfl (by simp [memEntry]) (by mem_feasible [memcpySpecOverlap, memcpySpec, memcpyCost]) (n := 20) (by
+      rw [runRet, runDepth_eq_runDepthV]
+      decide +kernel)
 
 end Builtins.Mem

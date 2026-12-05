@@ -1,6 +1,9 @@
 import Builtins.Mem.Memcmp
 import Builtins.Mem.Bcmp.WordEq
 import Builtins.Mem.Bcmp.WordNe
+import Builtins.Mem.Bcmp.WorstByte
+import Builtins.Mem.Bcmp.WorstWord
+import Builtins.Mem.Bcmp.WorstWord4
 
 /-!
 # `bcmp` (`src/mem/bcmp.rs`)
@@ -76,9 +79,12 @@ theorem bcmp_verified :
 
 /-! ## No vacuity
 
-As for `memcmp` (`Builtins/Mem/Memcmp.lean`), at `bcmp`'s entry: the result plus one, and
-one CU less for `n = 0`, the syscall path and the byte loop at `n = 1` are refuted from
-the run. The word loop's bound is checked only syntactically, in `Memcmp.lean` (same body). -/
+As for `memcmp` (`Builtins/Mem/Memcmp.lean`), at `bcmp`'s entry, from the run: the result
+plus one, and the CU bound one lower at every length `k ≤ 32704` (`bcmp_not_tight_at`,
+from `bcmp_cu_straight` for `n = 0` and `n > 32`, `bcmp_cu_worst_byte` for `1 ≤ n ≤ 7`
+and `bcmp_cu_worst_word` for `8 ≤ n ≤ 32`, proved in `Bcmp/Worst*.lean` with the scripts
+of `Memcmp/Worst.lean`). The class checks `bcmp_not_tight_zero`, `_sys`, `_byte` and
+`_word` are the earlier, more specific form. -/
 
 set_option maxHeartbeats 20000000 in
 theorem bcmp_cu_straight :
@@ -122,5 +128,43 @@ theorem bcmp_not_tight_byte :
     ⟨by mem_feasible [memcmpSpec, V3, StackOk, SlotFree], by mem_feasible [], by mem_feasible [], by mem_feasible []⟩ rfl
     (by mem_feasible []) (by mem_feasible [memcmpCu1Spec, memcmpSpec, memcmpCost])
     (by mem_feasible [memcmpSpecTightByte, memcmpCost]) (fun _ h => h) (by mem_feasible [memcmpSpecTightByte])
+
+theorem bcmp_not_tight_word :
+    ¬ Satisfies Builtins.Generated.program ((Builtins.Generated.entry "bcmp").getD 0)
+      { bcmpSpec with cuBound := memcmpSpecTightWord.cuBound } :=
+  memcmp_refute_worst (n := 8) bcmp_cu_worst_word1 (fun _ h => h) (by decide) (by decide) (by decide)
+    (by simp only [memcmpSpecTightWord, memcmpWorstState_n _ 8 7 (by decide)]; decide)
+
+/-- Every worst input of the byte loop (`1 ≤ n ≤ 7`) uses exactly `memcmpCost n` CUs. -/
+theorem bcmp_cu_worst_byte (n : Nat) (h1 : 1 ≤ n) (h7 : n ≤ 7) :
+    Satisfies Builtins.Generated.program ((Builtins.Generated.entry "bcmp").getD 0)
+      (memcmpCuWorstSpec n n (n - 1)) := by
+  rcases (by omega : n = 1 ∨ n = 2 ∨ n = 3 ∨ n = 4 ∨ n = 5 ∨ n = 6 ∨ n = 7) with
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  · exact @bcmp_cu_worst_byte1
+  · exact @bcmp_cu_worst_byte2
+  · exact @bcmp_cu_worst_byte3
+  · exact @bcmp_cu_worst_byte4
+  · exact @bcmp_cu_worst_byte5
+  · exact @bcmp_cu_worst_byte6
+  · exact @bcmp_cu_worst_byte7
+
+/-- For `k = n / 8 = 1..4`, the worst input of the word loop uses exactly `memcmpCost n`
+CUs for every `n` with `n / 8 = k` (`8 ≤ n ≤ 32`). -/
+theorem bcmp_cu_worst_word (k : Nat) (h1 : 1 ≤ k) (h4 : k ≤ 4) :
+    Satisfies Builtins.Generated.program ((Builtins.Generated.entry "bcmp").getD 0)
+      (memcmpCuWorstSpec (8 * k) (min (8 * k + 7) 32) (8 * k - 1)) := by
+  rcases (by omega : k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4) with rfl | rfl | rfl | rfl
+  · exact @bcmp_cu_worst_word1
+  · exact @bcmp_cu_worst_word2
+  · exact @bcmp_cu_worst_word3
+  · exact @bcmp_cu_worst_word4
+
+/-- `memcmpCost` is tight for `bcmp` at every length `k ≤ 32704`: one CU less at `n = k`
+fails. -/
+theorem bcmp_not_tight_at (k : Nat) (hk : k ≤ 32704) :
+    ¬ Satisfies Builtins.Generated.program ((Builtins.Generated.entry "bcmp").getD 0)
+      { bcmpSpec with cuBound := memcmpCostTightAt k } :=
+  memcmp_not_tight_at_of (sp := bcmpSpec) (fun _ h => h) bcmp_cu_straight bcmp_cu_worst_byte bcmp_cu_worst_word k hk
 
 end Builtins.Mem
