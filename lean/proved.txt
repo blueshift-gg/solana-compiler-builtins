@@ -145,6 +145,7 @@ Builtins.Float.Round Ieee754.Binary64.shiftRightRNE_eq_add
 Builtins.Float.Round Ieee754.Binary64.shiftRightRNE_eq_round_sticky
 Builtins.Float.Round Ieee754.Binary64.shiftRightRNE_mul_pow
 Builtins.Float.Divdf3.Layer1 Builtins.Float.Divdf3.divdf3_impl
+Builtins.Float.Muldf3.Layer1 Builtins.Float.Muldf3.muldf3_impl
 Builtins.Float.Divdf3 Builtins.Float.divdf3_verified
 Builtins.Float.Divdf3 Builtins.Float.divdf3_not_wrong_post
 Builtins.Float.Divdf3 Builtins.Float.divdf3_not_cu196
@@ -154,3 +155,12 @@ Builtins.Float.Divdf3.Pack Builtins.Float.Divdf3.roundPack_eq
 Builtins.Float.Divdf3.Norm Builtins.Float.Divdf3.normalize_spec
 Builtins.Float.Divdf3.RoundExtra Builtins.Float.Divdf3.roundExact_sticky_refine
 Builtins.Float.Divdf3.Worst Builtins.Float.Divdf3.Worst.cu
+Builtins.Float.Muldf3 Builtins.Float.muldf3_verified
+Builtins.Float.Muldf3 Builtins.Float.muldf3_not_wrong_post
+Builtins.Float.Muldf3 Builtins.Float.muldf3_not_cu194
+Builtins.Float.Muldf3.Math Builtins.Float.Muldf3.muldf3Impl_agrees
+Builtins.Float.Muldf3.Core Builtins.Float.Muldf3.muldf3Core_eq
+Builtins.Float.Muldf3.Pack Builtins.Float.Muldf3.muldf3Round_eq
+Builtins.Float.Muldf3.Wide Builtins.Float.Muldf3.wideMul_spec
+Builtins.Float.Muldf3.Bits Builtins.Float.Muldf3.norm_sub
+Builtins.Float.Muldf3.Worst Builtins.Float.Muldf3.Worst.cu

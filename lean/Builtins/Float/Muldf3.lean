@@ -3,9 +3,13 @@ import Builtins.Generated.Program
 import Builtins.Generated.Entries
 import Ieee754.Binary64
 import Builtins.Float.Entry
+import Builtins.Float.Muldf3.Layer1
+import Builtins.Float.Muldf3.Math
+import Builtins.Float.Muldf3.Worst
+import Builtins.NoVacuity
 
 /-!
-# `__muldf3`: f64 multiplication (spec; proof pending)
+# `__muldf3`: f64 multiplication (proved)
 
 ABI (the harness wrapper's call site, `llvm-objdump` of
 `program-test/target/bpfel-unknown-none/release/libprogram_test.so`): `a` and `b` are
@@ -20,8 +24,29 @@ including the sign of zero; where the IEEE result is NaN, any NaN.
 The function is a leaf: no `call`/`callx` and no load or store, so its footprint is
 empty and it needs no call-depth headroom.
 
-`muldf3_verified` is **pending** (`sorry` in its `sat` field). It is not in `proved.txt`, and no module
-listed there may import this file.
+Proof, in two layers:
+
+1. `Muldf3.muldf3_impl` (`Builtins/Float/Muldf3/Layer1.lean`, with the annotation in
+   `Muldf3/Annot.lean` and the obligations in `Muldf3/{Entry,Norm,Join}.lean`): the
+   bytecode returns `muldf3Impl (r1) (r2)`, the transcription of `src/float/muldf3.rs` in
+   `Muldf3/Impl.lean`, within 221 CUs.
+2. `Muldf3.muldf3Impl_agrees` (`Muldf3/Math.lean`): `AgreesNaN (mul a b) (muldf3Impl a b)`
+   for all `a`, `b`, a pure statement about the reference model. The special operands are
+   bit-pattern facts (`Muldf3/{Bits,Front}.lean`); on finite nonzero operands the
+   normalization (`Muldf3/Bits.lean`: `M = m·2^u ∈ [2^52, 2^53)`), the 128-bit product in
+   32-bit limbs (`Muldf3/Wide.lean`), its one-bit normalization (`Muldf3/Core.lean`) and
+   the rounding and packing (`Muldf3/Pack.lean`: overflow, normal results, and subnormal
+   results with the shifted-out sticky bit) give the model's `roundExact (ma·mb) (ea + eb)`.
+
+`muldf3_verified` combines them with `Satisfies.mono`.
+
+No vacuity (semantic, `Builtins/NoVacuity.lean`): `muldf3_not_wrong_post` refutes the
+post with the result plus one (on `0x1 · 0x1`, the smallest subnormal squared, result
+`+0`). The bound 221 is the longest syntactic path and is **not tight**: it needs two
+subnormal operands together with a subnormal (shifted) result, which no input reaches
+(`Builtins/Float/Muldf3/Worst.lean` explains why). The most expensive path found is 195
+CUs: `Muldf3.Worst.cu` proves that `a = b = 0x0000000000000001` takes exactly 195 CUs, so
+`muldf3_not_cu194` refutes every bound below 195. The bound over-approximates by 26 CUs.
 -/
 
 namespace Builtins.Float
@@ -48,11 +73,60 @@ def muldf3Spec : Spec where
 theorem muldf3Spec_feasible : muldf3Spec.Feasible Generated.program muldf3Entry :=
   feasible_of_entryState (cu := 1000) trivial (by decide)
 
-/-- `__muldf3` meets `muldf3Spec`. **Pending**: only `sat` is open; feasibility and CU
-independence are proved. -/
+/-- `__muldf3` meets `muldf3Spec`. -/
 theorem muldf3_verified : Verified Generated.program muldf3Entry muldf3Spec where
-  sat := sorry  -- TODO(prover)
+  sat := Muldf3.muldf3_impl.mono (fun _ h => h)
+    (fun s s' _ h => by
+      show AgreesNaN (mul (s.regs 1) (s.regs 2)) (s'.regs 0)
+      rw [show s'.regs 0 = Muldf3.muldf3Impl (s.regs 1) (s.regs 2) from h]
+      exact Muldf3.muldf3Impl_agrees _ _)
+    (fun _ _ _ h => h) (fun _ _ => Nat.le_refl _)
   feasible := muldf3Spec_feasible
   cuIndep := fun _ _ => rfl
+
+/-! ## No vacuity -/
+
+/-- The result plus one. -/
+def muldf3PostPlusOne (s s' : State) : Prop :=
+  s'.regs 0 = mul (s.regs 1) (s.regs 2) + 1
+
+/-- A result that agrees with `e` and is not a NaN is `e`. -/
+theorem agreesNaN_eq {e r : BitVec 64} (h : AgreesNaN e r) (hr : isNaN r = false) : r = e := by
+  unfold AgreesNaN at h
+  split at h
+  · rw [hr] at h; exact absurd h (by decide)
+  · exact h
+
+/-- `0x1 · 0x1` is `+0` (through the transcription, which agrees with the model: evaluating
+the model's `mul` on these operands directly is too costly for `decide`). -/
+theorem mul_witness {a b : BitVec 64} (ha : a = 0x1#64) (hb : b = 0x1#64) :
+    mul a b = 0x0#64 := by
+  have hi : Muldf3.muldf3Impl a b = 0x0#64 := by
+    rw [ha, hb]; exact (by decide : Muldf3.muldf3Impl 0x1#64 0x1#64 = 0x0#64)
+  have h := agreesNaN_eq (Muldf3.muldf3Impl_agrees a b) (by rw [hi]; decide)
+  rw [hi] at h; exact h.symm
+
+-- (the linter walks the proof term and would evaluate the model's `mul`)
+set_option linter.constructorNameAsVariable false in
+/-- The post with the result plus one fails on `0x1 · 0x1` (result `+0`, so `+1` is the
+subnormal `0x1`, not a NaN). -/
+theorem muldf3_not_wrong_post :
+    ¬ Satisfies Generated.program muldf3Entry { muldf3Spec with post := muldf3PostPlusOne } :=
+  muldf3_verified.sat.refute_post Muldf3.Worst.witness trivial rfl
+    (argState_frames _ _ _ _ _ _) (by decide) fun s' h h' => by
+      have hv := mul_witness (a := Muldf3.Worst.witness.regs 1)
+        (b := Muldf3.Worst.witness.regs 2) rfl rfl
+      -- (`dsimp`, not a type ascription: unifying the posts would unfold `mul`)
+      dsimp only [muldf3Spec, muldf3PostPlusOne] at h h'
+      rw [hv] at h h'
+      rw [h'] at h
+      revert h; decide
+
+/-- No spec bound below 195 holds: the worst feasible input found takes exactly 195 CUs
+(the spec's 221 is not tight, see the module doc). -/
+theorem muldf3_not_cu194 :
+    ¬ Satisfies Generated.program muldf3Entry { muldf3Spec with cuBound := fun _ => 194 } :=
+  Muldf3.Worst.cu.refute_cu Muldf3.Worst.witness trivial Muldf3.Worst.witness_pre rfl
+    (argState_frames _ _ _ _ _ _) (by decide) (by decide) (fun _ h => h) (by decide)
 
 end Builtins.Float
