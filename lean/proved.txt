@@ -155,6 +155,8 @@ Builtins.Float.Divdf3.Pack Builtins.Float.Divdf3.roundPack_eq
 Builtins.Float.Divdf3.Norm Builtins.Float.Divdf3.normalize_spec
 Builtins.Float.Divdf3.RoundExtra Builtins.Float.Divdf3.roundExact_sticky_refine
 Builtins.Float.Divdf3.Worst Builtins.Float.Divdf3.Worst.cu
+Builtins.Float.Adddf3.Layer1 Builtins.Float.Adddf3.adddf3_impl
+Builtins.Float.Adddf3.Annot Builtins.Float.Adddf3.clz64_zero
 Builtins.Float.Muldf3 Builtins.Float.muldf3_verified
 Builtins.Float.Muldf3 Builtins.Float.muldf3_not_wrong_post
 Builtins.Float.Muldf3 Builtins.Float.muldf3_not_cu194
@@ -164,3 +166,17 @@ Builtins.Float.Muldf3.Pack Builtins.Float.Muldf3.muldf3Round_eq
 Builtins.Float.Muldf3.Wide Builtins.Float.Muldf3.wideMul_spec
 Builtins.Float.Muldf3.Bits Builtins.Float.Muldf3.norm_sub
 Builtins.Float.Muldf3.Worst Builtins.Float.Muldf3.Worst.cu
+Builtins.Float.Adddf3 Builtins.Float.adddf3_verified
+Builtins.Float.Adddf3 Builtins.Float.adddf3_not_wrong_post
+Builtins.Float.Adddf3 Builtins.Float.adddf3_not_cu236
+Builtins.Float.Adddf3.Math Builtins.Float.Adddf3.adddf3Impl_agrees
+Builtins.Float.Adddf3.Finite Builtins.Float.Adddf3.addFinite_eq
+Builtins.Float.Adddf3.Core Builtins.Float.Adddf3.addNormalized_eq
+Builtins.Float.Adddf3.Pack Builtins.Float.Adddf3.roundPack_eq
+Builtins.Float.Adddf3.Norm Builtins.Float.Adddf3.norm_spec
+Builtins.Float.Adddf3.Jam Builtins.Float.Adddf3.roundExact_jam
+Builtins.Float.Adddf3.Worst Builtins.Float.Adddf3.Worst.cu
+Builtins.Float.Subdf3 Builtins.Float.subdf3_verified
+Builtins.Float.Subdf3 Builtins.Float.subdf3_not_wrong_post
+Builtins.Float.Subdf3 Builtins.Float.subdf3_not_cu240
+Builtins.Float.Subdf3 Builtins.Float.subdf3_cu
