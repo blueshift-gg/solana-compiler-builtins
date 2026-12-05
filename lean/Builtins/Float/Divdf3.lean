@@ -3,9 +3,13 @@ import Builtins.Generated.Program
 import Builtins.Generated.Entries
 import Ieee754.Binary64
 import Builtins.Float.Entry
+import Builtins.Float.Divdf3.Layer1
+import Builtins.Float.Divdf3.Math
+import Builtins.Float.Divdf3.Worst
+import Builtins.NoVacuity
 
 /-!
-# `__divdf3`: f64 division (spec; proof pending)
+# `__divdf3`: f64 division (proved)
 
 ABI (the harness wrapper's call site, `llvm-objdump` of
 `program-test/target/bpfel-unknown-none/release/libprogram_test.so`): `a` and `b` are
@@ -21,8 +25,32 @@ NaN.
 The function is a leaf: no `call`/`callx` and no load or store, so its footprint is
 empty and it needs no call-depth headroom.
 
-`divdf3_verified` is **pending** (`sorry` in its `sat` field). It is not in `proved.txt`, and no module
-listed there may import this file.
+Proof, in two layers:
+
+1. `Divdf3.divdf3_impl` (`Builtins/Float/Divdf3/Layer1.lean`, with the annotation in
+   `Divdf3/Annot.lean` and the obligations in `Divdf3/{Entry,Round}.lean`): the bytecode
+   returns `divdf3Impl (r1) (r2)`, the transcription of `src/float/divdf3.rs` in
+   `Divdf3/Impl.lean`, within 208 CUs.
+2. `Divdf3.divdf3Impl_agrees` (`Divdf3/Math.lean`): `AgreesNaN (div a b) (divdf3Impl a b)`
+   for all `a`, `b`, a pure statement about the reference model. The special operands
+   are bit-pattern facts (`Divdf3/Special.lean`); on finite nonzero operands the
+   normalization (`Divdf3/Norm.lean`), the two-step long division with its one
+   correction (`Divdf3/LongDiv.lean`: `Q = ⌊N·2^54/D⌋ ∈ [2^54, 2^55)` and the exact
+   remainder), and the rounding and packing (`Divdf3/Pack.lean`, normal and subnormal
+   results) give `roundExact (2Q + [R ≠ 0])`, which equals the model's
+   110-extra-bit quotient plus sticky by `roundExact_sticky_refine`
+   (`Divdf3/RoundExtra.lean`).
+
+`divdf3_verified` combines them with `Satisfies.mono`.
+
+No vacuity (semantic, `Builtins/NoVacuity.lean`): `divdf3_not_wrong_post` refutes the
+post with the result plus one (on `1.0 / 3.0`, result `0x3fd5555555555555`).
+The bound 208 is the longest syntactic path and is **not tight**: it needs two subnormal
+operands together with a subnormal result and an exact rounding tie, which no input
+reaches (`Builtins/Float/Divdf3/Worst.lean` explains why). The most expensive feasible
+path is 197 CUs: `Divdf3.Worst.cu` proves that `a = 0x0000000780a645d3`,
+`b = 0x0000000012b3f6ba` (both subnormal) takes exactly 197 CUs, so `divdf3_not_cu196`
+refutes every bound below 197. The bound over-approximates by 11 CUs.
 -/
 
 namespace Builtins.Float
@@ -49,11 +77,45 @@ def divdf3Spec : Spec where
 theorem divdf3Spec_feasible : divdf3Spec.Feasible Generated.program divdf3Entry :=
   feasible_of_entryState (cu := 1000) trivial (by decide)
 
-/-- `__divdf3` meets `divdf3Spec`. **Pending**: only `sat` is open; feasibility and CU
-independence are proved. -/
+/-- `__divdf3` meets `divdf3Spec`. -/
 theorem divdf3_verified : Verified Generated.program divdf3Entry divdf3Spec where
-  sat := sorry  -- TODO(prover)
+  sat := Divdf3.divdf3_impl.mono (fun _ h => h)
+    (fun s s' _ h => by
+      show AgreesNaN (div (s.regs 1) (s.regs 2)) (s'.regs 0)
+      rw [show s'.regs 0 = Divdf3.divdf3Impl (s.regs 1) (s.regs 2) from h]
+      exact Divdf3.divdf3Impl_agrees _ _)
+    (fun _ _ _ h => h) (fun _ _ => Nat.le_refl _)
   feasible := divdf3Spec_feasible
   cuIndep := fun _ _ => rfl
+
+/-! ## No vacuity -/
+
+/-- `1.0 / 3.0` (`0x3ff0000000000000 / 0x4008000000000000 = 0x3fd5555555555555`). -/
+def divdf3Witness : State :=
+  argState divdf3Entry 208 0x3ff0000000000000#64 0x4008000000000000#64 0 0
+
+/-- The result plus one. -/
+def divdf3PostPlusOne (s s' : State) : Prop :=
+  s'.regs 0 = div (s.regs 1) (s.regs 2) + 1
+
+/-- The post with the result plus one fails on `1.0 / 3.0` (the result is not a NaN). -/
+theorem divdf3_not_wrong_post :
+    ¬ Satisfies Generated.program divdf3Entry { divdf3Spec with post := divdf3PostPlusOne } :=
+  divdf3_verified.sat.refute_post divdf3Witness trivial rfl (argState_frames _ _ _ _ _ _)
+    (by decide) fun s' h h' => by
+      have hv : div 0x3ff0000000000000#64 0x4008000000000000#64 = 0x3fd5555555555555#64 := by
+        decide
+      have h1 : AgreesNaN (div 0x3ff0000000000000#64 0x4008000000000000#64) (s'.regs 0) := h
+      have h2 : s'.regs 0 = div 0x3ff0000000000000#64 0x4008000000000000#64 + 1 := h'
+      rw [hv] at h1 h2
+      rw [h2] at h1
+      revert h1; decide
+
+/-- No spec bound below 197 holds: the worst feasible input takes exactly 197 CUs (the
+spec's 208 is not tight, see the module doc). -/
+theorem divdf3_not_cu196 :
+    ¬ Satisfies Generated.program divdf3Entry { divdf3Spec with cuBound := fun _ => 196 } :=
+  Divdf3.Worst.cu.refute_cu Divdf3.Worst.witness trivial Divdf3.Worst.witness_pre rfl
+    (argState_frames _ _ _ _ _ _) (by decide) (by decide) (fun _ h => h) (by decide)
 
 end Builtins.Float

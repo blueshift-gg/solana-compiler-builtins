@@ -144,3 +144,13 @@ Builtins.Float.Round Ieee754.Binary64.roundExact_mul_pow
 Builtins.Float.Round Ieee754.Binary64.shiftRightRNE_eq_add
 Builtins.Float.Round Ieee754.Binary64.shiftRightRNE_eq_round_sticky
 Builtins.Float.Round Ieee754.Binary64.shiftRightRNE_mul_pow
+Builtins.Float.Divdf3.Layer1 Builtins.Float.Divdf3.divdf3_impl
+Builtins.Float.Divdf3 Builtins.Float.divdf3_verified
+Builtins.Float.Divdf3 Builtins.Float.divdf3_not_wrong_post
+Builtins.Float.Divdf3 Builtins.Float.divdf3_not_cu196
+Builtins.Float.Divdf3.Math Builtins.Float.Divdf3.divdf3Impl_agrees
+Builtins.Float.Divdf3.LongDiv Builtins.Float.Divdf3.longDiv_eq
+Builtins.Float.Divdf3.Pack Builtins.Float.Divdf3.roundPack_eq
+Builtins.Float.Divdf3.Norm Builtins.Float.Divdf3.normalize_spec
+Builtins.Float.Divdf3.RoundExtra Builtins.Float.Divdf3.roundExact_sticky_refine
+Builtins.Float.Divdf3.Worst Builtins.Float.Divdf3.Worst.cu

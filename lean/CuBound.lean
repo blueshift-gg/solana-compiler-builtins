@@ -21,16 +21,16 @@ import Builtins.Float.Gtdf2
 
 /-! `cu-bound`: `sbpf-check` plus each builtin's spec CU bound (see `Sbpf/Check.lean`).
 Used by `scripts/cu-bounds.sh` (`xtask cu-bounds`). Whether a spec is proved is
-`lean/proved.txt`'s business, not this file's: `adddf3`, `subdf3`, `muldf3` and `divdf3`
-are pending (`sorry`), and their bounds are checked against the longest path by
+`lean/proved.txt`'s business, not this file's: `adddf3`, `subdf3` and `muldf3` are
+pending (`sorry`), and their bounds are checked against the longest path by
 `spec-check` instead. -/
 
 open Sbpf Builtins
 
 /-- A builtin's spec together with its `Verified` theorem at the builtin's extracted entry.
 The entry is computed from the registry name, so pairing a name with another builtin's
-spec or theorem does not type-check (the two entries differ). The `adddf3`, `subdf3`,
-`muldf3` and `divdf3` specs are pending: their theorems' `sat` is `sorry`. -/
+spec or theorem does not type-check (the two entries differ). The `adddf3`, `subdf3`
+and `muldf3` specs are pending: their theorems' `sat` is `sorry`. -/
 structure SpecOf (name : String) where
   spec : Spec
   verified : Verified Builtins.Generated.program ((Builtins.Generated.entry name).getD 0) spec

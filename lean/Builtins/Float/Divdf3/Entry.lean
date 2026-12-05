@@ -1,0 +1,47 @@
+import Builtins.Float.Divdf3.Annot
+
+/-! # `__divdf3`, layer 1: the special cases and the normalization
+
+Obligations of `Divdf3.ann` (`Builtins/Float/Divdf3/Annot.lean`), one theorem each,
+assembled in `Builtins/Float/Divdf3/Layer1.lean`: the entry (the NaN / infinity / zero
+returns, and `e + 50`), the normalization of `a` (`e + 50`, `e + 105`) and of `b`
+(`e + 113`, `e + 160`). -/
+
+open Sbpf Builtins.Udivmod128
+set_option linter.unusedSimpArgs false
+
+namespace Builtins.Float.Divdf3
+
+-- Each obligation needs at most 250k heartbeats (Lean 4.36); the cap leaves 4x headroom,
+-- so that a toolchain or tactic regression fails fast instead of hanging. One proof at a
+-- time (no parallel elaboration), to bound the memory.
+set_option maxHeartbeats 1000000
+set_option Elab.async false
+
+-- entry: the early returns, or `e + 50`
+theorem vc_entry : EntryVC Builtins.Generated.program e₀ divdf3ImplSpec (ann e₀) := by
+  dv_run_entry [divdf3ImplSpec, ann, I50, Keep]
+  all_goals simp_all [divdf3Impl, specialCase, sign, infRep, signBit, absMask, quietBit, qnanRep,
+    ← BitVec.not_le]
+
+-- cut point e + 50: `a`'s exponent field, then `e + 113` (normal) or `e + 105` (subnormal)
+theorem vc_50 : CutVC Builtins.Generated.program e₀ divdf3ImplSpec (ann e₀) (e₀ + 50) := by
+  dv_run [divdf3ImplSpec, ann, I50, I105, I113, Keep]
+  norm_close (s0.regs 1)
+
+-- cut point e + 105: `a` subnormal, after its `clz64`
+theorem vc_105 : CutVC Builtins.Generated.program e₀ divdf3ImplSpec (ann e₀) (e₀ + 105) := by
+  dv_run [divdf3ImplSpec, ann, I105, I113, Keep]
+  sub_close (s0.regs 1)
+
+-- cut point e + 113: `b`'s exponent field, then `e + 168` (normal) or `e + 160` (subnormal)
+theorem vc_113 : CutVC Builtins.Generated.program e₀ divdf3ImplSpec (ann e₀) (e₀ + 113) := by
+  dv_run [divdf3ImplSpec, ann, I113, I160, I168, Keep]
+  norm_close (s0.regs 2)
+
+-- cut point e + 160: `b` subnormal, after its `clz64`
+theorem vc_160 : CutVC Builtins.Generated.program e₀ divdf3ImplSpec (ann e₀) (e₀ + 160) := by
+  dv_run [divdf3ImplSpec, ann, I160, I168, Keep]
+  sub_close (s0.regs 2)
+
+end Builtins.Float.Divdf3
