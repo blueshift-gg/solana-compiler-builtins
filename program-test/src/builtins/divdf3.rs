@@ -137,6 +137,10 @@ fn rows() -> Vec<Row> {
         // exact tie between the largest subnormal (odd) and MIN_POSITIVE
         // (even), so rounding carries into the exponent field.
         ("round_up_to_min_positive", f(0x001F_FFFF_FFFF_FFFF), 2.0, Some(0x0010_0000_0000_0000)),
+        // The longest path (lean/Builtins/Float/Divdf3/Worst.lean): two subnormal
+        // operands, numerator >= denominator, no correction step, and a tie of
+        // `discarded` and `halfway` broken by a nonzero remainder.
+        ("worst_cu", f(0x0000_0007_80A6_45D3), f(0x0000_0000_12B3_F6BA), Some(0x4059_AC4C_1CAF_E597)),
     ]
 }
 
@@ -173,6 +177,7 @@ mod tests {
                 "exact_power_of_two",
                 "max_finite_quotient",
                 "round_up_to_min_positive",
+                "worst_cu",
             ],
         );
     }
