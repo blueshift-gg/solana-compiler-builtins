@@ -113,9 +113,11 @@ Builtins.Mem.Bcmp Builtins.Mem.bcmp_not_tight_at
 Builtins.Mem.Bcmp Builtins.Mem.bcmp_not_tight_word
 Builtins.Udivti3Worst Builtins.Udivti3.Worst.cu
 Builtins.Udivti3Worst Builtins.udivti3_not_cu_240
+Builtins.Udivti3Worst Builtins.udivti3_not_cu_243
 Builtins.Udivti3Worst Builtins.udivti3_not_wrong_post
 Builtins.Umodti3Worst Builtins.Umodti3.Worst.cu
 Builtins.Umodti3Worst Builtins.umodti3_not_cu_246
+Builtins.Umodti3Worst Builtins.umodti3_not_cu_252
 Builtins.Umodti3Worst Builtins.umodti3_not_wrong_post
 
 # float builtins.

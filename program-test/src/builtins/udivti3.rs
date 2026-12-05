@@ -63,11 +63,11 @@ pub const CASES: &[(&str, u128, u128, u128, u128)] = &[
     ("divlu_q1_max_corrections", 0x4000_0000_5FFF_FFFE_C000_0000_8000_0000, 0x4000_0000_7FFF_FFFF, 0xFFFF_FFFF_8000_0000, 0x0),
     ("divlu_q0_max_corrections", 0x3FFF_FFFF_FFFF_FFFE_0000_0001, 0x4000_0000_7FFF_FFFF, 0xFFFF_FFFD, 0x4000_0000_7FFF_FFFE),
     ("divlu_max_corrections", 0x4000_0000_7FFF_FFFE_FFFF_FFFF_FFFF_FFFF, 0x4000_0000_7FFF_FFFF, 0xFFFF_FFFF_FFFF_FFFF, 0x4000_0000_7FFF_FFFE),
-    // The most CUs an adversarial search found (both on the `QU64` path): the first is the
-    // worst input for `__udivti3` (241 CU in the function), the second for `__umodti3` (247).
-    // The proved bounds are 283 and 287 (the longest syntactic paths).
-    ("worst_cu_udiv", 0xFB60_C9BC_A195_3ABB_69D3_CC6D_5BC6_93B2, 0x4FCB_3349_FD35_0477_EB19_5AD3, 0x3_267D_3373, 0x4FBF_E418_5E5F_4763_0743_BDE9),
-    ("worst_cu_umod", 0xE770_657D_EAEE_0D6E_5B9D_A726_184E_4582, 0x4CB7_C540_7E6C_D88B_5FE0_EC7E, 0x3_044A_1FCF, 0x1F8D_F67E_0DF5_ADA7_005F_C9A0),
+    // The worst inputs (both on the `QU64` path), proved exact in
+    // lean/Builtins/Udivti3Worst.lean and Umodti3Worst.lean: the first takes 244 CU in
+    // `__udivti3`, the second 253 in `__umodti3`, the proved (tight) bounds.
+    ("worst_cu_udiv", 0xFFFD_074D_BFA6_D798_4E7D_786A_2AF6_9FBF, 0x4000_0007_7FFF_FFFF_F047_F4C1, 0x3_FFF4_1CBF, 0xD5C_EA89_7F8D_E7C0),
+    ("worst_cu_umod", 0xFFFF_FFFC_BFFF_FFEA_2DCB_06DF_3076_19A0, 0x4000_0000_7FFF_FFFD_1CA4_F0DB, 0x3_FFFF_FFEB, 0x3B37_4336_89FD_DB97),
     ("vec_19", 0x20_0000_0000_0000_0000_0000_6079, 0x10_0000_0000_0000_0000_0000_3039, 0x2, 0x7),
     ("vec_20", 0x2468_ACF1_0000_0000_0000_0000, 0x1234_5678_FFFF_FFFF_FFFF_FFFF, 0x1, 0x1234_5678_0000_0000_0000_0001),
     ("vec_21", 0x2468_ACF1_FFFF_FFFF_FFFF_FFFF, 0x1234_5678_FFFF_FFFF_FFFF_FFFF, 0x2, 0x1),

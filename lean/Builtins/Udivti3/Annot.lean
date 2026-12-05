@@ -31,16 +31,30 @@ clz chains are cut every 3 levels (`ClzMid`) so that symbolic execution stays sm
 The `goto` at `e + 554` falls through into the next function (`__umodti3` today) in the
 not-taken continuation; `e + 555` is a cut point with invariant `False`.
 
-**CU bound** (283): each cut's variant is the longest remaining path in CUs, where loop
-variants are `c · (estimate - true digit) + rest` and the estimate bounds above (≤ 4, ≤ 2,
-≤ 1) bound the iterations. The longest path is the 64-bit quotient path
-(27 + 27 + 22 + 12 + 195 = 283); the 33-bit path is ≤ 261 and the small-divisor paths ≤ 164.
-The bound is syntactic: it counts the maximum number of iterations of each loop on one path,
-not only the feasible combinations.
+**CU bound** (244, tight): the variants are CU potentials that charge only the costs a path
+can still meet (`### CU potentials` below). The longest syntactic path (283) combines loop
+iterations and branches no input takes; what rules them out:
+* the close-operands test (`Close`, about 10 CUs at the entry) never runs before the 64-bit
+  quotient path (`q64_not_close`), and gives the 33-bit path a quotient at most 3
+  (`close_div_le`);
+* the 64-bit quotient path has `d_hi < 2^31` (`Hi`, `norm_hi`), so `clz(d_hi)` skips its first
+  level and its last three levels cannot all fail (`V65`'s top-bit term);
+* in a `divlu_norm` digit loop the second of two corrections always ends the loop, as does
+  the only one when `rhat ≥ 2^31` (`LCost`, `lcost_step`): 22 and 25 CUs, not 33 and 38;
+* the 64-bit estimate is never 0 there (`e + 486`), and the final correction's costliest exit
+  (`r_hi = d_hi`, `r_lo ≥ d_lo`) with no borrow from `n_lo - p_lo` needs `¬ Lo`, which saved
+  the entry's CU (`V544`, `not_lo_of_nb`);
+* the 33-bit correction loop costs 8 per step, plus 3 once when the next-to-last step leaves
+  `r_hi = d_hi` (then one step is left, `div_le_of_hi`; `RCost`).
 
-**No vacuity** (`Builtins/Udivti3Worst.lean`): the quotient plus one is refuted, and the
-worst input found (241 CUs) is proved to take exactly 241 CUs, so no bound below 241 holds.
-The bound 283 is not tight (see there), so "283 minus one fails" is not claimed.
+The worst path is the 64-bit quotient path with `clz(d_hi) = 33`, two corrections in each
+digit loop and that final exit: 17 + 46 + 12 + 40 + 22 + 14 + 25 + 12 + 44 + 12 = 244 with
+`¬ Lo` and no borrow (16 + … + 45 + 12), or with `Lo` and a borrow (17 + … + 44 + 12). The
+33-bit path's potentials stay within the bound (at most 241), the small-divisor paths' at
+most 164.
+
+**No vacuity** (`Builtins/Udivti3Worst.lean`): the quotient plus one is refuted, and an input
+that takes exactly 244 CUs is proved to, so `udivti3_not_cu_243` refutes the bound minus one.
 -/
 
 open Sbpf Builtins.Udivmod128
@@ -50,12 +64,12 @@ namespace Builtins.Udivti3
 
 /-- The spec of `__udivti3`: `n = r2:r1`, `d = r4:r3`, quotient `r2:r0 = n / d` as
 `BitVec 128` (so `0` for `d = 0`, `udivti3_div_zero`); the stack scratch only; at most
-283 CUs. -/
+244 CUs (tight, `udivti3_not_cu_243`). -/
 def spec : Spec where
   pre := DivPre
   post s s' := s'.regs 2 ++ s'.regs 0 = (s.regs 2 ++ s.regs 1) / (s.regs 4 ++ s.regs 3)
   writes _ _ := False
-  cuBound _ := 283
+  cuBound _ := 244
 
 /-- The `d_hi ≠ 0` paths. -/
 def CtxQ (s0 : State) : Prop := s0.regs 4 ≠ 0 ∧ s0.regs 4 ≤ s0.regs 2 ∧ Dv s0 ≤ Nv s0
@@ -64,6 +78,85 @@ def CtxD (s0 : State) : Prop := s0.regs 4 = 0 ∧ 2 ^ 32 ≤ (s0.regs 3).toNat
 
 /-- The 33-bit path's condition, in the form its estimate needs. -/
 def Q33C (nh dh : BitVec 64) : Prop := ∀ k, 2 ^ 63 ≤ nh.toNat * 2 ^ k → 2 ^ 31 ≤ dh.toNat * 2 ^ k
+
+/-! ### CU potentials
+
+The variant at a cut point bounds the CUs still needed from there; they add up to 244,
+which `Builtins/Udivti3Worst.lean` shows tight. Each charges only the costs a path can
+still meet, by the classes of the entry state (`Lo`, `Close`, `Hi`,
+`Builtins/Udivmod128.lean`) and, in the loops, by the corrections left. The atoms below are
+irreducible, so that `dsolve` leaves them alone; the obligations that need their value
+rewrite with the `_eq` lemmas.
+-/
+
+/-- `1` unless `n_lo < d_lo`: the entry's `jge r1, r9` falls through on `Lo` (1 CU more),
+and only `¬ Lo` pays for the final correction's costliest exit (`V544`). -/
+@[irreducible] def dl (s0 : State) : Nat := if Lo s0 then 0 else 1
+
+/-- `8·min(4, n / d)`: the 33-bit path's corrections (at most 4, and at most the quotient,
+so at most 3 for `Close` operands), 8 CUs each. -/
+@[irreducible] def W (s0 : State) : Nat := 8 * min 4 (Nv s0 / Dv s0)
+
+/-- At `e + 35`: at most 26 CUs spent on `Close` operands, 16 or 17 otherwise. -/
+@[irreducible] def B35 (s0 : State) : Nat := if Close s0 then 218 else dl s0 + 227
+
+/-- At `e + 65` (plus `V65`'s top-bit term): the 64-bit quotient path needs `Hi`
+and `¬ Close`. -/
+@[irreducible] def B65 (s0 : State) : Nat :=
+  if Hi s0 ∧ ¬ Close s0 then dl s0 + 202 else if Hi s0 then W s0 + 167 else W s0 + 160
+
+/-- At `e + 89`. -/
+@[irreducible] def B89 (s0 : State) : Nat :=
+  if Hi s0 ∧ ¬ Close s0 then dl s0 + 181 else if Hi s0 then W s0 + 145 else W s0 + 138
+
+theorem dl_le (s0 : State) : dl s0 ≤ 1 := by unfold dl; split <;> omega
+theorem dl_lo {s0 : State} (h : Lo s0) : dl s0 = 0 := by unfold dl; simp [h]
+theorem dl_nlo {s0 : State} (h : ¬ Lo s0) : dl s0 = 1 := by unfold dl; simp [h]
+theorem W_eq (s0 : State) : W s0 = 8 * min 4 (Nv s0 / Dv s0) := by unfold W; rfl
+theorem W_le (s0 : State) : W s0 ≤ 32 := by unfold W; omega
+theorem B35_eq (s0 : State) : B35 s0 = if Close s0 then 218 else dl s0 + 227 := by unfold B35; rfl
+theorem B65_eq (s0 : State) : B65 s0 =
+    if Hi s0 ∧ ¬ Close s0 then dl s0 + 202 else if Hi s0 then W s0 + 167 else W s0 + 160 := by
+  unfold B65; rfl
+theorem B89_eq (s0 : State) : B89 s0 =
+    if Hi s0 ∧ ¬ Close s0 then dl s0 + 181 else if Hi s0 then W s0 + 145 else W s0 + 138 := by
+  unfold B89; rfl
+
+theorem B35_close {s0 : State} (h : Close s0) : B35 s0 = 218 := by rw [B35_eq]; simp [h]
+theorem B35_nclose {s0 : State} (h : ¬ Close s0) : B35 s0 = dl s0 + 227 := by rw [B35_eq]; simp [h]
+
+/-- `e + 35 → e + 65`: what `B35` leaves for `B65`. The first case is the 64-bit quotient
+path's (whose `clz` skips its first level); `Close` operands have `n / d ≤ 3`. -/
+theorem b35_b65 (s0 : State) (h4 : ¬ s0.regs 4 = 0#64) :
+    (Hi s0 ∧ ¬ Close s0 ∧ B65 s0 + 25 = B35 s0) ∨ (Hi s0 ∧ B65 s0 + 26 ≤ B35 s0) ∨
+      B65 s0 + 28 ≤ B35 s0 := by
+  rw [B35_eq, B65_eq]
+  have hW := W_le s0
+  have hd := dl_le s0
+  have hWc : Close s0 → W s0 ≤ 24 := fun hc => by rw [W_eq]; have := close_div_le hc h4; omega
+  by_cases hh : Hi s0 <;> by_cases hc : Close s0 <;> simp [hh, hc] <;>
+    first | omega | (have := hWc hc; omega)
+
+/-- `e + 65 → e + 89`. -/
+theorem b65_b89 (s0 : State) : B89 s0 + 21 ≤ B65 s0 := by
+  rw [B65_eq, B89_eq]; split <;> (try split) <;> omega
+
+theorem B89_lo (s0 : State) : W s0 + 138 ≤ B89 s0 := by
+  rw [B89_eq]; have := W_le s0; split <;> (try split) <;> omega
+
+theorem B89_hi {s0 : State} (h : Hi s0) : W s0 + 145 ≤ B89 s0 := by
+  rw [B89_eq]; have := W_le s0; have := dl_le s0; by_cases hc : Close s0 <;> simp [h, hc] <;> omega
+
+theorem B89_q64 {s0 : State} (h : Hi s0) (hc : ¬ Close s0) : B89 s0 = dl s0 + 181 := by
+  rw [B89_eq]; simp [h, hc]
+
+/-- At `e + 65`: `B65` plus 1 when `r0` (the shifted `d_hi`) has its top bit set. With
+`Hi`, the clear top bit is what keeps the last three `clz` levels from all failing. -/
+def V65 (s0 s : State) : Nat := cuv ((s.regs 0).toNat / 2 ^ 63 + B65 s0)
+
+/-- At `e + 178` and `e + 220`: `c = n / d - q̂ ≤ 4` corrections ahead. -/
+def V178 (s0 s : State) : Nat := cuv (8 * min 4 (Nv s0 / Dv s0 - (s.regs 0).toNat) + 61)
+def V220 (s0 s : State) : Nat := cuv (8 * min 4 (Nv s0 / Dv s0 - (s.regs 0).toNat) + 19)
 
 /-! ### 33-bit path -/
 
@@ -125,7 +218,11 @@ def I231 (s0 s : State) : Prop :=
   Dv s0 ≤ (s.regs 7).toNat * 2 ^ 64 + (s.regs 1).toNat ∧
   Nv s0 / Dv s0 ≤ (-s.regs 0).toNat + 4
 
-def V231 (s0 s : State) : Nat := 11 * (Nv s0 / Dv s0 - (-s.regs 0).toNat) + 4
+/-- `c = n / d - q` corrections left (at least 1 here): 8 CUs each, but the last two
+cost 26 when the next-to-last leaves `r_hi = d_hi` (then `c = 2`, `div_le_of_hi`), and
+the last alone 15. -/
+def V231 (s0 s : State) : Nat :=
+  cuv (RCost 7 8 3 (Nv s0 / Dv s0 - (-s.regs 0).toNat))
 
 /-! ### 64-bit divisor, `d ≥ 2^32` -/
 
@@ -253,9 +350,9 @@ def I450 (s0 s : State) : Prop :=
     Nv s0 / 2
 
 def V450 (s0 s : State) : Nat :=
-  11 * ((s.regs 8).toNat -
+  cuv (LCost 8 3 8 ((s.regs 8).toNat -
     ((readLE s.mem (s0.regs 10 + 18446744073709551560#64) 8).toNat * 2 ^ 32 + (s.regs 2).toNat) /
-      (readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8).toNat) + 133
+      (readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8).toNat) (s.regs 6).toNat + dl s0 + 107)
 
 /-- After the first loop of the 64-bit path: `r8 = q1`, the first digit of
 `(n >> 1) / v1`, exactly. -/
@@ -286,9 +383,9 @@ def I473 (s0 s : State) : Prop :=
     Nv s0 / 2 / (readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8).toNat
 
 def V473 (s0 s : State) : Nat :=
-  13 * ((s.regs 0).toNat -
+  cuv (LCost 8 4 9 ((s.regs 0).toNat -
     (((s.regs 2).toNat + (s.regs 0).toNat * (s.regs 9).toNat) * 2 ^ 32 + (s.regs 6).toNat) /
-      (readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8).toNat) + 82
+      (readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8).toNat) (s.regs 2).toNat + dl s0 + 68)
 
 def I486 (s0 s : State) : Prop :=
   KeepU s0 s ∧ V1ok s0 s ∧ (s.regs 8).toNat < 2 ^ 32 ∧ (s.regs 0).toNat < 2 ^ 32 ∧
@@ -306,6 +403,11 @@ def I544 (s0 s : State) : Prop :=
   (s.regs 0).toNat * Dv s0 ≤ Nv s0 ∧ Nv s0 < (s.regs 0).toNat * Dv s0 + 2 * Dv s0 ∧
   (s.regs 2).toNat * 2 ^ 64 + (s.regs 8).toNat = (s.regs 0).toNat * Dv s0 ∧
   BorrowOf (s.regs 5) (s.regs 1) (s.regs 8)
+
+/-- At `e + 544`: `r5` is the borrow of `n_lo - p_lo`. The final correction's exit with
+`r_hi = d_hi` and `r_lo ≥ d_lo` costs 12, the others at most 9; with no borrow it
+needs `¬ Lo` (`not_lo_of_nb`). -/
+def V544 (s0 s : State) : Nat := cuv ((s.regs 5).toNat + dl s0 + 11)
 
 /-! ### The annotation
 
@@ -338,20 +440,23 @@ def ann (e : Nat) : Annot Builtins.Generated.program where
     else if j = e + 555 then some (fun _ _ => False)
     else none
   variant := fun j =>
-    if j = e + 35 then some (fun _ _ => 256) else if j = e + 65 then some (fun _ _ => 229)
-    else if j = e + 89 then some (fun _ _ => 207) else if j = e + 101 then some (fun _ _ => 173)
-    else if j = e + 130 then some (fun _ _ => 147) else if j = e + 154 then some (fun _ _ => 125)
-    else if j = e + 173 then some (fun _ _ => 106)
-    else if j = e + 178 then some (fun _ _ => 101) else if j = e + 220 then some (fun _ _ => 59)
+    if j = e + 35 then some (fun s0 _ => cuv (B35 s0)) else if j = e + 65 then some V65
+    else if j = e + 89 then some (fun s0 _ => cuv (B89 s0))
+    else if j = e + 101 then some (fun s0 _ => cuv (W s0 + 133))
+    else if j = e + 130 then some (fun s0 _ => cuv (W s0 + 107))
+    else if j = e + 154 then some (fun s0 _ => cuv (W s0 + 85))
+    else if j = e + 173 then some (fun s0 _ => cuv (W s0 + 66))
+    else if j = e + 178 then some V178 else if j = e + 220 then some V220
     else if j = e + 231 then some V231
     else if j = e + 283 then some (fun _ _ => 154) else if j = e + 302 then some (fun _ _ => 137)
     else if j = e + 332 then some (fun _ _ => 109) else if j = e + 346 then some (fun _ _ => 95)
     else if j = e + 367 then some V367 else if j = e + 374 then some (fun _ _ => 48)
     else if j = e + 389 then some V389
-    else if j = e + 406 then some (fun _ _ => 195) else if j = e + 424 then some (fun _ _ => 177)
-    else if j = e + 450 then some V450 else if j = e + 458 then some (fun _ _ => 122)
-    else if j = e + 473 then some V473 else if j = e + 486 then some (fun _ _ => 70)
-    else if j = e + 499 then some (fun _ _ => 57) else if j = e + 544 then some (fun _ _ => 12)
+    else if j = e + 406 then some (fun s0 _ => cuv (dl s0 + 169))
+    else if j = e + 424 then some (fun s0 _ => cuv (dl s0 + 151))
+    else if j = e + 450 then some V450 else if j = e + 458 then some (fun s0 _ => cuv (dl s0 + 107))
+    else if j = e + 473 then some V473 else if j = e + 486 then some (fun s0 _ => cuv (dl s0 + 68))
+    else if j = e + 499 then some (fun s0 _ => cuv (dl s0 + 56)) else if j = e + 544 then some V544
     else if j = e + 555 then some (fun _ _ => 0)
     else none
 
@@ -371,17 +476,17 @@ scoped syntax "div_cut_entry" (" [" Lean.Parser.Tactic.simpArg,* "]")? : tactic
 macro_rules
   | `(tactic| div_exec $[[$args,*]]?) => do
     let args := args.map (·.getElems) |>.getD #[]
-    `(tactic| vcgen_exec [spec, ann, DivPre, CtxQ, CtxD, I35, I65, I89, I101, I130, I154, I173, I178, I220, I231, V231, I283, I302, I332, I346, I367, V367, I374, I389, V389, I406, I424, KeepU, V1ok, I450, V450, I458, I473, V473, I486, I499, I544, $args,*])
+    `(tactic| vcgen_exec [spec, ann, DivPre, CtxQ, CtxD, I35, I65, I89, I101, I130, I154, I173, I178, I220, I231, V65, V178, V220, V231, V544, I283, I302, I332, I346, I367, V367, I374, I389, V389, I406, I424, KeepU, V1ok, I450, V450, I458, I473, V473, I486, I499, I544, $args,*])
   | `(tactic| div_exec_entry $[[$args,*]]?) => do
     let args := args.map (·.getElems) |>.getD #[]
-    `(tactic| vcgen_exec_entry [spec, ann, DivPre, CtxQ, CtxD, I35, I65, I89, I101, I130, I154, I173, I178, I220, I231, V231, I283, I302, I332, I346, I367, V367, I374, I389, V389, I406, I424, KeepU, V1ok, I450, V450, I458, I473, V473, I486, I499, I544, $args,*])
+    `(tactic| vcgen_exec_entry [spec, ann, DivPre, CtxQ, CtxD, I35, I65, I89, I101, I130, I154, I173, I178, I220, I231, V65, V178, V220, V231, V544, I283, I302, I332, I346, I367, V367, I374, I389, V389, I406, I424, KeepU, V1ok, I450, V450, I458, I473, V473, I486, I499, I544, $args,*])
   | `(tactic| div_cut $[[$args,*]]?) =>
     `(tactic| (
   div_exec $[[$args,*]]?
   all_goals vsplit
   all_goals vcgen_destruct
   all_goals vcgen_canon
-  all_goals try dsolve
+  all_goals try (not_cu; dsolve)
   all_goals regs_subst
   all_goals try dsolve))
   | `(tactic| div_cut_entry $[[$args,*]]?) =>
@@ -390,7 +495,7 @@ macro_rules
   all_goals vsplit
   all_goals vcgen_destruct
   all_goals vcgen_canon
-  all_goals try dsolve
+  all_goals try (not_cu; dsolve)
   all_goals regs_subst
   all_goals try dsolve))
 

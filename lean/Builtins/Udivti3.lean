@@ -36,7 +36,7 @@ open Builtins.Udivti3 in
 theorem udivti3_verified :
     Verified Builtins.Generated.program ((Builtins.Generated.entry "udivti3").getD 0) Udivti3.spec :=
   ⟨Udivti3.satisfies,
-   Float.feasible_of_entryState (cu := 283)
+   Float.feasible_of_entryState (cu := 244)
      ⟨⟨48, rfl⟩, by decide, by decide⟩ (Nat.le_refl _),
    fun _ _ => rfl⟩
 

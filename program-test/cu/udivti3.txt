@@ -27,5 +27,5 @@ vec_22 231
 vec_23 248
 vec_24 233
 vec_25 236
-worst_cu_udiv 265
-worst_cu_umod 264
+worst_cu_udiv 268
+worst_cu_umod 268

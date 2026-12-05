@@ -20,6 +20,12 @@ set_option Elab.async false
 theorem vc_173 : CutVC Builtins.Generated.program e₀ spec (ann e₀) (e₀ + 173) := by
   vc_goal [spec, ann]
   div_cut
+  all_goals cu_only (try (simp only [cuv_eq, LCost, RCost] at ⊢; clear_all; omega))
+  all_goals cu_only (
+    simp only [cuv_eq, W_eq]
+    generalize Nv s0 / Dv s0 = A at *
+    generalize (s.regs 6).toNat / (((s.regs 8).toNat + 1) % 18446744073709551616) = B at *
+    omega)
   all_goals (
     have hW : 0 < 2 ^ (64 - (s.regs 3).toNat) := Nat.two_pow_pos _
     have hD : 0 < Dv s0 := Dv_pos ‹_›
@@ -35,12 +41,36 @@ theorem vc_173 : CutVC Builtins.Generated.program e₀ spec (ann e₀) (e₀ + 1
 theorem vc_178 : CutVC Builtins.Generated.program e₀ spec (ann e₀) (e₀ + 178) := by
   vc_goal [spec, ann]
   div_cut
+  all_goals cu_only (try (simp only [cuv_eq, LCost, RCost] at ⊢; clear_all; omega))
   all_goals exact mul64_dv s0 _ (BitVec.isLt _) (by with_reducible assumption)
 
 -- cut point e + 220
 theorem vc_220 : CutVC Builtins.Generated.program e₀ spec (ann e₀) (e₀ + 220) := by
   vc_goal [spec, ann]
   div_cut
+  all_goals cu_only (try (simp only [cuv_eq, LCost, RCost] at ⊢; clear_all; omega))
+  all_goals cu_only (
+    have hDv := Dv_eq s0
+    have hDp : 0 < Dv s0 := Dv_pos ‹_›
+    have hle : (s.regs 0).toNat * Dv s0 ≤ Nv s0 := by with_reducible assumption
+    have hq4 : Nv s0 / Dv s0 ≤ (s.regs 0).toNat + 4 := by with_reducible assumption
+    have hge : (s.regs 0).toNat ≤ Nv s0 / Dv s0 := (Nat.le_div_iff_mul_le hDp).mpr hle
+    simp only [cuv_eq, RCost]
+    try rw [nneg _ (BitVec.isLt _)]
+    first
+      | (revert hq4 hge; clear_all; intros; generalize Nv s0 / Dv s0 = A at *; omega)
+      | (have h1 : Nv s0 / Dv s0 ≤ (s.regs 0).toNat + 1 := by
+           rcases div_le_succ_or (Nv s0) (Dv s0) (s.regs 0).toNat hDp with h | h
+           · exact h
+           exfalso
+           have hNv := Nv_eq s0
+           have hD64 : 18446744073709551616 ≤ Dv s0 := Dv_ge64 ‹_›
+           have hP := ‹_ = (s.regs 0).toNat * Dv s0›
+           bv_nat
+           generalize (s.regs 0).toNat * Dv s0 = P at *
+           add_bounds
+           omega
+         revert hq4 hge h1; clear_all; intros; generalize Nv s0 / Dv s0 = A at *; omega))
   all_goals (
     have hNv := Nv_eq s0
     have hDv := Dv_eq s0
@@ -56,6 +86,49 @@ theorem vc_220 : CutVC Builtins.Generated.program e₀ spec (ann e₀) (e₀ + 2
 theorem vc_231 : CutVC Builtins.Generated.program e₀ spec (ann e₀) (e₀ + 231) := by
   vc_goal [spec, ann]
   div_cut
+  all_goals cu_only (try (simp only [cuv_eq, LCost, RCost] at ⊢; clear_all; omega))
+  all_goals cu_only (
+    have hDv := Dv_eq s0
+    have hDp : 0 < Dv s0 := Dv_pos ‹_›
+    have hD64 : 18446744073709551616 ≤ Dv s0 := Dv_ge64 ‹_›
+    have hN128 := Nv_lt s0
+    have hinv : Nv s0 = (18446744073709551616 - (s.regs 0).toNat) % 18446744073709551616 * Dv s0 +
+        ((s.regs 7).toNat * 18446744073709551616 + (s.regs 1).toNat) := by with_reducible assumption
+    have hR : Dv s0 ≤ (s.regs 7).toNat * 18446744073709551616 + (s.regs 1).toNat := by
+      with_reducible assumption
+    have hb := qbound hD64 hN128 hinv hR
+    have hq := div_split hDp hinv
+    have hc1 := one_le_div hR hDp
+    have h0 := (s.regs 0).isLt
+    simp only [cuv_eq, RCost]
+    try rw [qstep _ (BitVec.isLt _) hb]
+    first
+      | (revert hq hc1 hb h0; clear_all; intros
+         generalize Nv s0 / Dv s0 = A at *
+         generalize ((s.regs 7).toNat * 18446744073709551616 + (s.regs 1).toNat) / Dv s0 = C at *
+         omega)
+      | (have hv : ((s.regs 7).toNat * 18446744073709551616 + (s.regs 1).toNat) / Dv s0 ≤ 2 ∧
+             2 ≤ ((s.regs 7).toNat * 18446744073709551616 + (s.regs 1).toNat) / Dv s0 := by
+           have h3 := div_le_or ((s.regs 7).toNat * 18446744073709551616 + (s.regs 1).toNat) (Dv s0) 2 hDp
+           have h2 : 2 * Dv s0 ≤ (s.regs 7).toNat * 18446744073709551616 + (s.regs 1).toNat := by
+             have hNv := Nv_eq s0
+             bv_nat
+             generalize (18446744073709551616 - (s.regs 0).toNat) % 18446744073709551616 * Dv s0 = P at *
+             add_bounds
+             omega
+           refine ⟨?_, (Nat.le_div_iff_mul_le hDp).mpr h2⟩
+           rcases h3 with h | h
+           · exact h
+           exfalso
+           have hNv := Nv_eq s0
+           bv_nat
+           generalize (18446744073709551616 - (s.regs 0).toNat) % 18446744073709551616 * Dv s0 = P at *
+           add_bounds
+           omega
+         revert hq hc1 hb h0 hv; clear_all; intros
+         generalize Nv s0 / Dv s0 = A at *
+         generalize ((s.regs 7).toNat * 18446744073709551616 + (s.regs 1).toNat) / Dv s0 = C at *
+         omega))
   all_goals (
     have hNv := Nv_eq s0
     have hDv := Dv_eq s0

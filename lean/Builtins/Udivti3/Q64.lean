@@ -20,6 +20,7 @@ set_option Elab.async false
 theorem vc_406 : CutVC Builtins.Generated.program e₀ spec (ann e₀) (e₀ + 406) := by
   vc_goal [spec, ann]
   div_cut
+  all_goals cu_only (try (simp only [cuv_eq, LCost, RCost] at ⊢; clear_all; omega))
   all_goals (
     obtain ⟨hk64, hn1, hn2⟩ := id ‹Norm (s0.regs 4) (s.regs 8).toNat›
     have hk32 : 32 < (s.regs 8).toNat := by with_reducible assumption
@@ -40,6 +41,18 @@ theorem vc_406 : CutVC Builtins.Generated.program e₀ spec (ann e₀) (e₀ + 4
 theorem vc_424 : CutVC Builtins.Generated.program e₀ spec (ann e₀) (e₀ + 424) := by
   vc_goal [spec, ann]
   div_cut
+  all_goals cu_only (
+    simp only [cuv_eq]
+    have hv63 : 9223372036854775808 ≤ (s.regs 5).toNat := by with_reducible assumption
+    have hvl := (s.regs 5).isLt
+    have hnl := (s0.regs 2).isLt
+    have hut : (s0.regs 2).toNat >>> 1 < (s.regs 5).toNat := by rw [Nat.shiftRight_eq_div_pow]; omega
+    have hv := split32 (s.regs 5).toNat
+    have hvn1 : 2 ^ 31 ≤ (s.regs 5).toNat >>> 32 := by rw [Nat.shiftRight_eq_div_pow]; omega
+    have hvn0 : (s.regs 5).toNat % 2 ^ 32 < 2 ^ 32 := Nat.mod_lt _ (by decide)
+    have hle := kle (un := (s.regs 3).toNat >>> 32) hv hvn1 hvn0 hut
+    simp only [Nat.reducePow] at hle
+    exact lcost_entry hle (by decide))
   all_goals (
     have hv63 : 9223372036854775808 ≤ (s.regs 5).toNat := by with_reducible assumption
     have hvl := (s.regs 5).isLt
@@ -69,6 +82,44 @@ theorem vc_424 : CutVC Builtins.Generated.program e₀ spec (ann e₀) (e₀ + 4
 theorem vc_450 : CutVC Builtins.Generated.program e₀ spec (ann e₀) (e₀ + 450) := by
   vc_goal [spec, ann]
   div_cut
+  all_goals cu_only (
+    simp only [cuv_eq]
+    first
+      | exact lcost_exit (by decide)
+      | (have hinv : (s.regs 6).toNat + (s.regs 8).toNat * (s.regs 9).toNat = (readLE s.mem (s0.regs 10 + 18446744073709551560#64) 8).toNat := by
+           with_reducible assumption
+         have hv : (readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8).toNat = (s.regs 9).toNat * 2 ^ 32 + (readLE s.mem (s0.regs 10 + 18446744073709551608#64) 8).toNat := by with_reducible assumption
+         have hut : (readLE s.mem (s0.regs 10 + 18446744073709551560#64) 8).toNat < (readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8).toNat := by with_reducible assumption
+         have hun : (s.regs 2).toNat < 2 ^ 32 := by with_reducible assumption
+         have hrh : (s.regs 6).toNat < 2 ^ 32 := by with_reducible assumption
+         have hvn1 : 2 ^ 31 ≤ (s.regs 9).toNat := by with_reducible assumption
+         have hvn1' : (s.regs 9).toNat < 2 ^ 32 := by with_reducible assumption
+         have hvn0 : (readLE s.mem (s0.regs 10 + 18446744073709551608#64) 8).toNat < 2 ^ 32 := by with_reducible assumption
+         have hqle : (s.regs 8).toNat ≤ ((readLE s.mem (s0.regs 10 + 18446744073709551560#64) 8).toNat * 2 ^ 32 + (s.regs 2).toNat) / (readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8).toNat + 2 := by
+           with_reducible assumption
+         have hq64 := (s.regs 8).isLt
+         have hgt : ((readLE s.mem (s0.regs 10 + 18446744073709551560#64) 8).toNat * 2 ^ 32 + (s.regs 2).toNat) / (readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8).toNat < (s.regs 8).toNat := by
+           first
+             | (have hA : 4294967295#64 < s.regs 8 := by with_reducible assumption
+                have hq32 : 2 ^ 32 ≤ (s.regs 8).toNat := by
+                  have := BitVec.lt_def.mp hA; simp only [BitVec.toNat_ofNat, Nat.reduceMod] at this; omega
+                exact kbig_gt hv hut hun hq32)
+             | (have hB1 : s.regs 8 ≤ 4294967295#64 := by with_reducible_and_instances assumption
+                have hB2 : s.regs 6 <<< 32 ||| s.regs 2 < s.regs 8 * (readLE s.mem (s0.regs 10 + 18446744073709551608#64) 8) := by
+                  with_reducible_and_instances assumption
+                exact ktest_gt hv hinv (ktest_true_bv hB1 hvn0 hrh hun hB2))
+         simp only [Nat.reducePow] at hgt hqle
+         first
+           | exact lcost_break hgt (by decide)
+           | (have hq1 := qdec (q := (s.regs 8).toNat) (Nat.lt_of_le_of_lt (Nat.zero_le _) hgt) hq64
+              have hr1 := add_nowrap (a := (s.regs 6).toNat) (b := (s.regs 9).toNat) (by omega)
+              have hnb : (s.regs 6).toNat + (s.regs 9).toNat ≤ 4294967295 := by
+                have h := BitVec.le_def.mp ‹s.regs 6 + s.regs 9 ≤ 4294967295#64›
+                rw [Sbpf.toNat_add', BitVec.toNat_ofNat] at h; simp only [Nat.reducePow, Nat.reduceMod] at h
+                rw [hr1] at h; exact h
+              try simp only [Nat.reducePow] at hq1 hr1
+              rw [hq1, hr1]
+              exact lcost_step hgt hqle rfl rfl hvn1 hnb (by decide))))
   all_goals (
     have hinv : (s.regs 6).toNat + (s.regs 8).toNat * (s.regs 9).toNat = ((readLE s.mem (s0.regs 10 + 18446744073709551560#64) 8)).toNat := by
       with_reducible assumption
@@ -138,6 +189,27 @@ theorem vc_450 : CutVC Builtins.Generated.program e₀ spec (ann e₀) (e₀ + 4
 theorem vc_458 : CutVC Builtins.Generated.program e₀ spec (ann e₀) (e₀ + 458) := by
   vc_goal [spec, ann]
   div_cut
+  all_goals cu_only (
+    simp only [cuv_eq]
+    have hq1 : (s.regs 8).toNat = ((readLE s.mem (s0.regs 10 + 18446744073709551560#64) 8).toNat * 2 ^ 32 + (s.regs 2).toNat) / (readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8).toNat := by
+      with_reducible assumption
+    have hv : (readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8).toNat = (s.regs 9).toNat * 2 ^ 32 + (readLE s.mem (s0.regs 10 + 18446744073709551608#64) 8).toNat := by with_reducible assumption
+    have hut : (readLE s.mem (s0.regs 10 + 18446744073709551560#64) 8).toNat < (readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8).toNat := by with_reducible assumption
+    have hun : (s.regs 2).toNat < 2 ^ 32 := by with_reducible assumption
+    have hvn1 : 2 ^ 31 ≤ (s.regs 9).toNat := by with_reducible assumption
+    have hvn0 : (readLE s.mem (s0.regs 10 + 18446744073709551608#64) 8).toNat < 2 ^ 32 := by with_reducible assumption
+    have hvl := (readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8).isLt
+    have hvpos : 0 < (readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8).toNat := by omega
+    have hX := un21_eq' hq1 hvpos hut hun hvl
+    try simp only [hX, Nat.mod_add_div']
+    have hXv : ((readLE s.mem (s0.regs 10 + 18446744073709551560#64) 8).toNat * 2 ^ 32 + (s.regs 2).toNat) % (readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8).toNat < (readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8).toNat := Nat.mod_lt _ hvpos
+    have hle := kle (un := (readLE s.mem (s0.regs 10 + 18446744073709551576#64) 8).toNat) hv hvn1 hvn0 hXv
+    have hR0 := rhat0_eq' (vn1 := (s.regs 9).toNat) hq1 hvpos hut hun hvl
+    refine lcost_entry ?_ (by decide)
+    try simp only [hR0, hX, Nat.mod_add_div']
+    first
+      | exact hle
+      | (simp only [Nat.reducePow] at *; omega))
   all_goals (
     obtain ⟨hN1, hN2, hN3⟩ := id ‹Norm (s0.regs 4) (readLE s.mem (s0.regs 10 + 18446744073709551584#64) 8).toNat›
     have hq1 : (s.regs 8).toNat = ((readLE s.mem (s0.regs 10 + 18446744073709551560#64) 8).toNat * 2 ^ 32 + (s.regs 2).toNat) / (readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8).toNat := by
@@ -172,6 +244,52 @@ theorem vc_458 : CutVC Builtins.Generated.program e₀ spec (ann e₀) (e₀ + 4
 theorem vc_473 : CutVC Builtins.Generated.program e₀ spec (ann e₀) (e₀ + 473) := by
   vc_goal [spec, ann]
   div_cut
+  all_goals cu_only (
+    simp only [cuv_eq]
+    first
+      | exact lcost_exit (by decide)
+      | (have hv : (readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8).toNat = (s.regs 9).toNat * 2 ^ 32 + (readLE s.mem (s0.regs 10 + 18446744073709551608#64) 8).toNat := by with_reducible assumption
+         have hut : ((s.regs 2).toNat + (s.regs 0).toNat * (s.regs 9).toNat) < (readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8).toNat := by
+           with_reducible assumption
+         have hun : (s.regs 6).toNat < 2 ^ 32 := by with_reducible assumption
+         have hrh : (s.regs 2).toNat < 2 ^ 32 := by with_reducible assumption
+         have hvn1 : 2 ^ 31 ≤ (s.regs 9).toNat := by with_reducible assumption
+         have hvn1' : (s.regs 9).toNat < 2 ^ 32 := by with_reducible assumption
+         have hvn0 : (readLE s.mem (s0.regs 10 + 18446744073709551608#64) 8).toNat < 2 ^ 32 := by with_reducible assumption
+         have hr3a : 4294967295 ≤ (s.regs 3).toNat := by with_reducible assumption
+         have hr3b : (s.regs 3).toNat ≤ 4294967296 := by with_reducible assumption
+         have hqle : (s.regs 0).toNat ≤ (((s.regs 2).toNat + (s.regs 0).toNat * (s.regs 9).toNat) * 2 ^ 32 +
+             (s.regs 6).toNat) / (readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8).toNat + 2 := by with_reducible assumption
+         have hq64 := (s.regs 0).isLt
+         have hinv : (s.regs 2).toNat + (s.regs 0).toNat * (s.regs 9).toNat =
+             ((s.regs 2).toNat + (s.regs 0).toNat * (s.regs 9).toNat) := rfl
+         have hgt : (((s.regs 2).toNat + (s.regs 0).toNat * (s.regs 9).toNat) * 2 ^ 32 + (s.regs 6).toNat) /
+             (readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8).toNat < (s.regs 0).toNat := by
+           first
+             | (have hA : s.regs 3 < s.regs 0 := by with_reducible_and_instances assumption
+                have hq32 : 2 ^ 32 ≤ (s.regs 0).toNat := by have := BitVec.lt_def.mp hA; omega
+                exact kbig_gt hv hut hun hq32)
+             | (have hB1 : s.regs 0 ≤ s.regs 3 := by with_reducible_and_instances assumption
+                have hB2 : s.regs 2 <<< 32 ||| s.regs 6 < s.regs 0 * (readLE s.mem (s0.regs 10 + 18446744073709551608#64) 8) := by
+                  with_reducible_and_instances assumption
+                exact ktest_gt hv hinv
+                  (ktest_true_bv' (by have := BitVec.le_def.mp hB1; omega) hvn0 hrh hun hB2))
+         simp only [Nat.reducePow] at hgt hqle
+         first
+           | exact lcost_break hgt (by decide)
+           | (have hq0 : 0 < (s.regs 0).toNat := Nat.lt_of_le_of_lt (Nat.zero_le _) hgt
+              have hq1 := qdec (q := (s.regs 0).toNat) hq0 hq64
+              have hr1 := add_nowrap (a := (s.regs 2).toNat) (b := (s.regs 9).toNat) (by omega)
+              have hs := sub1_mul (s.regs 0).toNat (s.regs 9).toNat hq0
+              have hut' : (s.regs 2).toNat + (s.regs 9).toNat + ((s.regs 0).toNat - 1) * (s.regs 9).toNat =
+                  (s.regs 2).toNat + (s.regs 0).toNat * (s.regs 9).toNat := by omega
+              have hnb : (s.regs 2).toNat + (s.regs 9).toNat ≤ 4294967295 := by
+                have h := BitVec.lt_def.mp ‹s.regs 2 + s.regs 9 < 4294967296#64›
+                rw [Sbpf.toNat_add', BitVec.toNat_ofNat] at h; simp only [Nat.reducePow, Nat.reduceMod] at h
+                rw [hr1] at h; omega
+              try simp only [Nat.reducePow] at hq1 hr1
+              rw [hq1, hr1, hut']
+              exact lcost_step hgt hqle rfl rfl hvn1 hnb (by decide))))
   all_goals (
     obtain ⟨hN1, hN2, hN3⟩ := id ‹Norm (s0.regs 4) (readLE s.mem (s0.regs 10 + 18446744073709551584#64) 8).toNat›
     have hv : (readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8).toNat = (s.regs 9).toNat * 2 ^ 32 + (readLE s.mem (s0.regs 10 + 18446744073709551608#64) 8).toNat := by with_reducible assumption
@@ -244,6 +362,7 @@ theorem vc_473 : CutVC Builtins.Generated.program e₀ spec (ann e₀) (e₀ + 4
 theorem vc_486 : CutVC Builtins.Generated.program e₀ spec (ann e₀) (e₀ + 486) := by
   vc_goal [spec, ann]
   div_cut
+  all_goals cu_only (try (simp only [cuv_eq, LCost, RCost] at ⊢; clear_all; omega))
   all_goals (
     obtain ⟨hN1, hN2, hN3⟩ := id ‹Norm (s0.regs 4) (readLE s.mem (s0.regs 10 + 18446744073709551584#64) 8).toNat›
     have hV1 : (readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8).toNat = Dv s0 / 2 ^ (64 - (readLE s.mem (s0.regs 10 + 18446744073709551584#64) 8).toNat) := by with_reducible assumption
@@ -256,8 +375,10 @@ theorem vc_486 : CutVC Builtins.Generated.program e₀ spec (ann e₀) (e₀ + 4
     obtain ⟨hE1, hE2, hE3⟩ := qu64_E (Nv_lt s0) hN1 hV1 hV63 h0 h1 hQ (sh_xor63 hN1)
     first
       | (have hz := E_of_bv (by with_reducible_and_instances assumption)
-         rw [hz] at hE2 ⊢
-         simp only [Nat.zero_mod, Nat.zero_mul, Nat.zero_add, Nat.one_mul] at hE2 ⊢
+         rw [hz] at hE2
+         try rw [hz]
+         simp only [Nat.zero_mod, Nat.zero_mul, Nat.zero_add, Nat.one_mul] at hE2
+         try simp only [Nat.zero_mod, Nat.zero_mul, Nat.zero_add, Nat.one_mul]
          omega)
       | (have hz := E_of_bv_ne (by with_reducible_and_instances assumption)
          rw [qdec' (Nat.pos_of_ne_zero hz) hE3]
@@ -267,6 +388,7 @@ theorem vc_486 : CutVC Builtins.Generated.program e₀ spec (ann e₀) (e₀ + 4
 theorem vc_499 : CutVC Builtins.Generated.program e₀ spec (ann e₀) (e₀ + 499) := by
   vc_goal [spec, ann]
   div_cut
+  all_goals cu_only (try (simp only [cuv_eq, LCost, RCost] at ⊢; clear_all; omega))
   all_goals (
     have hle : (s.regs 0).toNat * Dv s0 ≤ Nv s0 := by with_reducible assumption
     have hP := plo_bv_eq (s.regs 0) (s0.regs 3)
@@ -291,6 +413,19 @@ theorem vc_544 : CutVC Builtins.Generated.program e₀ spec (ann e₀) (e₀ + 5
   all_goals try (first | done | safe (with_reducible assumption) | safe bv_contra | safe acc_tac)
   all_goals regs_subst
   all_goals try (first | done | safe (with_reducible assumption) | safe bv_contra | safe acc_tac)
+  all_goals cu_only (try (simp only [cuv_eq, LCost, RCost] at ⊢; clear_all; omega))
+  all_goals cu_only (
+    have hB : BorrowOf (s.regs 5) (s0.regs 1) (s.regs 8) := by with_reducible assumption
+    have hr : s0.regs 3 ≤ s0.regs 1 - s.regs 8 := by with_reducible assumption
+    simp only [cuv_eq]
+    unfold BorrowOf at hB
+    rw [BitVec.le_def, Sbpf.toNat_sub'] at hr
+    have := dl_le s0
+    have := (s0.regs 1).isLt
+    have := (s.regs 8).isLt
+    by_cases h5 : (s.regs 5).toNat = 0
+    · rw [dl_nlo (not_lo_of_nb (p := (s.regs 8).toNat) (by omega) (by omega))]; omega
+    · omega)
   all_goals (
     have hB : BorrowOf (s.regs 5) (s0.regs 1) (s.regs 8) := by with_reducible assumption
     have hP : (s.regs 2).toNat * 18446744073709551616 + (s.regs 8).toNat = (s.regs 0).toNat * Dv s0 := by

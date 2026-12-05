@@ -36,7 +36,7 @@ open Builtins.Umodti3 in
 theorem umodti3_verified :
     Verified Builtins.Generated.program ((Builtins.Generated.entry "umodti3").getD 0) Umodti3.spec :=
   ⟨Umodti3.satisfies,
-   Float.feasible_of_entryState (cu := 287)
+   Float.feasible_of_entryState (cu := 253)
      ⟨⟨48, rfl⟩, by decide, by decide⟩ (Nat.le_refl _),
    fun _ _ => rfl⟩
 

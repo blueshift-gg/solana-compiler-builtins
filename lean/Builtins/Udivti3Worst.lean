@@ -2,16 +2,19 @@ import Builtins.Udivti3
 import Builtins.NoVacuity
 
 /-!
-# `__udivti3`: a concrete worst-case run, and the bound's slack
+# `__udivti3`: a concrete worst-case run, and the bound's tightness
 
-`Udivti3.spec`'s bound (283) is the longest path through the bytecode, counted
-syntactically (each loop at its maximum iteration count on one path). That combination is
-not reachable: the most CUs an adversarial search found is 241, on the input of the
-`worst_cu_udiv` scenario (`program-test/src/builtins/udivti3.rs`). So no "bound
-minus one fails" check is claimed here. Instead `Udivti3.Worst.cu` shows that this input
-really takes **exactly 241 CUs**, and `udivti3_not_cu_240` that no spec bound below
-241 holds. Between 241 and the proved bound the true worst case is unknown: the
-bound is an over-approximation.
+`Udivti3.spec`'s bound (244) is the worst feasible case: the variants of
+`Builtins/Udivti3/Annot.lean` charge only the paths an input can take (the longest
+syntactic path, 283, combines loop iterations no input does). `Udivti3.Worst.cu`
+shows that the input below takes **exactly 244 CUs**, so `udivti3_not_cu_243` refutes the
+bound minus one: the bound is tight.
+
+The input is on the 64-bit quotient path with `clz(d_hi) = 33`, two corrections in each
+`divlu_norm` digit loop, and a final correction that finds `r_hi = d_hi` and `r_lo ≥ d_lo`
+(its costliest exit). It was found by a search biased by that analysis (`n/2 = q1·v1 + R`
+with `q1`, `v1` chosen for two corrections per digit). It is the `worst_cu_udiv` scenario of
+`program-test/src/builtins/udivti3.rs`.
 
 `Udivti3.Worst.cu` is proved like the shipped spec, by `vcgen_sound_split` with the cut points of
 `Udivti3.ann`. The invariant at a cut point the run passes is the concrete state of the
@@ -31,98 +34,98 @@ set_option linter.unusedSimpArgs false
 
 namespace Builtins.Udivti3.Worst
 
-/-- The worst-case input, `n = 0xfb60c9bca1953abb_69d3cc6d5bc693b2`,
-`d = 0x000000004fcb3349_fd350477eb195ad3`, the other registers below `r10` zero. -/
+/-- The worst-case input, `n = 0xfffd074dbfa6d798_4e7d786a2af69fbf`,
+`d = 0x0000000040000007_7ffffffff047f4c1`, the other registers below `r10` zero. -/
 def Pre (s : State) : Prop :=
-  DivPre s ∧ s.regs 1 = 0x69d3cc6d5bc693b2#64 ∧ s.regs 2 = 0xfb60c9bca1953abb#64 ∧
-    s.regs 3 = 0xfd350477eb195ad3#64 ∧ s.regs 4 = 0x000000004fcb3349#64 ∧
+  DivPre s ∧ s.regs 1 = 0x4e7d786a2af69fbf#64 ∧ s.regs 2 = 0xfffd074dbfa6d798#64 ∧
+    s.regs 3 = 0x7ffffffff047f4c1#64 ∧ s.regs 4 = 0x0000000040000007#64 ∧
     s.regs 0 = 0 ∧ s.regs 5 = 0 ∧ s.regs 6 = 0 ∧ s.regs 7 = 0 ∧ s.regs 8 = 0 ∧ s.regs 9 = 0 ∧
-    241 ≤ s.cu
+    244 ≤ s.cu
 
-/-- Exactly 241 CUs on this input. -/
+/-- Exactly 244 CUs on this input. -/
 def cuSpec : Spec where
   pre := Pre
-  post s s' := s'.cu + 241 = s.cu
+  post s s' := s'.cu + 244 = s.cu
   writes _ _ := False
-  cuBound _ := 241
+  cuBound _ := 244
 
 /-- The state at `e + 35`, 17 CUs in. -/
 def S35 (s0 s : State) : Prop :=
   s.cu + 17 = s0.cu ∧
-  s.regs 0 = 0x0#64 ∧ s.regs 1 = 0x69d3cc6d5bc693b2#64 ∧ s.regs 2 = 0x0#64 ∧ s.regs 3 = 0x4fcb334a#64 ∧ s.regs 4 = 0x4fcb3349#64 ∧ s.regs 5 = 0xfd350477eb195ad3#64 ∧ s.regs 6 = 0xfb60c9bca1953abb#64 ∧ s.regs 7 = 0xfb60c9bca1953abb#64 ∧ s.regs 8 = 0xfb60c9bc51ca0772#64 ∧ s.regs 9 = 0xfd350477eb195ad3#64 ∧
-  readLE s.mem (s0.regs 10 + 18446744073709551600#64) 8 = 0xfd350477eb195ad3#64
+  s.regs 0 = 0x0#64 ∧ s.regs 1 = 0x4e7d786a2af69fbf#64 ∧ s.regs 2 = 0x0#64 ∧ s.regs 3 = 0x40000008#64 ∧ s.regs 4 = 0x40000007#64 ∧ s.regs 5 = 0x7ffffffff047f4c1#64 ∧ s.regs 6 = 0xfffd074dbfa6d798#64 ∧ s.regs 7 = 0xfffd074dbfa6d798#64 ∧ s.regs 8 = 0xfffd074d7fa6d791#64 ∧ s.regs 9 = 0x7ffffffff047f4c1#64 ∧
+  readLE s.mem (s0.regs 10 + 18446744073709551600#64) 8 = 0x7ffffffff047f4c1#64
 
 /-- The state at `e + 65`, 42 CUs in. -/
 def S65 (s0 s : State) : Prop :=
   s.cu + 42 = s0.cu ∧
-  s.regs 0 = 0x4fcb334900000000#64 ∧ s.regs 1 = 0x69d3cc6d5bc693b2#64 ∧ s.regs 2 = 0x0#64 ∧ s.regs 3 = 0x20#64 ∧ s.regs 4 = 0x4fcb3349#64 ∧ s.regs 5 = 0x20#64 ∧ s.regs 6 = 0xfb60c9bca1953abb#64 ∧ s.regs 7 = 0xfb60c9bca1953abb#64 ∧ s.regs 8 = 0x4fcb334900000000#64 ∧ s.regs 9 = 0x100000000000000#64 ∧
-  readLE s.mem (s0.regs 10 + 18446744073709551600#64) 8 = 0xfd350477eb195ad3#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551592#64) 8 = 0xfd350477eb195ad3#64
+  s.regs 0 = 0x4000000700000000#64 ∧ s.regs 1 = 0x4e7d786a2af69fbf#64 ∧ s.regs 2 = 0x0#64 ∧ s.regs 3 = 0x20#64 ∧ s.regs 4 = 0x40000007#64 ∧ s.regs 5 = 0x20#64 ∧ s.regs 6 = 0xfffd074dbfa6d798#64 ∧ s.regs 7 = 0xfffd074dbfa6d798#64 ∧ s.regs 8 = 0x4000000700000000#64 ∧ s.regs 9 = 0x100000000000000#64 ∧
+  readLE s.mem (s0.regs 10 + 18446744073709551600#64) 8 = 0x7ffffffff047f4c1#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551592#64) 8 = 0x7ffffffff047f4c1#64
 
 /-- The state at `e + 89`, 63 CUs in. -/
 def S89 (s0 s : State) : Prop :=
   s.cu + 63 = s0.cu ∧
-  s.regs 0 = 0x4000000000000000#64 ∧ s.regs 1 = 0x69d3cc6d5bc693b2#64 ∧ s.regs 2 = 0x0#64 ∧ s.regs 3 = 0x4fcb334900000000#64 ∧ s.regs 4 = 0x4fcb3349#64 ∧ s.regs 5 = 0x1#64 ∧ s.regs 6 = 0xfb60c9bca1953abb#64 ∧ s.regs 7 = 0xfb60c9bca1953abb#64 ∧ s.regs 8 = 0x21#64 ∧ s.regs 9 = 0x100000000000000#64 ∧
-  readLE s.mem (s0.regs 10 + 18446744073709551600#64) 8 = 0xfd350477eb195ad3#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551592#64) 8 = 0xfd350477eb195ad3#64
+  s.regs 0 = 0x4000000000000000#64 ∧ s.regs 1 = 0x4e7d786a2af69fbf#64 ∧ s.regs 2 = 0x0#64 ∧ s.regs 3 = 0x4000000700000000#64 ∧ s.regs 4 = 0x40000007#64 ∧ s.regs 5 = 0x1#64 ∧ s.regs 6 = 0xfffd074dbfa6d798#64 ∧ s.regs 7 = 0xfffd074dbfa6d798#64 ∧ s.regs 8 = 0x21#64 ∧ s.regs 9 = 0x100000000000000#64 ∧
+  readLE s.mem (s0.regs 10 + 18446744073709551600#64) 8 = 0x7ffffffff047f4c1#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551592#64) 8 = 0x7ffffffff047f4c1#64
 
 /-- The state at `e + 406`, 75 CUs in. -/
 def S406 (s0 s : State) : Prop :=
   s.cu + 75 = s0.cu ∧
-  s.regs 0 = 0x4000000000000000#64 ∧ s.regs 1 = 0x69d3cc6d5bc693b2#64 ∧ s.regs 2 = 0x0#64 ∧ s.regs 3 = 0x3f#64 ∧ s.regs 4 = 0x4fcb3349#64 ∧ s.regs 5 = 0x1#64 ∧ s.regs 6 = 0xfb60c9bca1953abb#64 ∧ s.regs 7 = 0xfb60c9bca1953abb#64 ∧ s.regs 8 = 0x21#64 ∧ s.regs 9 = 0x100000000000000#64 ∧
-  readLE s.mem (s0.regs 10 + 18446744073709551600#64) 8 = 0xfd350477eb195ad3#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551592#64) 8 = 0xfd350477eb195ad3#64
+  s.regs 0 = 0x4000000000000000#64 ∧ s.regs 1 = 0x4e7d786a2af69fbf#64 ∧ s.regs 2 = 0x0#64 ∧ s.regs 3 = 0x3f#64 ∧ s.regs 4 = 0x40000007#64 ∧ s.regs 5 = 0x1#64 ∧ s.regs 6 = 0xfffd074dbfa6d798#64 ∧ s.regs 7 = 0xfffd074dbfa6d798#64 ∧ s.regs 8 = 0x21#64 ∧ s.regs 9 = 0x100000000000000#64 ∧
+  readLE s.mem (s0.regs 10 + 18446744073709551600#64) 8 = 0x7ffffffff047f4c1#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551592#64) 8 = 0x7ffffffff047f4c1#64
 
 /-- The state at `e + 424`, 93 CUs in. -/
 def S424 (s0 s : State) : Prop :=
   s.cu + 93 = s0.cu ∧
-  s.regs 0 = 0x4000000000000000#64 ∧ s.regs 1 = 0x69d3cc6d5bc693b2#64 ∧ s.regs 2 = 0x34e9e636ade349d9#64 ∧ s.regs 3 = 0xb4e9e636ade349d9#64 ∧ s.regs 4 = 0x4fcb3349#64 ∧ s.regs 5 = 0x9f966693fa6a08ef#64 ∧ s.regs 6 = 0xfb60c9bca1953abb#64 ∧ s.regs 7 = 0xfb60c9bca1953abb#64 ∧ s.regs 8 = 0x21#64 ∧ s.regs 9 = 0x100000000000000#64 ∧
-  readLE s.mem (s0.regs 10 + 18446744073709551600#64) 8 = 0xfd350477eb195ad3#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551592#64) 8 = 0xfd350477eb195ad3#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551584#64) 8 = 0x21#64
+  s.regs 0 = 0x4000000000000000#64 ∧ s.regs 1 = 0x4e7d786a2af69fbf#64 ∧ s.regs 2 = 0x273ebc35157b4fdf#64 ∧ s.regs 3 = 0x273ebc35157b4fdf#64 ∧ s.regs 4 = 0x40000007#64 ∧ s.regs 5 = 0x8000000effffffff#64 ∧ s.regs 6 = 0xfffd074dbfa6d798#64 ∧ s.regs 7 = 0xfffd074dbfa6d798#64 ∧ s.regs 8 = 0x21#64 ∧ s.regs 9 = 0x100000000000000#64 ∧
+  readLE s.mem (s0.regs 10 + 18446744073709551600#64) 8 = 0x7ffffffff047f4c1#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551592#64) 8 = 0x7ffffffff047f4c1#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551584#64) 8 = 0x21#64
 
 /-- The state at `e + 450` (visit 1), 115 CUs in. -/
 def S450a (s0 s : State) : Prop :=
   s.cu + 115 = s0.cu ∧
-  s.regs 0 = 0x4000000000000000#64 ∧ s.regs 1 = 0x69d3cc6d5bc693b2#64 ∧ s.regs 2 = 0xb4e9e636#64 ∧ s.regs 3 = 0xfa6a08ef#64 ∧ s.regs 4 = 0x4fcb3349#64 ∧ s.regs 5 = 0xffffffff#64 ∧ s.regs 6 = 0x259d05e3#64 ∧ s.regs 7 = 0xfb60c9bca1953abb#64 ∧ s.regs 8 = 0xc99f4cde#64 ∧ s.regs 9 = 0x9f966693#64 ∧
-  readLE s.mem (s0.regs 10 + 18446744073709551600#64) 8 = 0xfd350477eb195ad3#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551592#64) 8 = 0xfd350477eb195ad3#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551584#64) 8 = 0x21#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551560#64) 8 = 0x7db064de50ca9d5d#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551576#64) 8 = 0xade349d9#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8 = 0x9f966693fa6a08ef#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551608#64) 8 = 0xfa6a08ef#64
+  s.regs 0 = 0x4000000000000000#64 ∧ s.regs 1 = 0x4e7d786a2af69fbf#64 ∧ s.regs 2 = 0x273ebc35#64 ∧ s.regs 3 = 0xffffffff#64 ∧ s.regs 4 = 0x40000007#64 ∧ s.regs 5 = 0xffffffff#64 ∧ s.regs 6 = 0x5ffd071e#64 ∧ s.regs 7 = 0xfffd074dbfa6d798#64 ∧ s.regs 8 = 0xfffd0731#64 ∧ s.regs 9 = 0x8000000e#64 ∧
+  readLE s.mem (s0.regs 10 + 18446744073709551600#64) 8 = 0x7ffffffff047f4c1#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551592#64) 8 = 0x7ffffffff047f4c1#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551584#64) 8 = 0x21#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551560#64) 8 = 0x7ffe83a6dfd36bcc#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551576#64) 8 = 0x157b4fdf#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8 = 0x8000000effffffff#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551608#64) 8 = 0xffffffff#64
 
 /-- The state at `e + 450` (visit 2), 126 CUs in. -/
 def S450b (s0 s : State) : Prop :=
   s.cu + 126 = s0.cu ∧
-  s.regs 0 = 0x259d05e3b4e9e636#64 ∧ s.regs 1 = 0x69d3cc6d5bc693b2#64 ∧ s.regs 2 = 0xb4e9e636#64 ∧ s.regs 3 = 0xc539140fd60bb342#64 ∧ s.regs 4 = 0x4fcb3349#64 ∧ s.regs 5 = 0xffffffff#64 ∧ s.regs 6 = 0xc5336c76#64 ∧ s.regs 7 = 0xfb60c9bca1953abb#64 ∧ s.regs 8 = 0xc99f4cdd#64 ∧ s.regs 9 = 0x9f966693#64 ∧
-  readLE s.mem (s0.regs 10 + 18446744073709551600#64) 8 = 0xfd350477eb195ad3#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551592#64) 8 = 0xfd350477eb195ad3#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551584#64) 8 = 0x21#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551560#64) 8 = 0x7db064de50ca9d5d#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551576#64) 8 = 0xade349d9#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8 = 0x9f966693fa6a08ef#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551608#64) 8 = 0xfa6a08ef#64
+  s.regs 0 = 0x5ffd071e273ebc35#64 ∧ s.regs 1 = 0x4e7d786a2af69fbf#64 ∧ s.regs 2 = 0x273ebc35#64 ∧ s.regs 3 = 0xfffd07300002f8cf#64 ∧ s.regs 4 = 0x40000007#64 ∧ s.regs 5 = 0xffffffff#64 ∧ s.regs 6 = 0xdffd072c#64 ∧ s.regs 7 = 0xfffd074dbfa6d798#64 ∧ s.regs 8 = 0xfffd0730#64 ∧ s.regs 9 = 0x8000000e#64 ∧
+  readLE s.mem (s0.regs 10 + 18446744073709551600#64) 8 = 0x7ffffffff047f4c1#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551592#64) 8 = 0x7ffffffff047f4c1#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551584#64) 8 = 0x21#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551560#64) 8 = 0x7ffe83a6dfd36bcc#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551576#64) 8 = 0x157b4fdf#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8 = 0x8000000effffffff#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551608#64) 8 = 0xffffffff#64
 
 /-- The state at `e + 458`, 137 CUs in. -/
 def S458 (s0 s : State) : Prop :=
   s.cu + 137 = s0.cu ∧
-  s.regs 0 = 0xc5336c76b4e9e636#64 ∧ s.regs 1 = 0x69d3cc6d5bc693b2#64 ∧ s.regs 2 = 0xb4e9e636#64 ∧ s.regs 3 = 0xc539140edba1aa53#64 ∧ s.regs 4 = 0x4fcb3349#64 ∧ s.regs 5 = 0xffffffff#64 ∧ s.regs 6 = 0x164c9d309#64 ∧ s.regs 7 = 0xfb60c9bca1953abb#64 ∧ s.regs 8 = 0xc99f4cdc#64 ∧ s.regs 9 = 0x9f966693#64 ∧
-  readLE s.mem (s0.regs 10 + 18446744073709551600#64) 8 = 0xfd350477eb195ad3#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551592#64) 8 = 0xfd350477eb195ad3#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551584#64) 8 = 0x21#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551560#64) 8 = 0x7db064de50ca9d5d#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551576#64) 8 = 0xade349d9#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8 = 0x9f966693fa6a08ef#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551608#64) 8 = 0xfa6a08ef#64
+  s.regs 0 = 0xdffd072c273ebc35#64 ∧ s.regs 1 = 0x4e7d786a2af69fbf#64 ∧ s.regs 2 = 0x273ebc35#64 ∧ s.regs 3 = 0xfffd072f0002f8d0#64 ∧ s.regs 4 = 0x40000007#64 ∧ s.regs 5 = 0xffffffff#64 ∧ s.regs 6 = 0x15ffd073a#64 ∧ s.regs 7 = 0xfffd074dbfa6d798#64 ∧ s.regs 8 = 0xfffd072f#64 ∧ s.regs 9 = 0x8000000e#64 ∧
+  readLE s.mem (s0.regs 10 + 18446744073709551600#64) 8 = 0x7ffffffff047f4c1#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551592#64) 8 = 0x7ffffffff047f4c1#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551584#64) 8 = 0x21#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551560#64) 8 = 0x7ffe83a6dfd36bcc#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551576#64) 8 = 0x157b4fdf#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8 = 0x8000000effffffff#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551608#64) 8 = 0xffffffff#64
 
 /-- The state at `e + 473` (visit 1), 151 CUs in. -/
 def S473a (s0 s : State) : Prop :=
   s.cu + 151 = s0.cu ∧
-  s.regs 0 = 0xfff6edde#64 ∧ s.regs 1 = 0x69d3cc6d5bc693b2#64 ∧ s.regs 2 = 0x340d3a58#64 ∧ s.regs 3 = 0xffffffff#64 ∧ s.regs 4 = 0x4fcb3349#64 ∧ s.regs 5 = 0x50ca9d5d00000000#64 ∧ s.regs 6 = 0xade349d9#64 ∧ s.regs 7 = 0xfb60c9bca1953abb#64 ∧ s.regs 8 = 0xc99f4cdc#64 ∧ s.regs 9 = 0x9f966693#64 ∧
-  readLE s.mem (s0.regs 10 + 18446744073709551600#64) 8 = 0xfd350477eb195ad3#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551592#64) 8 = 0xfd350477eb195ad3#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551584#64) 8 = 0x21#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551560#64) 8 = 0x7db064de50ca9d5d#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551576#64) 8 = 0xade349d9#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8 = 0x9f966693fa6a08ef#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551608#64) 8 = 0xfa6a08ef#64
+  s.regs 0 = 0xc0000003#64 ∧ s.regs 1 = 0x4e7d786a2af69fbf#64 ∧ s.regs 2 = 0x273bc33a#64 ∧ s.regs 3 = 0xffffffff#64 ∧ s.regs 4 = 0x40000007#64 ∧ s.regs 5 = 0xdfd36bcc00000000#64 ∧ s.regs 6 = 0x157b4fdf#64 ∧ s.regs 7 = 0xfffd074dbfa6d798#64 ∧ s.regs 8 = 0xfffd072f#64 ∧ s.regs 9 = 0x8000000e#64 ∧
+  readLE s.mem (s0.regs 10 + 18446744073709551600#64) 8 = 0x7ffffffff047f4c1#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551592#64) 8 = 0x7ffffffff047f4c1#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551584#64) 8 = 0x21#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551560#64) 8 = 0x7ffe83a6dfd36bcc#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551576#64) 8 = 0x157b4fdf#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8 = 0x8000000effffffff#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551608#64) 8 = 0xffffffff#64
 
 /-- The state at `e + 473` (visit 2), 164 CUs in. -/
 def S473b (s0 s : State) : Prop :=
   s.cu + 164 = s0.cu ∧
-  s.regs 0 = 0xfff6eddd#64 ∧ s.regs 1 = 0x69d3cc6d5bc693b2#64 ∧ s.regs 2 = 0xd3a3a0eb#64 ∧ s.regs 3 = 0xffffffff#64 ∧ s.regs 4 = 0x4fcb3349#64 ∧ s.regs 5 = 0x340d3a58ade349d9#64 ∧ s.regs 6 = 0xade349d9#64 ∧ s.regs 7 = 0xfb60c9bca1953abb#64 ∧ s.regs 8 = 0xc99f4cdc#64 ∧ s.regs 9 = 0x9f966693#64 ∧
-  readLE s.mem (s0.regs 10 + 18446744073709551600#64) 8 = 0xfd350477eb195ad3#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551592#64) 8 = 0xfd350477eb195ad3#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551584#64) 8 = 0x21#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551560#64) 8 = 0x7db064de50ca9d5d#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551576#64) 8 = 0xade349d9#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8 = 0x9f966693fa6a08ef#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551608#64) 8 = 0xfa6a08ef#64
+  s.regs 0 = 0xc0000002#64 ∧ s.regs 1 = 0x4e7d786a2af69fbf#64 ∧ s.regs 2 = 0xa73bc348#64 ∧ s.regs 3 = 0xffffffff#64 ∧ s.regs 4 = 0x40000007#64 ∧ s.regs 5 = 0x273bc33a157b4fdf#64 ∧ s.regs 6 = 0x157b4fdf#64 ∧ s.regs 7 = 0xfffd074dbfa6d798#64 ∧ s.regs 8 = 0xfffd072f#64 ∧ s.regs 9 = 0x8000000e#64 ∧
+  readLE s.mem (s0.regs 10 + 18446744073709551600#64) 8 = 0x7ffffffff047f4c1#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551592#64) 8 = 0x7ffffffff047f4c1#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551584#64) 8 = 0x21#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551560#64) 8 = 0x7ffe83a6dfd36bcc#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551576#64) 8 = 0x157b4fdf#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8 = 0x8000000effffffff#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551608#64) 8 = 0xffffffff#64
 
 /-- The state at `e + 486`, 176 CUs in. -/
 def S486 (s0 s : State) : Prop :=
   s.cu + 176 = s0.cu ∧
-  s.regs 0 = 0xfff6eddc#64 ∧ s.regs 1 = 0x69d3cc6d5bc693b2#64 ∧ s.regs 2 = 0x1733a077e#64 ∧ s.regs 3 = 0x100000000#64 ∧ s.regs 4 = 0x4fcb3349#64 ∧ s.regs 5 = 0xd3a3a0ebade349d9#64 ∧ s.regs 6 = 0xade349d9#64 ∧ s.regs 7 = 0xfb60c9bca1953abb#64 ∧ s.regs 8 = 0xc99f4cdc#64 ∧ s.regs 9 = 0x9f966693#64 ∧
-  readLE s.mem (s0.regs 10 + 18446744073709551600#64) 8 = 0xfd350477eb195ad3#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551592#64) 8 = 0xfd350477eb195ad3#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551584#64) 8 = 0x21#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551560#64) 8 = 0x7db064de50ca9d5d#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551576#64) 8 = 0xade349d9#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8 = 0x9f966693fa6a08ef#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551608#64) 8 = 0xfa6a08ef#64
+  s.regs 0 = 0xc0000001#64 ∧ s.regs 1 = 0x4e7d786a2af69fbf#64 ∧ s.regs 2 = 0x1273bc356#64 ∧ s.regs 3 = 0x100000000#64 ∧ s.regs 4 = 0x40000007#64 ∧ s.regs 5 = 0xa73bc348157b4fdf#64 ∧ s.regs 6 = 0x157b4fdf#64 ∧ s.regs 7 = 0xfffd074dbfa6d798#64 ∧ s.regs 8 = 0xfffd072f#64 ∧ s.regs 9 = 0x8000000e#64 ∧
+  readLE s.mem (s0.regs 10 + 18446744073709551600#64) 8 = 0x7ffffffff047f4c1#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551592#64) 8 = 0x7ffffffff047f4c1#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551584#64) 8 = 0x21#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551560#64) 8 = 0x7ffe83a6dfd36bcc#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551576#64) 8 = 0x157b4fdf#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8 = 0x8000000effffffff#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551608#64) 8 = 0xffffffff#64
 
 /-- The state at `e + 499`, 188 CUs in. -/
 def S499 (s0 s : State) : Prop :=
   s.cu + 188 = s0.cu ∧
-  s.regs 0 = 0x3267d3372#64 ∧ s.regs 1 = 0x69d3cc6d5bc693b2#64 ∧ s.regs 2 = 0x1e#64 ∧ s.regs 3 = 0x1#64 ∧ s.regs 4 = 0x4fcb3349#64 ∧ s.regs 5 = 0xd3a3a0ebade349d9#64 ∧ s.regs 6 = 0xfd350477eb195ad3#64 ∧ s.regs 7 = 0xfb60c9bca1953abb#64 ∧ s.regs 8 = 0xc99f4cdc00000000#64 ∧ s.regs 9 = 0x9f966693#64 ∧
-  readLE s.mem (s0.regs 10 + 18446744073709551600#64) 8 = 0xfd350477eb195ad3#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551592#64) 8 = 0xfd350477eb195ad3#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551584#64) 8 = 0x21#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551560#64) 8 = 0x7db064de50ca9d5d#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551576#64) 8 = 0xade349d9#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8 = 0x9f966693fa6a08ef#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551608#64) 8 = 0xfa6a08ef#64
+  s.regs 0 = 0x3fff41cbe#64 ∧ s.regs 1 = 0x4e7d786a2af69fbf#64 ∧ s.regs 2 = 0x1e#64 ∧ s.regs 3 = 0x1#64 ∧ s.regs 4 = 0x40000007#64 ∧ s.regs 5 = 0xa73bc348157b4fdf#64 ∧ s.regs 6 = 0x7ffffffff047f4c1#64 ∧ s.regs 7 = 0xfffd074dbfa6d798#64 ∧ s.regs 8 = 0xfffd072f00000000#64 ∧ s.regs 9 = 0x8000000e#64 ∧
+  readLE s.mem (s0.regs 10 + 18446744073709551600#64) 8 = 0x7ffffffff047f4c1#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551592#64) 8 = 0x7ffffffff047f4c1#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551584#64) 8 = 0x21#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551560#64) 8 = 0x7ffe83a6dfd36bcc#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551576#64) 8 = 0x157b4fdf#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8 = 0x8000000effffffff#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551608#64) 8 = 0xffffffff#64
 
-/-- The state at `e + 544`, 233 CUs in. -/
+/-- The state at `e + 544`, 232 CUs in. -/
 def S544 (s0 s : State) : Prop :=
-  s.cu + 233 = s0.cu ∧
-  s.regs 0 = 0x3267d3372#64 ∧ s.regs 1 = 0x69d3cc6d5bc693b2#64 ∧ s.regs 2 = 0xfb60c9bc020a2359#64 ∧ s.regs 3 = 0xfb60c9b8e4596182#64 ∧ s.regs 4 = 0x4fcb3349#64 ∧ s.regs 5 = 0x0#64 ∧ s.regs 6 = 0xfd350477#64 ∧ s.regs 7 = 0xfb60c9bca1953abb#64 ∧ s.regs 8 = 0xe3f809269697af6#64 ∧ s.regs 9 = 0x1#64 ∧
-  readLE s.mem (s0.regs 10 + 18446744073709551600#64) 8 = 0x3#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551592#64) 8 = 0xfd350477eb195ad3#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551584#64) 8 = 0x21#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551560#64) 8 = 0x7db064de50ca9d5d#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551576#64) 8 = 0xade349d9#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8 = 0x9f966693fa6a08ef#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551608#64) 8 = 0x2c14c1079#64
+  s.cu + 232 = s0.cu ∧
+  s.regs 0 = 0x3fff41cbe#64 ∧ s.regs 1 = 0x4e7d786a2af69fbf#64 ∧ s.regs 2 = 0xfffd074d7fa6d790#64 ∧ s.regs 3 = 0xfffd074b7facc932#64 ∧ s.regs 4 = 0x40000007#64 ∧ s.regs 5 = 0x1#64 ∧ s.regs 6 = 0x7fffffff#64 ∧ s.regs 7 = 0xfffd074dbfa6d798#64 ∧ s.regs 8 = 0xc1208de0bb20c33e#64 ∧ s.regs 9 = 0x1#64 ∧
+  readLE s.mem (s0.regs 10 + 18446744073709551600#64) 8 = 0x3#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551592#64) 8 = 0x7ffffffff047f4c1#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551584#64) 8 = 0x21#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551560#64) 8 = 0x7ffe83a6dfd36bcc#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551576#64) 8 = 0x157b4fdf#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8 = 0x8000000effffffff#64 ∧ readLE s.mem (s0.regs 10 + 18446744073709551608#64) 8 = 0x2d0d7de43#64
 
 /-- The cut points of `Udivti3.ann`. Those the run does not pass get the invariant `False`; they
 stop the symbolic execution of the branches the concrete input does not take. -/
@@ -142,7 +145,7 @@ def ann (e : Nat) : Annot Builtins.Generated.program where
     else if j = e + 544 then some S544
     else if j = e + 101 ∨ j = e + 130 ∨ j = e + 154 ∨ j = e + 173 ∨ j = e + 178 ∨ j = e + 220 ∨ j = e + 231 ∨ j = e + 283 ∨ j = e + 302 ∨ j = e + 332 ∨ j = e + 346 ∨ j = e + 367 ∨ j = e + 374 ∨ j = e + 389 ∨ j = e + 555 then some (fun _ _ => False)
     else none
-  variant := fun j => if j = e + 35 ∨ j = e + 65 ∨ j = e + 89 ∨ j = e + 101 ∨ j = e + 130 ∨ j = e + 154 ∨ j = e + 173 ∨ j = e + 178 ∨ j = e + 220 ∨ j = e + 231 ∨ j = e + 283 ∨ j = e + 302 ∨ j = e + 332 ∨ j = e + 346 ∨ j = e + 367 ∨ j = e + 374 ∨ j = e + 389 ∨ j = e + 406 ∨ j = e + 424 ∨ j = e + 450 ∨ j = e + 458 ∨ j = e + 473 ∨ j = e + 486 ∨ j = e + 499 ∨ j = e + 544 ∨ j = e + 555 then some (fun s0 s => s.cu + 241 - s0.cu) else none
+  variant := fun j => if j = e + 35 ∨ j = e + 65 ∨ j = e + 89 ∨ j = e + 101 ∨ j = e + 130 ∨ j = e + 154 ∨ j = e + 173 ∨ j = e + 178 ∨ j = e + 220 ∨ j = e + 231 ∨ j = e + 283 ∨ j = e + 302 ∨ j = e + 332 ∨ j = e + 346 ∨ j = e + 367 ∨ j = e + 374 ∨ j = e + 389 ∨ j = e + 406 ∨ j = e + 424 ∨ j = e + 450 ∨ j = e + 458 ∨ j = e + 473 ∨ j = e + 486 ∨ j = e + 499 ∨ j = e + 544 ∨ j = e + 555 then some (fun s0 s => s.cu + 244 - s0.cu) else none
 
 /-- Close what a path leaves: register and slot equations by evaluation, the meter by
 `omega`, stack accesses by `dsolve`. -/
@@ -199,16 +202,16 @@ theorem vc_35 : CutVC Builtins.Generated.program e₀ cuSpec (ann e₀) (e₀ + 
   have hhi := hd.2.2
   have hc : s.cu + 17 = s0.cu := hinv.1
   have h0 : s.regs 0 = 0x0#64 := hinv.2.1
-  have h1 : s.regs 1 = 0x69d3cc6d5bc693b2#64 := hinv.2.2.1
+  have h1 : s.regs 1 = 0x4e7d786a2af69fbf#64 := hinv.2.2.1
   have h2 : s.regs 2 = 0x0#64 := hinv.2.2.2.1
-  have h3 : s.regs 3 = 0x4fcb334a#64 := hinv.2.2.2.2.1
-  have h4 : s.regs 4 = 0x4fcb3349#64 := hinv.2.2.2.2.2.1
-  have h5 : s.regs 5 = 0xfd350477eb195ad3#64 := hinv.2.2.2.2.2.2.1
-  have h6 : s.regs 6 = 0xfb60c9bca1953abb#64 := hinv.2.2.2.2.2.2.2.1
-  have h7 : s.regs 7 = 0xfb60c9bca1953abb#64 := hinv.2.2.2.2.2.2.2.2.1
-  have h8 : s.regs 8 = 0xfb60c9bc51ca0772#64 := hinv.2.2.2.2.2.2.2.2.2.1
-  have h9 : s.regs 9 = 0xfd350477eb195ad3#64 := hinv.2.2.2.2.2.2.2.2.2.2.1
-  have m0 : readLE s.mem (s0.regs 10 + 18446744073709551600#64) 8 = 0xfd350477eb195ad3#64 := hinv.2.2.2.2.2.2.2.2.2.2.2
+  have h3 : s.regs 3 = 0x40000008#64 := hinv.2.2.2.2.1
+  have h4 : s.regs 4 = 0x40000007#64 := hinv.2.2.2.2.2.1
+  have h5 : s.regs 5 = 0x7ffffffff047f4c1#64 := hinv.2.2.2.2.2.2.1
+  have h6 : s.regs 6 = 0xfffd074dbfa6d798#64 := hinv.2.2.2.2.2.2.2.1
+  have h7 : s.regs 7 = 0xfffd074dbfa6d798#64 := hinv.2.2.2.2.2.2.2.2.1
+  have h8 : s.regs 8 = 0xfffd074d7fa6d791#64 := hinv.2.2.2.2.2.2.2.2.2.1
+  have h9 : s.regs 9 = 0x7ffffffff047f4c1#64 := hinv.2.2.2.2.2.2.2.2.2.2.1
+  have m0 : readLE s.mem (s0.regs 10 + 18446744073709551600#64) 8 = 0x7ffffffff047f4c1#64 := hinv.2.2.2.2.2.2.2.2.2.2.2
   clear hinv
   vcgen_exec_here [cuSpec, ann, DivPre, S35, S65, S89, S406, S424, S450a, S450b, S458, S473a, S473b, S486, S499, S544, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, m0]
   wfinish
@@ -224,18 +227,18 @@ theorem vc_65 : CutVC Builtins.Generated.program e₀ cuSpec (ann e₀) (e₀ + 
   have hlo := hd.2.1
   have hhi := hd.2.2
   have hc : s.cu + 42 = s0.cu := hinv.1
-  have h0 : s.regs 0 = 0x4fcb334900000000#64 := hinv.2.1
-  have h1 : s.regs 1 = 0x69d3cc6d5bc693b2#64 := hinv.2.2.1
+  have h0 : s.regs 0 = 0x4000000700000000#64 := hinv.2.1
+  have h1 : s.regs 1 = 0x4e7d786a2af69fbf#64 := hinv.2.2.1
   have h2 : s.regs 2 = 0x0#64 := hinv.2.2.2.1
   have h3 : s.regs 3 = 0x20#64 := hinv.2.2.2.2.1
-  have h4 : s.regs 4 = 0x4fcb3349#64 := hinv.2.2.2.2.2.1
+  have h4 : s.regs 4 = 0x40000007#64 := hinv.2.2.2.2.2.1
   have h5 : s.regs 5 = 0x20#64 := hinv.2.2.2.2.2.2.1
-  have h6 : s.regs 6 = 0xfb60c9bca1953abb#64 := hinv.2.2.2.2.2.2.2.1
-  have h7 : s.regs 7 = 0xfb60c9bca1953abb#64 := hinv.2.2.2.2.2.2.2.2.1
-  have h8 : s.regs 8 = 0x4fcb334900000000#64 := hinv.2.2.2.2.2.2.2.2.2.1
+  have h6 : s.regs 6 = 0xfffd074dbfa6d798#64 := hinv.2.2.2.2.2.2.2.1
+  have h7 : s.regs 7 = 0xfffd074dbfa6d798#64 := hinv.2.2.2.2.2.2.2.2.1
+  have h8 : s.regs 8 = 0x4000000700000000#64 := hinv.2.2.2.2.2.2.2.2.2.1
   have h9 : s.regs 9 = 0x100000000000000#64 := hinv.2.2.2.2.2.2.2.2.2.2.1
-  have m0 : readLE s.mem (s0.regs 10 + 18446744073709551600#64) 8 = 0xfd350477eb195ad3#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.1
-  have m1 : readLE s.mem (s0.regs 10 + 18446744073709551592#64) 8 = 0xfd350477eb195ad3#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2
+  have m0 : readLE s.mem (s0.regs 10 + 18446744073709551600#64) 8 = 0x7ffffffff047f4c1#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.1
+  have m1 : readLE s.mem (s0.regs 10 + 18446744073709551592#64) 8 = 0x7ffffffff047f4c1#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2
   clear hinv
   vcgen_exec_here [cuSpec, ann, DivPre, S35, S65, S89, S406, S424, S450a, S450b, S458, S473a, S473b, S486, S499, S544, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, m0, m1]
   wfinish
@@ -252,17 +255,17 @@ theorem vc_89 : CutVC Builtins.Generated.program e₀ cuSpec (ann e₀) (e₀ + 
   have hhi := hd.2.2
   have hc : s.cu + 63 = s0.cu := hinv.1
   have h0 : s.regs 0 = 0x4000000000000000#64 := hinv.2.1
-  have h1 : s.regs 1 = 0x69d3cc6d5bc693b2#64 := hinv.2.2.1
+  have h1 : s.regs 1 = 0x4e7d786a2af69fbf#64 := hinv.2.2.1
   have h2 : s.regs 2 = 0x0#64 := hinv.2.2.2.1
-  have h3 : s.regs 3 = 0x4fcb334900000000#64 := hinv.2.2.2.2.1
-  have h4 : s.regs 4 = 0x4fcb3349#64 := hinv.2.2.2.2.2.1
+  have h3 : s.regs 3 = 0x4000000700000000#64 := hinv.2.2.2.2.1
+  have h4 : s.regs 4 = 0x40000007#64 := hinv.2.2.2.2.2.1
   have h5 : s.regs 5 = 0x1#64 := hinv.2.2.2.2.2.2.1
-  have h6 : s.regs 6 = 0xfb60c9bca1953abb#64 := hinv.2.2.2.2.2.2.2.1
-  have h7 : s.regs 7 = 0xfb60c9bca1953abb#64 := hinv.2.2.2.2.2.2.2.2.1
+  have h6 : s.regs 6 = 0xfffd074dbfa6d798#64 := hinv.2.2.2.2.2.2.2.1
+  have h7 : s.regs 7 = 0xfffd074dbfa6d798#64 := hinv.2.2.2.2.2.2.2.2.1
   have h8 : s.regs 8 = 0x21#64 := hinv.2.2.2.2.2.2.2.2.2.1
   have h9 : s.regs 9 = 0x100000000000000#64 := hinv.2.2.2.2.2.2.2.2.2.2.1
-  have m0 : readLE s.mem (s0.regs 10 + 18446744073709551600#64) 8 = 0xfd350477eb195ad3#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.1
-  have m1 : readLE s.mem (s0.regs 10 + 18446744073709551592#64) 8 = 0xfd350477eb195ad3#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2
+  have m0 : readLE s.mem (s0.regs 10 + 18446744073709551600#64) 8 = 0x7ffffffff047f4c1#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.1
+  have m1 : readLE s.mem (s0.regs 10 + 18446744073709551592#64) 8 = 0x7ffffffff047f4c1#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2
   clear hinv
   vcgen_exec_here [cuSpec, ann, DivPre, S35, S65, S89, S406, S424, S450a, S450b, S458, S473a, S473b, S486, S499, S544, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, m0, m1]
   wfinish
@@ -363,17 +366,17 @@ theorem vc_406 : CutVC Builtins.Generated.program e₀ cuSpec (ann e₀) (e₀ +
   have hhi := hd.2.2
   have hc : s.cu + 75 = s0.cu := hinv.1
   have h0 : s.regs 0 = 0x4000000000000000#64 := hinv.2.1
-  have h1 : s.regs 1 = 0x69d3cc6d5bc693b2#64 := hinv.2.2.1
+  have h1 : s.regs 1 = 0x4e7d786a2af69fbf#64 := hinv.2.2.1
   have h2 : s.regs 2 = 0x0#64 := hinv.2.2.2.1
   have h3 : s.regs 3 = 0x3f#64 := hinv.2.2.2.2.1
-  have h4 : s.regs 4 = 0x4fcb3349#64 := hinv.2.2.2.2.2.1
+  have h4 : s.regs 4 = 0x40000007#64 := hinv.2.2.2.2.2.1
   have h5 : s.regs 5 = 0x1#64 := hinv.2.2.2.2.2.2.1
-  have h6 : s.regs 6 = 0xfb60c9bca1953abb#64 := hinv.2.2.2.2.2.2.2.1
-  have h7 : s.regs 7 = 0xfb60c9bca1953abb#64 := hinv.2.2.2.2.2.2.2.2.1
+  have h6 : s.regs 6 = 0xfffd074dbfa6d798#64 := hinv.2.2.2.2.2.2.2.1
+  have h7 : s.regs 7 = 0xfffd074dbfa6d798#64 := hinv.2.2.2.2.2.2.2.2.1
   have h8 : s.regs 8 = 0x21#64 := hinv.2.2.2.2.2.2.2.2.2.1
   have h9 : s.regs 9 = 0x100000000000000#64 := hinv.2.2.2.2.2.2.2.2.2.2.1
-  have m0 : readLE s.mem (s0.regs 10 + 18446744073709551600#64) 8 = 0xfd350477eb195ad3#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.1
-  have m1 : readLE s.mem (s0.regs 10 + 18446744073709551592#64) 8 = 0xfd350477eb195ad3#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2
+  have m0 : readLE s.mem (s0.regs 10 + 18446744073709551600#64) 8 = 0x7ffffffff047f4c1#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.1
+  have m1 : readLE s.mem (s0.regs 10 + 18446744073709551592#64) 8 = 0x7ffffffff047f4c1#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2
   clear hinv
   vcgen_exec_here [cuSpec, ann, DivPre, S35, S65, S89, S406, S424, S450a, S450b, S458, S473a, S473b, S486, S499, S544, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, m0, m1]
   wfinish
@@ -390,17 +393,17 @@ theorem vc_424 : CutVC Builtins.Generated.program e₀ cuSpec (ann e₀) (e₀ +
   have hhi := hd.2.2
   have hc : s.cu + 93 = s0.cu := hinv.1
   have h0 : s.regs 0 = 0x4000000000000000#64 := hinv.2.1
-  have h1 : s.regs 1 = 0x69d3cc6d5bc693b2#64 := hinv.2.2.1
-  have h2 : s.regs 2 = 0x34e9e636ade349d9#64 := hinv.2.2.2.1
-  have h3 : s.regs 3 = 0xb4e9e636ade349d9#64 := hinv.2.2.2.2.1
-  have h4 : s.regs 4 = 0x4fcb3349#64 := hinv.2.2.2.2.2.1
-  have h5 : s.regs 5 = 0x9f966693fa6a08ef#64 := hinv.2.2.2.2.2.2.1
-  have h6 : s.regs 6 = 0xfb60c9bca1953abb#64 := hinv.2.2.2.2.2.2.2.1
-  have h7 : s.regs 7 = 0xfb60c9bca1953abb#64 := hinv.2.2.2.2.2.2.2.2.1
+  have h1 : s.regs 1 = 0x4e7d786a2af69fbf#64 := hinv.2.2.1
+  have h2 : s.regs 2 = 0x273ebc35157b4fdf#64 := hinv.2.2.2.1
+  have h3 : s.regs 3 = 0x273ebc35157b4fdf#64 := hinv.2.2.2.2.1
+  have h4 : s.regs 4 = 0x40000007#64 := hinv.2.2.2.2.2.1
+  have h5 : s.regs 5 = 0x8000000effffffff#64 := hinv.2.2.2.2.2.2.1
+  have h6 : s.regs 6 = 0xfffd074dbfa6d798#64 := hinv.2.2.2.2.2.2.2.1
+  have h7 : s.regs 7 = 0xfffd074dbfa6d798#64 := hinv.2.2.2.2.2.2.2.2.1
   have h8 : s.regs 8 = 0x21#64 := hinv.2.2.2.2.2.2.2.2.2.1
   have h9 : s.regs 9 = 0x100000000000000#64 := hinv.2.2.2.2.2.2.2.2.2.2.1
-  have m0 : readLE s.mem (s0.regs 10 + 18446744073709551600#64) 8 = 0xfd350477eb195ad3#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.1
-  have m1 : readLE s.mem (s0.regs 10 + 18446744073709551592#64) 8 = 0xfd350477eb195ad3#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have m0 : readLE s.mem (s0.regs 10 + 18446744073709551600#64) 8 = 0x7ffffffff047f4c1#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.1
+  have m1 : readLE s.mem (s0.regs 10 + 18446744073709551592#64) 8 = 0x7ffffffff047f4c1#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.1
   have m2 : readLE s.mem (s0.regs 10 + 18446744073709551584#64) 8 = 0x21#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2
   clear hinv
   vcgen_exec_here [cuSpec, ann, DivPre, S35, S65, S89, S406, S424, S450a, S450b, S458, S473a, S473b, S486, S499, S544, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, m0, m1, m2]
@@ -420,43 +423,43 @@ theorem vc_450 : CutVC Builtins.Generated.program e₀ cuSpec (ann e₀) (e₀ +
   apply Or.elim hinv <;> intro hinv
   · have hc : s.cu + 115 = s0.cu := hinv.1
     have h0 : s.regs 0 = 0x4000000000000000#64 := hinv.2.1
-    have h1 : s.regs 1 = 0x69d3cc6d5bc693b2#64 := hinv.2.2.1
-    have h2 : s.regs 2 = 0xb4e9e636#64 := hinv.2.2.2.1
-    have h3 : s.regs 3 = 0xfa6a08ef#64 := hinv.2.2.2.2.1
-    have h4 : s.regs 4 = 0x4fcb3349#64 := hinv.2.2.2.2.2.1
+    have h1 : s.regs 1 = 0x4e7d786a2af69fbf#64 := hinv.2.2.1
+    have h2 : s.regs 2 = 0x273ebc35#64 := hinv.2.2.2.1
+    have h3 : s.regs 3 = 0xffffffff#64 := hinv.2.2.2.2.1
+    have h4 : s.regs 4 = 0x40000007#64 := hinv.2.2.2.2.2.1
     have h5 : s.regs 5 = 0xffffffff#64 := hinv.2.2.2.2.2.2.1
-    have h6 : s.regs 6 = 0x259d05e3#64 := hinv.2.2.2.2.2.2.2.1
-    have h7 : s.regs 7 = 0xfb60c9bca1953abb#64 := hinv.2.2.2.2.2.2.2.2.1
-    have h8 : s.regs 8 = 0xc99f4cde#64 := hinv.2.2.2.2.2.2.2.2.2.1
-    have h9 : s.regs 9 = 0x9f966693#64 := hinv.2.2.2.2.2.2.2.2.2.2.1
-    have m0 : readLE s.mem (s0.regs 10 + 18446744073709551600#64) 8 = 0xfd350477eb195ad3#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.1
-    have m1 : readLE s.mem (s0.regs 10 + 18446744073709551592#64) 8 = 0xfd350477eb195ad3#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.1
+    have h6 : s.regs 6 = 0x5ffd071e#64 := hinv.2.2.2.2.2.2.2.1
+    have h7 : s.regs 7 = 0xfffd074dbfa6d798#64 := hinv.2.2.2.2.2.2.2.2.1
+    have h8 : s.regs 8 = 0xfffd0731#64 := hinv.2.2.2.2.2.2.2.2.2.1
+    have h9 : s.regs 9 = 0x8000000e#64 := hinv.2.2.2.2.2.2.2.2.2.2.1
+    have m0 : readLE s.mem (s0.regs 10 + 18446744073709551600#64) 8 = 0x7ffffffff047f4c1#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.1
+    have m1 : readLE s.mem (s0.regs 10 + 18446744073709551592#64) 8 = 0x7ffffffff047f4c1#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.1
     have m2 : readLE s.mem (s0.regs 10 + 18446744073709551584#64) 8 = 0x21#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-    have m3 : readLE s.mem (s0.regs 10 + 18446744073709551560#64) 8 = 0x7db064de50ca9d5d#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-    have m4 : readLE s.mem (s0.regs 10 + 18446744073709551576#64) 8 = 0xade349d9#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-    have m5 : readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8 = 0x9f966693fa6a08ef#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-    have m6 : readLE s.mem (s0.regs 10 + 18446744073709551608#64) 8 = 0xfa6a08ef#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+    have m3 : readLE s.mem (s0.regs 10 + 18446744073709551560#64) 8 = 0x7ffe83a6dfd36bcc#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    have m4 : readLE s.mem (s0.regs 10 + 18446744073709551576#64) 8 = 0x157b4fdf#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    have m5 : readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8 = 0x8000000effffffff#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    have m6 : readLE s.mem (s0.regs 10 + 18446744073709551608#64) 8 = 0xffffffff#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
     clear hinv
     vcgen_exec_here [cuSpec, ann, DivPre, S35, S65, S89, S406, S424, S450a, S450b, S458, S473a, S473b, S486, S499, S544, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, m0, m1, m2, m3, m4, m5, m6]
     wfinish
   · have hc : s.cu + 126 = s0.cu := hinv.1
-    have h0 : s.regs 0 = 0x259d05e3b4e9e636#64 := hinv.2.1
-    have h1 : s.regs 1 = 0x69d3cc6d5bc693b2#64 := hinv.2.2.1
-    have h2 : s.regs 2 = 0xb4e9e636#64 := hinv.2.2.2.1
-    have h3 : s.regs 3 = 0xc539140fd60bb342#64 := hinv.2.2.2.2.1
-    have h4 : s.regs 4 = 0x4fcb3349#64 := hinv.2.2.2.2.2.1
+    have h0 : s.regs 0 = 0x5ffd071e273ebc35#64 := hinv.2.1
+    have h1 : s.regs 1 = 0x4e7d786a2af69fbf#64 := hinv.2.2.1
+    have h2 : s.regs 2 = 0x273ebc35#64 := hinv.2.2.2.1
+    have h3 : s.regs 3 = 0xfffd07300002f8cf#64 := hinv.2.2.2.2.1
+    have h4 : s.regs 4 = 0x40000007#64 := hinv.2.2.2.2.2.1
     have h5 : s.regs 5 = 0xffffffff#64 := hinv.2.2.2.2.2.2.1
-    have h6 : s.regs 6 = 0xc5336c76#64 := hinv.2.2.2.2.2.2.2.1
-    have h7 : s.regs 7 = 0xfb60c9bca1953abb#64 := hinv.2.2.2.2.2.2.2.2.1
-    have h8 : s.regs 8 = 0xc99f4cdd#64 := hinv.2.2.2.2.2.2.2.2.2.1
-    have h9 : s.regs 9 = 0x9f966693#64 := hinv.2.2.2.2.2.2.2.2.2.2.1
-    have m0 : readLE s.mem (s0.regs 10 + 18446744073709551600#64) 8 = 0xfd350477eb195ad3#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.1
-    have m1 : readLE s.mem (s0.regs 10 + 18446744073709551592#64) 8 = 0xfd350477eb195ad3#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.1
+    have h6 : s.regs 6 = 0xdffd072c#64 := hinv.2.2.2.2.2.2.2.1
+    have h7 : s.regs 7 = 0xfffd074dbfa6d798#64 := hinv.2.2.2.2.2.2.2.2.1
+    have h8 : s.regs 8 = 0xfffd0730#64 := hinv.2.2.2.2.2.2.2.2.2.1
+    have h9 : s.regs 9 = 0x8000000e#64 := hinv.2.2.2.2.2.2.2.2.2.2.1
+    have m0 : readLE s.mem (s0.regs 10 + 18446744073709551600#64) 8 = 0x7ffffffff047f4c1#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.1
+    have m1 : readLE s.mem (s0.regs 10 + 18446744073709551592#64) 8 = 0x7ffffffff047f4c1#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.1
     have m2 : readLE s.mem (s0.regs 10 + 18446744073709551584#64) 8 = 0x21#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-    have m3 : readLE s.mem (s0.regs 10 + 18446744073709551560#64) 8 = 0x7db064de50ca9d5d#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-    have m4 : readLE s.mem (s0.regs 10 + 18446744073709551576#64) 8 = 0xade349d9#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-    have m5 : readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8 = 0x9f966693fa6a08ef#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-    have m6 : readLE s.mem (s0.regs 10 + 18446744073709551608#64) 8 = 0xfa6a08ef#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+    have m3 : readLE s.mem (s0.regs 10 + 18446744073709551560#64) 8 = 0x7ffe83a6dfd36bcc#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    have m4 : readLE s.mem (s0.regs 10 + 18446744073709551576#64) 8 = 0x157b4fdf#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    have m5 : readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8 = 0x8000000effffffff#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    have m6 : readLE s.mem (s0.regs 10 + 18446744073709551608#64) 8 = 0xffffffff#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
     clear hinv
     vcgen_exec_here [cuSpec, ann, DivPre, S35, S65, S89, S406, S424, S450a, S450b, S458, S473a, S473b, S486, S499, S544, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, m0, m1, m2, m3, m4, m5, m6]
     wfinish
@@ -472,23 +475,23 @@ theorem vc_458 : CutVC Builtins.Generated.program e₀ cuSpec (ann e₀) (e₀ +
   have hlo := hd.2.1
   have hhi := hd.2.2
   have hc : s.cu + 137 = s0.cu := hinv.1
-  have h0 : s.regs 0 = 0xc5336c76b4e9e636#64 := hinv.2.1
-  have h1 : s.regs 1 = 0x69d3cc6d5bc693b2#64 := hinv.2.2.1
-  have h2 : s.regs 2 = 0xb4e9e636#64 := hinv.2.2.2.1
-  have h3 : s.regs 3 = 0xc539140edba1aa53#64 := hinv.2.2.2.2.1
-  have h4 : s.regs 4 = 0x4fcb3349#64 := hinv.2.2.2.2.2.1
+  have h0 : s.regs 0 = 0xdffd072c273ebc35#64 := hinv.2.1
+  have h1 : s.regs 1 = 0x4e7d786a2af69fbf#64 := hinv.2.2.1
+  have h2 : s.regs 2 = 0x273ebc35#64 := hinv.2.2.2.1
+  have h3 : s.regs 3 = 0xfffd072f0002f8d0#64 := hinv.2.2.2.2.1
+  have h4 : s.regs 4 = 0x40000007#64 := hinv.2.2.2.2.2.1
   have h5 : s.regs 5 = 0xffffffff#64 := hinv.2.2.2.2.2.2.1
-  have h6 : s.regs 6 = 0x164c9d309#64 := hinv.2.2.2.2.2.2.2.1
-  have h7 : s.regs 7 = 0xfb60c9bca1953abb#64 := hinv.2.2.2.2.2.2.2.2.1
-  have h8 : s.regs 8 = 0xc99f4cdc#64 := hinv.2.2.2.2.2.2.2.2.2.1
-  have h9 : s.regs 9 = 0x9f966693#64 := hinv.2.2.2.2.2.2.2.2.2.2.1
-  have m0 : readLE s.mem (s0.regs 10 + 18446744073709551600#64) 8 = 0xfd350477eb195ad3#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.1
-  have m1 : readLE s.mem (s0.regs 10 + 18446744073709551592#64) 8 = 0xfd350477eb195ad3#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have h6 : s.regs 6 = 0x15ffd073a#64 := hinv.2.2.2.2.2.2.2.1
+  have h7 : s.regs 7 = 0xfffd074dbfa6d798#64 := hinv.2.2.2.2.2.2.2.2.1
+  have h8 : s.regs 8 = 0xfffd072f#64 := hinv.2.2.2.2.2.2.2.2.2.1
+  have h9 : s.regs 9 = 0x8000000e#64 := hinv.2.2.2.2.2.2.2.2.2.2.1
+  have m0 : readLE s.mem (s0.regs 10 + 18446744073709551600#64) 8 = 0x7ffffffff047f4c1#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.1
+  have m1 : readLE s.mem (s0.regs 10 + 18446744073709551592#64) 8 = 0x7ffffffff047f4c1#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.1
   have m2 : readLE s.mem (s0.regs 10 + 18446744073709551584#64) 8 = 0x21#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have m3 : readLE s.mem (s0.regs 10 + 18446744073709551560#64) 8 = 0x7db064de50ca9d5d#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have m4 : readLE s.mem (s0.regs 10 + 18446744073709551576#64) 8 = 0xade349d9#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have m5 : readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8 = 0x9f966693fa6a08ef#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have m6 : readLE s.mem (s0.regs 10 + 18446744073709551608#64) 8 = 0xfa6a08ef#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+  have m3 : readLE s.mem (s0.regs 10 + 18446744073709551560#64) 8 = 0x7ffe83a6dfd36bcc#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have m4 : readLE s.mem (s0.regs 10 + 18446744073709551576#64) 8 = 0x157b4fdf#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have m5 : readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8 = 0x8000000effffffff#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have m6 : readLE s.mem (s0.regs 10 + 18446744073709551608#64) 8 = 0xffffffff#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
   clear hinv
   vcgen_exec_here [cuSpec, ann, DivPre, S35, S65, S89, S406, S424, S450a, S450b, S458, S473a, S473b, S486, S499, S544, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, m0, m1, m2, m3, m4, m5, m6]
   wfinish
@@ -506,44 +509,44 @@ theorem vc_473 : CutVC Builtins.Generated.program e₀ cuSpec (ann e₀) (e₀ +
   have hinv : S473a s0 s ∨ S473b s0 s := hinv
   apply Or.elim hinv <;> intro hinv
   · have hc : s.cu + 151 = s0.cu := hinv.1
-    have h0 : s.regs 0 = 0xfff6edde#64 := hinv.2.1
-    have h1 : s.regs 1 = 0x69d3cc6d5bc693b2#64 := hinv.2.2.1
-    have h2 : s.regs 2 = 0x340d3a58#64 := hinv.2.2.2.1
+    have h0 : s.regs 0 = 0xc0000003#64 := hinv.2.1
+    have h1 : s.regs 1 = 0x4e7d786a2af69fbf#64 := hinv.2.2.1
+    have h2 : s.regs 2 = 0x273bc33a#64 := hinv.2.2.2.1
     have h3 : s.regs 3 = 0xffffffff#64 := hinv.2.2.2.2.1
-    have h4 : s.regs 4 = 0x4fcb3349#64 := hinv.2.2.2.2.2.1
-    have h5 : s.regs 5 = 0x50ca9d5d00000000#64 := hinv.2.2.2.2.2.2.1
-    have h6 : s.regs 6 = 0xade349d9#64 := hinv.2.2.2.2.2.2.2.1
-    have h7 : s.regs 7 = 0xfb60c9bca1953abb#64 := hinv.2.2.2.2.2.2.2.2.1
-    have h8 : s.regs 8 = 0xc99f4cdc#64 := hinv.2.2.2.2.2.2.2.2.2.1
-    have h9 : s.regs 9 = 0x9f966693#64 := hinv.2.2.2.2.2.2.2.2.2.2.1
-    have m0 : readLE s.mem (s0.regs 10 + 18446744073709551600#64) 8 = 0xfd350477eb195ad3#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.1
-    have m1 : readLE s.mem (s0.regs 10 + 18446744073709551592#64) 8 = 0xfd350477eb195ad3#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.1
+    have h4 : s.regs 4 = 0x40000007#64 := hinv.2.2.2.2.2.1
+    have h5 : s.regs 5 = 0xdfd36bcc00000000#64 := hinv.2.2.2.2.2.2.1
+    have h6 : s.regs 6 = 0x157b4fdf#64 := hinv.2.2.2.2.2.2.2.1
+    have h7 : s.regs 7 = 0xfffd074dbfa6d798#64 := hinv.2.2.2.2.2.2.2.2.1
+    have h8 : s.regs 8 = 0xfffd072f#64 := hinv.2.2.2.2.2.2.2.2.2.1
+    have h9 : s.regs 9 = 0x8000000e#64 := hinv.2.2.2.2.2.2.2.2.2.2.1
+    have m0 : readLE s.mem (s0.regs 10 + 18446744073709551600#64) 8 = 0x7ffffffff047f4c1#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.1
+    have m1 : readLE s.mem (s0.regs 10 + 18446744073709551592#64) 8 = 0x7ffffffff047f4c1#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.1
     have m2 : readLE s.mem (s0.regs 10 + 18446744073709551584#64) 8 = 0x21#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-    have m3 : readLE s.mem (s0.regs 10 + 18446744073709551560#64) 8 = 0x7db064de50ca9d5d#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-    have m4 : readLE s.mem (s0.regs 10 + 18446744073709551576#64) 8 = 0xade349d9#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-    have m5 : readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8 = 0x9f966693fa6a08ef#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-    have m6 : readLE s.mem (s0.regs 10 + 18446744073709551608#64) 8 = 0xfa6a08ef#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+    have m3 : readLE s.mem (s0.regs 10 + 18446744073709551560#64) 8 = 0x7ffe83a6dfd36bcc#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    have m4 : readLE s.mem (s0.regs 10 + 18446744073709551576#64) 8 = 0x157b4fdf#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    have m5 : readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8 = 0x8000000effffffff#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    have m6 : readLE s.mem (s0.regs 10 + 18446744073709551608#64) 8 = 0xffffffff#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
     clear hinv
     vcgen_exec_here [cuSpec, ann, DivPre, S35, S65, S89, S406, S424, S450a, S450b, S458, S473a, S473b, S486, S499, S544, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, m0, m1, m2, m3, m4, m5, m6]
     wfinish
   · have hc : s.cu + 164 = s0.cu := hinv.1
-    have h0 : s.regs 0 = 0xfff6eddd#64 := hinv.2.1
-    have h1 : s.regs 1 = 0x69d3cc6d5bc693b2#64 := hinv.2.2.1
-    have h2 : s.regs 2 = 0xd3a3a0eb#64 := hinv.2.2.2.1
+    have h0 : s.regs 0 = 0xc0000002#64 := hinv.2.1
+    have h1 : s.regs 1 = 0x4e7d786a2af69fbf#64 := hinv.2.2.1
+    have h2 : s.regs 2 = 0xa73bc348#64 := hinv.2.2.2.1
     have h3 : s.regs 3 = 0xffffffff#64 := hinv.2.2.2.2.1
-    have h4 : s.regs 4 = 0x4fcb3349#64 := hinv.2.2.2.2.2.1
-    have h5 : s.regs 5 = 0x340d3a58ade349d9#64 := hinv.2.2.2.2.2.2.1
-    have h6 : s.regs 6 = 0xade349d9#64 := hinv.2.2.2.2.2.2.2.1
-    have h7 : s.regs 7 = 0xfb60c9bca1953abb#64 := hinv.2.2.2.2.2.2.2.2.1
-    have h8 : s.regs 8 = 0xc99f4cdc#64 := hinv.2.2.2.2.2.2.2.2.2.1
-    have h9 : s.regs 9 = 0x9f966693#64 := hinv.2.2.2.2.2.2.2.2.2.2.1
-    have m0 : readLE s.mem (s0.regs 10 + 18446744073709551600#64) 8 = 0xfd350477eb195ad3#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.1
-    have m1 : readLE s.mem (s0.regs 10 + 18446744073709551592#64) 8 = 0xfd350477eb195ad3#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.1
+    have h4 : s.regs 4 = 0x40000007#64 := hinv.2.2.2.2.2.1
+    have h5 : s.regs 5 = 0x273bc33a157b4fdf#64 := hinv.2.2.2.2.2.2.1
+    have h6 : s.regs 6 = 0x157b4fdf#64 := hinv.2.2.2.2.2.2.2.1
+    have h7 : s.regs 7 = 0xfffd074dbfa6d798#64 := hinv.2.2.2.2.2.2.2.2.1
+    have h8 : s.regs 8 = 0xfffd072f#64 := hinv.2.2.2.2.2.2.2.2.2.1
+    have h9 : s.regs 9 = 0x8000000e#64 := hinv.2.2.2.2.2.2.2.2.2.2.1
+    have m0 : readLE s.mem (s0.regs 10 + 18446744073709551600#64) 8 = 0x7ffffffff047f4c1#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.1
+    have m1 : readLE s.mem (s0.regs 10 + 18446744073709551592#64) 8 = 0x7ffffffff047f4c1#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.1
     have m2 : readLE s.mem (s0.regs 10 + 18446744073709551584#64) 8 = 0x21#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-    have m3 : readLE s.mem (s0.regs 10 + 18446744073709551560#64) 8 = 0x7db064de50ca9d5d#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-    have m4 : readLE s.mem (s0.regs 10 + 18446744073709551576#64) 8 = 0xade349d9#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-    have m5 : readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8 = 0x9f966693fa6a08ef#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-    have m6 : readLE s.mem (s0.regs 10 + 18446744073709551608#64) 8 = 0xfa6a08ef#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+    have m3 : readLE s.mem (s0.regs 10 + 18446744073709551560#64) 8 = 0x7ffe83a6dfd36bcc#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    have m4 : readLE s.mem (s0.regs 10 + 18446744073709551576#64) 8 = 0x157b4fdf#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    have m5 : readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8 = 0x8000000effffffff#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    have m6 : readLE s.mem (s0.regs 10 + 18446744073709551608#64) 8 = 0xffffffff#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
     clear hinv
     vcgen_exec_here [cuSpec, ann, DivPre, S35, S65, S89, S406, S424, S450a, S450b, S458, S473a, S473b, S486, S499, S544, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, m0, m1, m2, m3, m4, m5, m6]
     wfinish
@@ -559,23 +562,23 @@ theorem vc_486 : CutVC Builtins.Generated.program e₀ cuSpec (ann e₀) (e₀ +
   have hlo := hd.2.1
   have hhi := hd.2.2
   have hc : s.cu + 176 = s0.cu := hinv.1
-  have h0 : s.regs 0 = 0xfff6eddc#64 := hinv.2.1
-  have h1 : s.regs 1 = 0x69d3cc6d5bc693b2#64 := hinv.2.2.1
-  have h2 : s.regs 2 = 0x1733a077e#64 := hinv.2.2.2.1
+  have h0 : s.regs 0 = 0xc0000001#64 := hinv.2.1
+  have h1 : s.regs 1 = 0x4e7d786a2af69fbf#64 := hinv.2.2.1
+  have h2 : s.regs 2 = 0x1273bc356#64 := hinv.2.2.2.1
   have h3 : s.regs 3 = 0x100000000#64 := hinv.2.2.2.2.1
-  have h4 : s.regs 4 = 0x4fcb3349#64 := hinv.2.2.2.2.2.1
-  have h5 : s.regs 5 = 0xd3a3a0ebade349d9#64 := hinv.2.2.2.2.2.2.1
-  have h6 : s.regs 6 = 0xade349d9#64 := hinv.2.2.2.2.2.2.2.1
-  have h7 : s.regs 7 = 0xfb60c9bca1953abb#64 := hinv.2.2.2.2.2.2.2.2.1
-  have h8 : s.regs 8 = 0xc99f4cdc#64 := hinv.2.2.2.2.2.2.2.2.2.1
-  have h9 : s.regs 9 = 0x9f966693#64 := hinv.2.2.2.2.2.2.2.2.2.2.1
-  have m0 : readLE s.mem (s0.regs 10 + 18446744073709551600#64) 8 = 0xfd350477eb195ad3#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.1
-  have m1 : readLE s.mem (s0.regs 10 + 18446744073709551592#64) 8 = 0xfd350477eb195ad3#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have h4 : s.regs 4 = 0x40000007#64 := hinv.2.2.2.2.2.1
+  have h5 : s.regs 5 = 0xa73bc348157b4fdf#64 := hinv.2.2.2.2.2.2.1
+  have h6 : s.regs 6 = 0x157b4fdf#64 := hinv.2.2.2.2.2.2.2.1
+  have h7 : s.regs 7 = 0xfffd074dbfa6d798#64 := hinv.2.2.2.2.2.2.2.2.1
+  have h8 : s.regs 8 = 0xfffd072f#64 := hinv.2.2.2.2.2.2.2.2.2.1
+  have h9 : s.regs 9 = 0x8000000e#64 := hinv.2.2.2.2.2.2.2.2.2.2.1
+  have m0 : readLE s.mem (s0.regs 10 + 18446744073709551600#64) 8 = 0x7ffffffff047f4c1#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.1
+  have m1 : readLE s.mem (s0.regs 10 + 18446744073709551592#64) 8 = 0x7ffffffff047f4c1#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.1
   have m2 : readLE s.mem (s0.regs 10 + 18446744073709551584#64) 8 = 0x21#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have m3 : readLE s.mem (s0.regs 10 + 18446744073709551560#64) 8 = 0x7db064de50ca9d5d#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have m4 : readLE s.mem (s0.regs 10 + 18446744073709551576#64) 8 = 0xade349d9#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have m5 : readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8 = 0x9f966693fa6a08ef#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have m6 : readLE s.mem (s0.regs 10 + 18446744073709551608#64) 8 = 0xfa6a08ef#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+  have m3 : readLE s.mem (s0.regs 10 + 18446744073709551560#64) 8 = 0x7ffe83a6dfd36bcc#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have m4 : readLE s.mem (s0.regs 10 + 18446744073709551576#64) 8 = 0x157b4fdf#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have m5 : readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8 = 0x8000000effffffff#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have m6 : readLE s.mem (s0.regs 10 + 18446744073709551608#64) 8 = 0xffffffff#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
   clear hinv
   vcgen_exec_here [cuSpec, ann, DivPre, S35, S65, S89, S406, S424, S450a, S450b, S458, S473a, S473b, S486, S499, S544, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, m0, m1, m2, m3, m4, m5, m6]
   wfinish
@@ -591,23 +594,23 @@ theorem vc_499 : CutVC Builtins.Generated.program e₀ cuSpec (ann e₀) (e₀ +
   have hlo := hd.2.1
   have hhi := hd.2.2
   have hc : s.cu + 188 = s0.cu := hinv.1
-  have h0 : s.regs 0 = 0x3267d3372#64 := hinv.2.1
-  have h1 : s.regs 1 = 0x69d3cc6d5bc693b2#64 := hinv.2.2.1
+  have h0 : s.regs 0 = 0x3fff41cbe#64 := hinv.2.1
+  have h1 : s.regs 1 = 0x4e7d786a2af69fbf#64 := hinv.2.2.1
   have h2 : s.regs 2 = 0x1e#64 := hinv.2.2.2.1
   have h3 : s.regs 3 = 0x1#64 := hinv.2.2.2.2.1
-  have h4 : s.regs 4 = 0x4fcb3349#64 := hinv.2.2.2.2.2.1
-  have h5 : s.regs 5 = 0xd3a3a0ebade349d9#64 := hinv.2.2.2.2.2.2.1
-  have h6 : s.regs 6 = 0xfd350477eb195ad3#64 := hinv.2.2.2.2.2.2.2.1
-  have h7 : s.regs 7 = 0xfb60c9bca1953abb#64 := hinv.2.2.2.2.2.2.2.2.1
-  have h8 : s.regs 8 = 0xc99f4cdc00000000#64 := hinv.2.2.2.2.2.2.2.2.2.1
-  have h9 : s.regs 9 = 0x9f966693#64 := hinv.2.2.2.2.2.2.2.2.2.2.1
-  have m0 : readLE s.mem (s0.regs 10 + 18446744073709551600#64) 8 = 0xfd350477eb195ad3#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.1
-  have m1 : readLE s.mem (s0.regs 10 + 18446744073709551592#64) 8 = 0xfd350477eb195ad3#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have h4 : s.regs 4 = 0x40000007#64 := hinv.2.2.2.2.2.1
+  have h5 : s.regs 5 = 0xa73bc348157b4fdf#64 := hinv.2.2.2.2.2.2.1
+  have h6 : s.regs 6 = 0x7ffffffff047f4c1#64 := hinv.2.2.2.2.2.2.2.1
+  have h7 : s.regs 7 = 0xfffd074dbfa6d798#64 := hinv.2.2.2.2.2.2.2.2.1
+  have h8 : s.regs 8 = 0xfffd072f00000000#64 := hinv.2.2.2.2.2.2.2.2.2.1
+  have h9 : s.regs 9 = 0x8000000e#64 := hinv.2.2.2.2.2.2.2.2.2.2.1
+  have m0 : readLE s.mem (s0.regs 10 + 18446744073709551600#64) 8 = 0x7ffffffff047f4c1#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.1
+  have m1 : readLE s.mem (s0.regs 10 + 18446744073709551592#64) 8 = 0x7ffffffff047f4c1#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.1
   have m2 : readLE s.mem (s0.regs 10 + 18446744073709551584#64) 8 = 0x21#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have m3 : readLE s.mem (s0.regs 10 + 18446744073709551560#64) 8 = 0x7db064de50ca9d5d#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have m4 : readLE s.mem (s0.regs 10 + 18446744073709551576#64) 8 = 0xade349d9#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have m5 : readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8 = 0x9f966693fa6a08ef#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have m6 : readLE s.mem (s0.regs 10 + 18446744073709551608#64) 8 = 0xfa6a08ef#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+  have m3 : readLE s.mem (s0.regs 10 + 18446744073709551560#64) 8 = 0x7ffe83a6dfd36bcc#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have m4 : readLE s.mem (s0.regs 10 + 18446744073709551576#64) 8 = 0x157b4fdf#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have m5 : readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8 = 0x8000000effffffff#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have m6 : readLE s.mem (s0.regs 10 + 18446744073709551608#64) 8 = 0xffffffff#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
   clear hinv
   vcgen_exec_here [cuSpec, ann, DivPre, S35, S65, S89, S406, S424, S450a, S450b, S458, S473a, S473b, S486, S499, S544, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, m0, m1, m2, m3, m4, m5, m6]
   wfinish
@@ -622,24 +625,24 @@ theorem vc_544 : CutVC Builtins.Generated.program e₀ cuSpec (ann e₀) (e₀ +
   have hreg := hd.1.choose_spec
   have hlo := hd.2.1
   have hhi := hd.2.2
-  have hc : s.cu + 233 = s0.cu := hinv.1
-  have h0 : s.regs 0 = 0x3267d3372#64 := hinv.2.1
-  have h1 : s.regs 1 = 0x69d3cc6d5bc693b2#64 := hinv.2.2.1
-  have h2 : s.regs 2 = 0xfb60c9bc020a2359#64 := hinv.2.2.2.1
-  have h3 : s.regs 3 = 0xfb60c9b8e4596182#64 := hinv.2.2.2.2.1
-  have h4 : s.regs 4 = 0x4fcb3349#64 := hinv.2.2.2.2.2.1
-  have h5 : s.regs 5 = 0x0#64 := hinv.2.2.2.2.2.2.1
-  have h6 : s.regs 6 = 0xfd350477#64 := hinv.2.2.2.2.2.2.2.1
-  have h7 : s.regs 7 = 0xfb60c9bca1953abb#64 := hinv.2.2.2.2.2.2.2.2.1
-  have h8 : s.regs 8 = 0xe3f809269697af6#64 := hinv.2.2.2.2.2.2.2.2.2.1
+  have hc : s.cu + 232 = s0.cu := hinv.1
+  have h0 : s.regs 0 = 0x3fff41cbe#64 := hinv.2.1
+  have h1 : s.regs 1 = 0x4e7d786a2af69fbf#64 := hinv.2.2.1
+  have h2 : s.regs 2 = 0xfffd074d7fa6d790#64 := hinv.2.2.2.1
+  have h3 : s.regs 3 = 0xfffd074b7facc932#64 := hinv.2.2.2.2.1
+  have h4 : s.regs 4 = 0x40000007#64 := hinv.2.2.2.2.2.1
+  have h5 : s.regs 5 = 0x1#64 := hinv.2.2.2.2.2.2.1
+  have h6 : s.regs 6 = 0x7fffffff#64 := hinv.2.2.2.2.2.2.2.1
+  have h7 : s.regs 7 = 0xfffd074dbfa6d798#64 := hinv.2.2.2.2.2.2.2.2.1
+  have h8 : s.regs 8 = 0xc1208de0bb20c33e#64 := hinv.2.2.2.2.2.2.2.2.2.1
   have h9 : s.regs 9 = 0x1#64 := hinv.2.2.2.2.2.2.2.2.2.2.1
   have m0 : readLE s.mem (s0.regs 10 + 18446744073709551600#64) 8 = 0x3#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.1
-  have m1 : readLE s.mem (s0.regs 10 + 18446744073709551592#64) 8 = 0xfd350477eb195ad3#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have m1 : readLE s.mem (s0.regs 10 + 18446744073709551592#64) 8 = 0x7ffffffff047f4c1#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.1
   have m2 : readLE s.mem (s0.regs 10 + 18446744073709551584#64) 8 = 0x21#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have m3 : readLE s.mem (s0.regs 10 + 18446744073709551560#64) 8 = 0x7db064de50ca9d5d#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have m4 : readLE s.mem (s0.regs 10 + 18446744073709551576#64) 8 = 0xade349d9#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have m5 : readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8 = 0x9f966693fa6a08ef#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have m6 : readLE s.mem (s0.regs 10 + 18446744073709551608#64) 8 = 0x2c14c1079#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+  have m3 : readLE s.mem (s0.regs 10 + 18446744073709551560#64) 8 = 0x7ffe83a6dfd36bcc#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have m4 : readLE s.mem (s0.regs 10 + 18446744073709551576#64) 8 = 0x157b4fdf#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have m5 : readLE s.mem (s0.regs 10 + 18446744073709551568#64) 8 = 0x8000000effffffff#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have m6 : readLE s.mem (s0.regs 10 + 18446744073709551608#64) 8 = 0x2d0d7de43#64 := hinv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
   clear hinv
   vcgen_exec_here [cuSpec, ann, DivPre, S35, S65, S89, S406, S424, S450a, S450b, S458, S473a, S473b, S486, S499, S544, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, m0, m1, m2, m3, m4, m5, m6]
   wfinish
@@ -658,10 +661,10 @@ theorem cu : Satisfies Builtins.Generated.program e₀ cuSpec :=
       @vc_283, @vc_302, @vc_332, @vc_346, @vc_367, @vc_374, @vc_389, @vc_406, @vc_424,
       @vc_450, @vc_458, @vc_473, @vc_486, @vc_499, @vc_544, @vc_555⟩
 
-/-- The worst-case input as a concrete call entry, with 283 CUs (the spec's bound). -/
+/-- The worst-case input as a concrete call entry, with 244 CUs (the spec's bound). -/
 def witness : State :=
-  argState ((Builtins.Generated.entry "udivti3").getD 0) 283
-    0x69d3cc6d5bc693b2#64 0xfb60c9bca1953abb#64 0xfd350477eb195ad3#64 0x000000004fcb3349#64
+  argState ((Builtins.Generated.entry "udivti3").getD 0) 244
+    0x4e7d786a2af69fbf#64 0xfffd074dbfa6d798#64 0x7ffffffff047f4c1#64 0x0000000040000007#64
 
 theorem witness_pre : Pre witness :=
   ⟨⟨⟨48, rfl⟩, by decide, by decide⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by decide⟩
@@ -672,7 +675,15 @@ namespace Builtins
 
 open Builtins.Udivti3.Worst
 
-/-- No spec bound below 241 holds: the worst-case input takes exactly 241 CUs. -/
+/-- The bound minus one fails: the worst-case input takes exactly 244 CUs. -/
+theorem udivti3_not_cu_243 :
+    ¬ Satisfies Builtins.Generated.program ((Builtins.Generated.entry "udivti3").getD 0)
+      { Udivti3.spec with cuBound := fun _ => 243 } :=
+  cu.refute_cu witness witness_pre.1 witness_pre rfl (argState_frames _ _ _ _ _ _) (by decide)
+    (by decide) (fun _ h => h) (by decide)
+
+/-- The bound of the earlier, weaker check (kept so that `proved.txt` loses no theorem):
+a bound of 240 fails too. -/
 theorem udivti3_not_cu_240 :
     ¬ Satisfies Builtins.Generated.program ((Builtins.Generated.entry "udivti3").getD 0)
       { Udivti3.spec with cuBound := fun _ => 240 } :=
