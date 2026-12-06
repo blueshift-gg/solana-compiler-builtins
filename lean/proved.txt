@@ -106,6 +106,7 @@ Builtins.Mem.Bcmp Builtins.Mem.bcmp_not_tight_byte
 Builtins.Mem.Memcmp Builtins.Mem.memcmp_cu_worst_byte
 Builtins.Mem.Memcmp Builtins.Mem.memcmp_cu_worst_word
 Builtins.Mem.Memcmp Builtins.Mem.memcmp_not_tight_at
+Builtins.Mem.Memcmp Builtins.Mem.memcmpSpec_len_le
 Builtins.Mem.Memcmp Builtins.Mem.memcmp_not_tight_word
 Builtins.Mem.Bcmp Builtins.Mem.bcmp_cu_worst_byte
 Builtins.Mem.Bcmp Builtins.Mem.bcmp_cu_worst_word

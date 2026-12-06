@@ -80,7 +80,7 @@ theorem bcmp_verified :
 /-! ## No vacuity
 
 As for `memcmp` (`Builtins/Mem/Memcmp.lean`), at `bcmp`'s entry, from the run: the result
-plus one, and the CU bound one lower at every length `k ≤ 32704` (`bcmp_not_tight_at`,
+plus one, and the CU bound one lower at every length `k ≤ 2^32`, every length the pre admits (`bcmp_not_tight_at`,
 from `bcmp_cu_straight` for `n = 0` and `n > 32`, `bcmp_cu_worst_byte` for `1 ≤ n ≤ 7`
 and `bcmp_cu_worst_word` for `8 ≤ n ≤ 32`, proved in `Bcmp/Worst*.lean` with the scripts
 of `Memcmp/Worst.lean`). The class checks `bcmp_not_tight_zero`, `_sys`, `_byte` and
@@ -160,9 +160,9 @@ theorem bcmp_cu_worst_word (k : Nat) (h1 : 1 ≤ k) (h4 : k ≤ 4) :
   · exact @bcmp_cu_worst_word3
   · exact @bcmp_cu_worst_word4
 
-/-- `memcmpCost` is tight for `bcmp` at every length `k ≤ 32704`: one CU less at `n = k`
+/-- `memcmpCost` is tight for `bcmp` at every length `k ≤ 2^32` (every length the pre admits): one CU less at `n = k`
 fails. -/
-theorem bcmp_not_tight_at (k : Nat) (hk : k ≤ 32704) :
+theorem bcmp_not_tight_at (k : Nat) (hk : k ≤ 2 ^ 32) :
     ¬ Satisfies Builtins.Generated.program ((Builtins.Generated.entry "bcmp").getD 0)
       { bcmpSpec with cuBound := memcmpCostTightAt k } :=
   memcmp_not_tight_at_of (sp := bcmpSpec) (fun _ h => h) bcmp_cu_straight bcmp_cu_worst_byte bcmp_cu_worst_word k hk

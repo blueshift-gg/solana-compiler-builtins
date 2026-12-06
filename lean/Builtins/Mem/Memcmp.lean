@@ -66,8 +66,10 @@ theorem memcmp_verified :
 Refuted from the run (`Builtins/NoVacuity.lean`): the post with the result plus one
 (`memcmp_not_wrong_post`), and the CU bound one lower at every length `n` it can be tested
 at: `memcmp_not_tight_at k` refutes `memcmpCost k - 1` at `n = k`, for every
-`k ≤ 32704` (the longest range that fits twice in the heap with the worst input's
-pointers). So `memcmpCost` is tight at each `n` separately, on every path class:
+`k ≤ 2^32`, which is every length the pre admits (`memcmpSpec_len_le`: the ranges lie in
+one region, and the input region, the largest, is at most 4 GiB). For `n > 32` the input
+is `memcmp(p, p, n)` at the start of a 4 GiB input region (`memcmpBigState`; on a cluster,
+the instruction's accounts). So `memcmpCost` is tight at each `n` separately, on every path class:
 
 * `n = 0` and the syscall path `n > 32`: `memcmp_cu_straight` (any `n`) pins the cost to
   `memcmpCost n` on every input;
@@ -232,7 +234,7 @@ theorem memcmpWorstState_n (e n d : Nat) (hn : n ≤ 32704) :
     ((memcmpWorstState e n d).regs 3).toNat = n := by
   simp [memEntry, regsOf_3]; omega
 
-theorem memcmpCost_pos_le (n : Nat) (hn : n ≤ 32704) : 0 < memcmpCost n ∧ memcmpCost n ≤ 2 ^ 64 := by
+theorem memcmpCost_pos_le (n : Nat) (hn : n ≤ 2 ^ 32) : 0 < memcmpCost n ∧ memcmpCost n ≤ 2 ^ 64 := by
   simp only [memcmpCost, memOpCost, memOpBaseCost, cpiBytesPerUnit]
   split <;> (try split) <;> (try split) <;> omega
 
@@ -256,17 +258,42 @@ theorem memcmp_refute_worst {e lo hi d n : Nat} {sp : Spec} {bound' : State → 
   · rw [hcu]; omega
   · rw [hr3]; exact hb
 
-/-- The same for `n = 0` and the syscall path, from `memcmpCuSpec` (any input). -/
+/-- `memcmp(p, p, n)` with `p` the start of a 4 GiB input region (the largest the v3
+region table allows, `V3`), at entry `e`, with `2^64` CUs: an input for every length
+`n ≤ 2^32`, which is every length the pre admits (`memcmpSpec_len_le`). On a real
+cluster the input region holds the instruction's accounts (up to 10 MiB of data each). -/
+abbrev memcmpBigState (e n : Nat) : State :=
+  { memEntry e (2 ^ 64) 0x400000000 0x400000000 (BitVec.ofNat 64 n) 0 with regions := v3Regions (2 ^ 32) }
+
+theorem memcmpBigState_pre {e n : Nat} (hn : n ≤ 2 ^ 32) : memcmpSpec.pre (memcmpBigState e n) := by
+  simp only [memcmpSpec, V3, Readable, StackOk, SlotFree, memEntry, regsOf_1, regsOf_2, regsOf_3, regsOf_10,
+    accOk_v3Regions, mmStackStart, stackFrameSize]
+  refine ⟨⟨2 ^ 32, Nat.le_refl _, rfl⟩, ?_, ?_, ?_, ?_, ?_⟩ <;> simp <;> omega
+
+theorem memcmpBigState_n (e n : Nat) (hn : n ≤ 2 ^ 32) : ((memcmpBigState e n).regs 3).toNat = n := by
+  simp [memEntry, regsOf_3]; omega
+
+/-- Every length the pre admits is at most `2^32`: the ranges lie in one region, and the
+largest (the input region) is at most 4 GiB (`V3`). -/
+theorem memcmpSpec_len_le {s : State} (h : memcmpSpec.pre s) : (s.regs 3).toNat ≤ 2 ^ 32 := by
+  obtain ⟨⟨len, hlen, hreg⟩, ha, -⟩ := h
+  rcases ha with h0 | ha
+  · omega
+  · rw [hreg, accOk_v3Regions] at ha
+    omega
+
+/-- The same for `n = 0` and the syscall path, from `memcmpCuSpec` (any input), at
+`memcmpBigState`. -/
 theorem memcmp_refute_straight {e n : Nat} {sp : Spec} {bound' : State → Nat}
     (hx : Satisfies Builtins.Generated.program e memcmpCuSpec)
-    (hsp : ∀ s, memcmpSpec.pre s → sp.pre s) (hn : 32 < n ∨ n = 0) (hn' : n ≤ 32704)
-    (hb : bound' (memcmpWorstState e n 0) < memcmpCost n) :
+    (hsp : ∀ s, memcmpSpec.pre s → sp.pre s) (hn : 32 < n ∨ n = 0) (hn' : n ≤ 2 ^ 32)
+    (hb : bound' (memcmpBigState e n) < memcmpCost n) :
     ¬ Satisfies Builtins.Generated.program e { sp with cuBound := bound' } := by
-  have hpre := memcmpWorstState_pre (e := e) (d := 0) hn'
-  have hr3 := memcmpWorstState_n e n 0 hn'
+  have hpre := memcmpBigState_pre (e := e) hn'
+  have hr3 := memcmpBigState_n e n hn'
   have hc := memcmpCost_pos_le n hn'
-  have hcu : (memcmpWorstState e n 0).cu = 2 ^ 64 := rfl
-  refine hx.refute_cu (memcmpWorstState e n 0) (hsp _ hpre) ⟨hpre, by rw [hr3]; omega, by simp [memEntry]⟩
+  have hcu : (memcmpBigState e n).cu = 2 ^ 64 := rfl
+  refine hx.refute_cu (memcmpBigState e n) (hsp _ hpre) ⟨hpre, by rw [hr3]; omega, by simp [memEntry]⟩
     rfl (by simp [memEntry]) ?_ ?_ (fun _ h => h) ?_
   · show memcmpCost _ ≤ _
     rw [hr3, hcu]; exact hc.2
@@ -279,21 +306,25 @@ def memcmpCostTightAt (k : Nat) (s : State) : Nat :=
 
 def memcmpSpecTightAt (k : Nat) : Spec := { memcmpSpec with cuBound := memcmpCostTightAt k }
 
-/-- The bound one lower at any `k ≤ 32704` fails, given the exact-cost proofs of every
-path class at entry `e` (shared with `bcmp`). -/
+/-- The bound one lower at any `k ≤ 2^32` (every length the pre admits,
+`memcmpSpec_len_le`) fails, given the exact-cost proofs of every path class at entry `e`
+(shared with `bcmp`). -/
 theorem memcmp_not_tight_at_of {e : Nat} {sp : Spec} (hsp : ∀ s, memcmpSpec.pre s → sp.pre s)
     (hs : Satisfies Builtins.Generated.program e memcmpCuSpec)
     (hb : ∀ n, 1 ≤ n → n ≤ 7 → Satisfies Builtins.Generated.program e (memcmpCuWorstSpec n n (n - 1)))
     (hw : ∀ k, 1 ≤ k → k ≤ 4 →
       Satisfies Builtins.Generated.program e (memcmpCuWorstSpec (8 * k) (min (8 * k + 7) 32) (8 * k - 1)))
-    (k : Nat) (hk : k ≤ 32704) :
+    (k : Nat) (hk : k ≤ 2 ^ 32) :
     ¬ Satisfies Builtins.Generated.program e { sp with cuBound := memcmpCostTightAt k } := by
+  by_cases h0 : 32 < k ∨ k = 0
+  · refine memcmp_refute_straight hs hsp h0 hk ?_
+    have := (memcmpCost_pos_le k hk).1
+    simp only [memcmpCostTightAt, memcmpBigState_n e k hk, ↓reduceIte]
+    omega
   have hlt : ∀ d, memcmpCostTightAt k (memcmpWorstState e k d) < memcmpCost k := fun d => by
     have := (memcmpCost_pos_le k hk).1
-    simp only [memcmpCostTightAt, memcmpWorstState_n e k d hk, ↓reduceIte]
+    simp only [memcmpCostTightAt, memcmpWorstState_n e k d (by omega), ↓reduceIte]
     omega
-  by_cases h0 : 32 < k ∨ k = 0
-  · exact memcmp_refute_straight hs hsp h0 hk (hlt 0)
   by_cases h8 : k < 8
   · exact memcmp_refute_worst (hb k (by omega) (by omega)) hsp (Nat.le_refl _) (Nat.le_refl _) (by omega) (hlt _)
   · exact memcmp_refute_worst (hw (k / 8) (by omega) (by omega)) hsp (by omega) (by omega) (by omega) (hlt _)
@@ -323,8 +354,9 @@ theorem memcmp_cu_worst_word (k : Nat) (h1 : 1 ≤ k) (h4 : k ≤ 4) :
   · exact @memcmp_cu_worst_word3
   · exact @memcmp_cu_worst_word4
 
-/-- `memcmpCost` is tight at every length `k ≤ 32704`: one CU less at `n = k` fails. -/
-theorem memcmp_not_tight_at (k : Nat) (hk : k ≤ 32704) :
+/-- `memcmpCost` is tight at every length `k ≤ 2^32`, i.e. every length the pre admits
+(`memcmpSpec_len_le`): one CU less at `n = k` fails. -/
+theorem memcmp_not_tight_at (k : Nat) (hk : k ≤ 2 ^ 32) :
     ¬ Satisfies Builtins.Generated.program ((Builtins.Generated.entry "memcmp").getD 0) (memcmpSpecTightAt k) :=
   memcmp_not_tight_at_of (sp := memcmpSpec) (fun _ h => h) memcmp_cu_straight memcmp_cu_worst_byte
     memcmp_cu_worst_word k hk
