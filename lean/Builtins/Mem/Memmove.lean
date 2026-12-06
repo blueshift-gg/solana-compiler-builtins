@@ -1,5 +1,6 @@
 import Builtins.Mem.Common
 import Builtins.NoVacuity
+import Builtins.Mem.Memmove.Spec
 
 /-!
 # `memmove` (`src/mem/memmove.rs`)
@@ -37,14 +38,6 @@ CU bound, the worst path for each `n`:
 namespace Builtins.Mem
 
 open Sbpf
-
-def memmoveSpec : Spec where
-  pre s := V3 s ∧ Writable s (s.regs 1) (s.regs 3).toNat ∧ Readable s (s.regs 2) (s.regs 3).toNat
-  post s s' := s'.regs 0 = s.regs 1 ∧ Copied s'.mem s.mem (s.regs 1) (s.regs 2) (s.regs 3).toNat
-  writes s x := (x - s.regs 1).toNat < (s.regs 3).toNat
-  cuBound s :=
-    let n := (s.regs 3).toNat
-    if 2 < n then 6 + memOpCost n else if n = 0 then 6 else if n = 1 then 10 else 21
 
 -- The extraction found the entry (otherwise the proofs would be about slot 0, the
 -- `getD` default).

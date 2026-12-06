@@ -5,6 +5,7 @@ import Ieee754.Binary64
 import Builtins.Float.Entry
 import Builtins.Float.FixunsdfdiMath
 import Builtins.NoVacuity
+import Builtins.Float.Fixunsdfdi.Spec
 
 /-!
 # `__fixunsdfdi`: f64 to u64 (proved)
@@ -69,22 +70,6 @@ refutes the bound 14 with the input `1.0`.
 namespace Builtins.Float
 
 open Sbpf Ieee754.Binary64
-
-/-- The entry slot of `__fixunsdfdi` in the harness program (`Generated/Entries.lean`). -/
-def fixunsdfdiEntry : Nat := (Generated.entry "fixunsdfdi").getD 0
-
-example : (Generated.entry "fixunsdfdi").isSome = true := by decide
-
-/-- The spec of `__fixunsdfdi`: inputs in `r1` (any bits), result in `r0`. -/
-def fixunsdfdiSpec : Spec where
-  pre _ := True
-  post s s' := s'.regs 0 = toNat64Sat (s.regs 1)
-  writes _ _ := False
-  -- The longest path through the body, which is loop-free (every jump is forward),
-  -- counting 1 CU per executed instruction (`lddw` is one). `lake exe spec-check`
-  -- recomputes this from the bytecode and fails if it differs, and also runs the
-  -- bytecode against the bound.
-  cuBound _ := 15
 
 /-- `fixunsdfdiSpec` is not vacuous: a real call entry meets its `pre` and bound (proved). -/
 theorem fixunsdfdiSpec_feasible : fixunsdfdiSpec.Feasible Generated.program fixunsdfdiEntry :=

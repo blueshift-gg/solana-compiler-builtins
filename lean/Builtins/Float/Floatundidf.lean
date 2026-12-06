@@ -5,6 +5,7 @@ import Ieee754.Binary64
 import Builtins.Float.Entry
 import Builtins.Float.FloatundidfMath
 import Builtins.NoVacuity
+import Builtins.Float.Floatundidf.Spec
 
 /-!
 # `__floatundidf`: u64 to f64 (proved)
@@ -51,22 +52,6 @@ exactly 3 (on `0`) or 58 CUs, so `floatundidf_not_cu57` refutes the bound 57.
 namespace Builtins.Float
 
 open Sbpf Ieee754.Binary64
-
-/-- The entry slot of `__floatundidf` in the harness program (`Generated/Entries.lean`). -/
-def floatundidfEntry : Nat := (Generated.entry "floatundidf").getD 0
-
-example : (Generated.entry "floatundidf").isSome = true := by decide
-
-/-- The spec of `__floatundidf`: inputs in `r1` (any bits), result in `r0`. -/
-def floatundidfSpec : Spec where
-  pre _ := True
-  post s s' := s'.regs 0 = ofNat64 (s.regs 1)
-  writes _ _ := False
-  -- The longest path through the body, which is loop-free (every jump is forward),
-  -- counting 1 CU per executed instruction (`lddw` is one). `lake exe spec-check`
-  -- recomputes this from the bytecode and fails if it differs, and also runs the
-  -- bytecode against the bound.
-  cuBound _ := 58
 
 /-- `floatundidfSpec` is not vacuous: a real call entry meets its `pre` and bound (proved). -/
 theorem floatundidfSpec_feasible : floatundidfSpec.Feasible Generated.program floatundidfEntry :=

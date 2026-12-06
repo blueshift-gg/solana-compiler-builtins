@@ -1,5 +1,6 @@
 import Builtins.Mem.Common
 import Builtins.NoVacuity
+import Builtins.Mem.Memcpy.Spec
 
 /-!
 # `memcpy` (`src/mem/memcpy.rs`)
@@ -34,17 +35,6 @@ CU bound (`memcpyCost`): `n > 2`: `e+0, 1, 9, 10, 11, 12` = `6 + memOpCost n`;
 namespace Builtins.Mem
 
 open Sbpf
-
-/-- The CUs of `memcpy`. -/
-def memcpyCost (n : Nat) : Nat :=
-  if 2 < n then 6 + memOpCost n else 5 + 3 * n
-
-def memcpySpec : Spec where
-  pre s := V3 s ∧ Writable s (s.regs 1) (s.regs 3).toNat ∧ Readable s (s.regs 2) (s.regs 3).toNat ∧
-    (Disjoint (s.regs 1) (s.regs 2) (s.regs 3).toNat ∨ (s.regs 1 = s.regs 2 ∧ (s.regs 3).toNat ≤ 2))
-  post s s' := s'.regs 0 = s.regs 1 ∧ Copied s'.mem s.mem (s.regs 1) (s.regs 2) (s.regs 3).toNat
-  writes s x := (x - s.regs 1).toNat < (s.regs 3).toNat
-  cuBound s := memcpyCost (s.regs 3).toNat
 
 -- The extraction found the entry (otherwise the proofs would be about slot 0, the
 -- `getD` default).

@@ -7,6 +7,7 @@ import Builtins.Float.Divdf3.Layer1
 import Builtins.Float.Divdf3.Math
 import Builtins.Float.Divdf3.Worst
 import Builtins.NoVacuity
+import Builtins.Float.Divdf3.Spec
 
 /-!
 # `__divdf3`: f64 division (proved)
@@ -57,22 +58,6 @@ that `a = 0x0000000780a645d3`, `b = 0x0000000012b3f6ba` (both subnormal) takes e
 namespace Builtins.Float
 
 open Sbpf Ieee754.Binary64
-
-/-- The entry slot of `__divdf3` in the harness program (`Generated/Entries.lean`). -/
-def divdf3Entry : Nat := (Generated.entry "divdf3").getD 0
-
-example : (Generated.entry "divdf3").isSome = true := by decide
-
-/-- The spec of `__divdf3`: inputs in `r1`, `r2` (any bits), result in `r0`. -/
-def divdf3Spec : Spec where
-  pre _ := True
-  post s s' := AgreesNaN (div (s.regs 1) (s.regs 2)) (s'.regs 0)
-  writes _ _ := False
-  -- The worst feasible path, counting 1 CU per executed instruction (`lddw` is one):
-  -- two subnormal operands, a normal result and no exact tie, 11 CUs below the longest
-  -- syntactic path (208), which no input can take. Proved tight by `divdf3_not_cu196`,
-  -- with the witness input in `Divdf3/Worst.lean`.
-  cuBound _ := 197
 
 /-- `divdf3Spec` is not vacuous: a real call entry meets its `pre` and bound (proved). -/
 theorem divdf3Spec_feasible : divdf3Spec.Feasible Generated.program divdf3Entry :=

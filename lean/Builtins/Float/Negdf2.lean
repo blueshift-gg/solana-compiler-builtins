@@ -4,6 +4,7 @@ import Builtins.Generated.Entries
 import Ieee754.Binary64
 import Builtins.Float.Entry
 import Builtins.NoVacuity
+import Builtins.Float.Negdf2.Spec
 
 /-!
 # `__negdf2`: f64 negation (proved)
@@ -41,19 +42,6 @@ with the result plus one, `negdf2_cu_exact` shows every run takes exactly 4 CUs,
 namespace Builtins.Float
 
 open Sbpf
-
-/-- The entry slot of `__negdf2` in the harness program (`Generated/Entries.lean`). -/
-def negdf2Entry : Nat := (Generated.entry "negdf2").getD 0
-
--- The extraction found the entry (otherwise `negdf2Entry` would be the `getD` default).
-#guard (Generated.entry "negdf2").isSome
-
-/-- The spec of `__negdf2`: input in `r1` (any bits), result in `r0`. -/
-def negdf2Spec : Spec where
-  pre _ := True
-  post s s' := s'.regs 0 = s.regs 1 ^^^ 0x8000000000000000#64
-  writes _ _ := False
-  cuBound _ := 4
 
 /-- The post, in the reference model's name: `Ieee754.Binary64.neg` is defined as this
 XOR, so this is `Iff.rfl` (a renaming, not a cross-check; see the module doc). -/

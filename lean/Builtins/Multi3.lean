@@ -4,6 +4,7 @@ import Builtins.Generated.Entries
 import Builtins.Float.Entry
 import Builtins.Lemmas.Mul64
 import Builtins.NoVacuity
+import Builtins.Multi3.Spec
 
 /-!
 # `__multi3`: 128-bit multiplication (proved)
@@ -83,19 +84,6 @@ alone needs no change here.
 namespace Builtins
 
 open Sbpf Builtins.Mul64
-
-/-- The entry slot of `__multi3` in the harness program (`Generated/Entries.lean`). -/
-def multi3Entry : Nat := (Generated.entry "multi3").getD 0
-
--- The extraction found the entry (otherwise `multi3Entry` would be the `getD` default).
-#guard (Generated.entry "multi3").isSome
-
-/-- The spec of `__multi3`: `a = r2:r1`, `b = r4:r3`, result `r2:r0 = (a * b) mod 2^128`. -/
-def multi3Spec : Spec where
-  pre _ := True
-  post s s' := s'.regs 2 ++ s'.regs 0 = (s.regs 2 ++ s.regs 1) * (s.regs 4 ++ s.regs 3)
-  writes _ _ := False
-  cuBound _ := 36
 
 /-- The final equation of `__multi3`, in the form symbolic execution leaves it: the
 high word `r2` and the low word `r0` the bytecode computes from `al = r1`, `ah = r2`,

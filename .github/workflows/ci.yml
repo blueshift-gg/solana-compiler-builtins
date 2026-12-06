@@ -113,7 +113,7 @@ jobs:
         run: make lean
       - name: IEEE-754 model vs host Float
         run: cd lean && lake exe ieee-check
-      - name: Float builtin bytecode vs specs (CU bounds, posts)
+      - name: Builtin bytecode vs specs (pre, post, footprint, CU bounds)
         run: cd lean && lake exe spec-check
       # xtask (stable Rust) supplies the scenario inputs; the proofs are built above.
       - name: Install stable Rust (xtask)

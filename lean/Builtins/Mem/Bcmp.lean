@@ -4,6 +4,7 @@ import Builtins.Mem.Bcmp.WordNe
 import Builtins.Mem.Bcmp.WorstByte
 import Builtins.Mem.Bcmp.WorstWord
 import Builtins.Mem.Bcmp.WorstWord4
+import Builtins.Mem.Bcmp.Spec
 
 /-!
 # `bcmp` (`src/mem/bcmp.rs`)
@@ -31,11 +32,6 @@ set_option Elab.async false
 #guard (List.range (83 * 8)).all fun i =>
   byteAt Builtins.Generated.text (8 * (Builtins.Generated.entry "bcmp").getD 0 + i) ==
     byteAt Builtins.Generated.text (8 * (Builtins.Generated.entry "memcmp").getD 0 + i)
-
-def bcmpSpec : Spec :=
-  { memcmpSpec with
-    post := fun s s' => memcmpSpec.post s s' ∧
-      ((s'.regs 0).setWidth 32 = 0 ↔ PrefixEq s.mem (s.regs 1) (s.regs 2) (s.regs 3).toNat) }
 
 section
 -- At most 250k heartbeats each (Lean 4.36); the cap leaves 4x headroom.

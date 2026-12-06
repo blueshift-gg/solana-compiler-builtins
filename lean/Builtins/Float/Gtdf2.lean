@@ -5,6 +5,7 @@ import Ieee754.Binary64
 import Builtins.Float.Entry
 import Builtins.Float.Cmp
 import Builtins.NoVacuity
+import Builtins.Float.Gtdf2.Spec
 
 /-!
 # `__gtdf2`: f64 comparison, `a > b` (proved)
@@ -51,23 +52,6 @@ takes exactly 22 CUs, so `gtdf2_not_cu21` refutes the bound 21.
 namespace Builtins.Float
 
 open Sbpf Ieee754.Binary64
-
-/-- The entry slot of `__gtdf2` in the harness program (`Generated/Entries.lean`). -/
-def gtdf2Entry : Nat := (Generated.entry "gtdf2").getD 0
-
-example : (Generated.entry "gtdf2").isSome = true := by decide
-
-/-- The spec of `__gtdf2`: inputs in `r1`, `r2` (any bits), result in `r0`. -/
-def gtdf2Spec : Spec where
-  pre _ := True
-  post s s' := (s'.regs 0 = -1 ∨ s'.regs 0 = 0 ∨ s'.regs 0 = 1) ∧
-    (0 < (s'.regs 0).toInt ↔ gt (s.regs 1) (s.regs 2) = true)
-  writes _ _ := False
-  -- The longest path through the body, which is loop-free (every jump is forward),
-  -- counting 1 CU per executed instruction (`lddw` is one). `lake exe spec-check`
-  -- recomputes this from the bytecode and fails if it differs, and also runs the
-  -- bytecode against the bound.
-  cuBound _ := 22
 
 /-- `gtdf2Spec` is not vacuous: a real call entry meets its `pre` and bound (proved). -/
 theorem gtdf2Spec_feasible : gtdf2Spec.Feasible Generated.program gtdf2Entry :=
