@@ -1,6 +1,6 @@
 name = "sbpf-lean"
 version = "0.1.0"
-defaultTargets = ["Sbpf", "Builtins", "Ieee754", "sbpf-run", "sbpf-check"]
+defaultTargets = ["Sbpf", "Builtins", "Ieee754", "sbpf-run", "sbpf-check", "proof-aid"]
 
 [[lean_lib]]
 name = "Sbpf"
@@ -36,3 +36,7 @@ root = "SpecCheck"
 [[lean_exe]]
 name = "cu-bound"
 root = "CuBound"
+
+[[lean_exe]]
+name = "proof-aid"
+root = "ProofAid"

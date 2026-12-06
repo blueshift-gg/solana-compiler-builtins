@@ -77,6 +77,7 @@ If the generated code should not change, use `make fingerprint` on the base revi
 | `make cu-bounds` | every builtin's spec CU bound against its measured CU (see "CU bounds and baselines") |
 | `cd lean && lake exe spec-check` | the float specs against the bytecode on concrete inputs |
 | `cd lean && lake exe ieee-check` | the binary64 reference model (`lean/Ieee754/`) against the host's floats |
+| `make proof-aid ARGS="…"` | proof repair aids: CFG and cut points, concrete states for `Worst.lean`, worst-input search (see "Repairing proofs after a bytecode change") |
 
 ### Workflow
 
@@ -194,6 +195,31 @@ Each float builtin is proved in two layers (`lean/Builtins/Float/<Name>.lean` po
 The CU bounds of `__adddf3`, `__subdf3`, `__muldf3` and `__divdf3` (237, 241, 195, 197) are tight: below the longest syntactic path through the bytecode (251, 255, 221, 208), which no input takes. The variants of `<Name>/Annot.lean` are path-sensitive (the CU cost of the stages ahead, which depends on the operands), and the facts that rule out the longer paths are proved (`Adddf3/CostBound.lean`, `Muldf3/Flush.lean`, `Divdf3/Tight.lean`); for example, two subnormal operands never give a rounding tie. Each `<Name>/Worst.lean` (`subdf3_cu` in `Subdf3.lean`) proves the exact cost of a worst input, so `<name>_not_cu<bound-1>` refutes the bound minus one.
 
 **Changing a float builtin.** A change that moves a float function but leaves its bytes alone needs no proof change (everything is entry-relative). A change to its bytecode breaks layer 1: update the transcription if the algorithm changed, and the cut offsets and variants in `<Name>/Annot.lean` (and the `Worst.lean` runs). Run `cd lean && lake exe spec-check` first: it runs the bytecode against the spec on special values, worst-CU inputs and random draws, checks that the bound is at most the longest path and that a known worst input uses exactly the bound, so a wrong change fails there in seconds. Layer 2 changes only if the transcription does.
+
+### Repairing proofs after a bytecode change
+
+When a builtin's own instructions change, its math layer usually survives, and what breaks is mechanical: the cut-point offsets, invariants and variants of its annotation (`<Name>/Annot.lean`, `Udivti3/Annot.lean`, `Mem/Memcmp/Annot.lean`, …), the concrete states pasted into its `Worst.lean` (`S105`, …; `Udivti3Worst.lean`, `Umodti3Worst.lean`), and its exact bound with the witness that pins it. `proof-aid` (`lean/ProofAid.lean`) regenerates or checks each of these. It imports no proof, so it builds while the proofs are broken, and it runs the bytecode in the same model (`Sbpf.step`) as the proofs, so the states it prints are the ones their symbolic execution reaches. Run it as `make proof-aid ARGS="<command> …"` (`cargo xtask proof-aid`, which builds it and runs it from the repository root), or as `cd lean && lake exe proof-aid <command> …`. Offsets are entry-relative (`e + k`), as in the annotations.
+
+1. **See what moved.** After `make extract`, with the old `lean/Builtins/Generated/` still at `HEAD`:
+
+   ```
+   make proof-aid ARGS="cfg divdf3 --diff HEAD --cuts-from lean/Builtins/Float/Divdf3/Annot.lean"
+   ```
+
+   `--diff` takes a commit (its `Generated/Program.lean` and `Entries.lean`), an old `Program.lean` (the `Entries.lean` beside it gives the old entry), or an old harness `.so` (the old entry is found by matching the function's first instructions, or given by `--old-entry`). It aligns the old and new instructions with code addresses ignored, prints the changed hunks, and maps the cut points of the file, and every other `e + k` it mentions (doc comments included), to the new code: `unchanged`, `moved +2`, or `CHANGED` when the instruction at a cut point is itself gone (the guess is then from its neighbours). If it reports the same instructions, only the entry moved and nothing needs editing (see "Code addresses in the proofs").
+2. **Update the offsets** in `Annot.lean`, its `Worst.lean` and their doc comments. Check the new cut points with `make proof-aid ARGS="cfg divdf3 --cuts 50,105,…"`: for each cut point (and the entry) it lists the paths to the next cut points with their longest syntactic cost, and the longest cost to the exit, which is what each obligation's symbolic execution explores and what its variant must cover. Without `--cuts` it proposes cut points with at most `--max-paths` paths per obligation (default 16). It also prints the basic blocks (`--blocks` with successors), the join nodes (`offset/preds`), the loop headers, the number of entry-to-exit paths and the longest path, and the end slot, where the annotations of functions that end in a `goto` put a `False` cut point.
+3. **Repair the invariants and variants** where the code between two cut points changed. This is the part that needs thought: a variant charges the CU cost of the stages ahead, and the per-segment costs of step 2 are its syntactic upper bounds; the facts that rule out infeasible paths (`Tight.lean`, `CostBound.lean`, `Flush.lean`, the u128 `kle`/`est` lemmas) may need restating. Run `cd lean && lake exe spec-check` first for the float builtins: it fails in seconds if the bytecode no longer meets the spec.
+4. **Check the bound is still exact:** `make proof-aid ARGS="worst divdf3"`. A seeded, deterministic search (random inputs biased toward the path classes, then hill climbing on the CU count; `--seed`, `--evals`, `--climb`) reports the costliest input it finds against the spec's `cuBound`, read from the `cu-bound` executable when it is built (else pass `--bound N`), and re-runs that input there as a cross-check. It stops at the bound. With the current bytecode and the default seed it finds the bound of `__adddf3`, `__subdf3`, `__muldf3` and `__divdf3` (237, 241, 195, 197) in under a second, and of `__udivti3`/`__umodti3` (244, 253) in about 10–20 s (up to a minute with other seeds). For the memory builtins it tabulates, per length (`--len 0..40`), the costliest layout against the bound at that length. If the new maximum is below the bound, the bound is no longer tight; above it, the spec is wrong. A new bound changes the spec's `cuBound`, the `_not_cu<bound - 1>` theorems, the numbers in the doc comments, and the `worst_cu` scenarios of `program-test/src/builtins/` (with their baselines).
+5. **Regenerate the `Worst.lean` states** from the witness and the updated cut list:
+
+   ```
+   make proof-aid ARGS="states udivti3 0x4e7d786a2af69fbf 0xfffd074dbfa6d798 0x7ffffffff047f4c1 0x40000007 --cuts-from lean/Builtins/Udivti3Worst.lean --haves --exec-prefix 'cuSpec, ann, DivPre'"
+   ```
+
+   The arguments are `r1, r2, …` of an `argState` call entry (every other register zero, `r10` one frame up; `--mem ADDR=HEX` sets memory). It prints one `S<k>` per visit of a cut point (`S450a`, `S450b` for a slot visited twice) with the CUs spent, `r0..r9` and the stack slots of the frame written so far, then `ann` (`False` at the cut points the run does not pass, the variant `s.cu + <total> - s0.cu`), and with `--haves` each cut obligation's `have` block and `vcgen_exec_here` list (`--exec-prefix` gives the leading simp names: `↓muldf3ReduceJa, cuSpec, ann, Pre` for `__muldf3`). Paste them over the old ones; the entry obligation and the `Pre` hypotheses are written by hand. On the committed witnesses this reproduces the states, `ann` and `have` blocks of `Float/{Adddf3,Muldf3,Divdf3}/Worst.lean`, `Udivti3Worst.lean` and `Umodti3Worst.lean` byte for byte (`__muldf3`'s `ann` up to line breaks). A new witness from step 4 goes into `Pre`, `witness` and the doc comments too.
+6. `make lean`, then `make cu-bounds`.
+
+The tool takes about 0.2 s per `cfg`/`states` call and about 40 MB; `lake build proof-aid` takes a few seconds.
 
 ### Generated bytecode
 

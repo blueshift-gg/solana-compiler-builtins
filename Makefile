@@ -1,6 +1,6 @@
 NIGHTLY_TOOLCHAIN := nightly-2026-11-24
 
-.PHONY: nightly-version format clippy program-test cu-bless fuzz float-model cu-diff cu-check proved-check xtask-test program-test-weak fingerprint fingerprint-check lean difftest extract extract-verify cu-bounds
+.PHONY: nightly-version format clippy program-test cu-bless fuzz float-model cu-diff cu-check proved-check xtask-test program-test-weak fingerprint fingerprint-check lean difftest extract extract-verify cu-bounds proof-aid
 
 nightly-version:
 	@echo $(NIGHTLY_TOOLCHAIN)
@@ -149,3 +149,8 @@ extract-verify:
 # its bound. Needs the proofs built (make lean). See scripts/cu-bounds.sh.
 cu-bounds:
 	@scripts/cu-bounds.sh
+
+# Proof repair aids (lean/ProofAid.lean), e.g. make proof-aid ARGS="cfg divdf3 --diff HEAD";
+# see CONTRIBUTING.md, "Repairing proofs after a bytecode change".
+proof-aid:
+	@cd xtask && cargo run --locked --release -q -- proof-aid $(ARGS)

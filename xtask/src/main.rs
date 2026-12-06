@@ -1,7 +1,7 @@
 //! Developer tasks, run as `cargo xtask <task>` from the repository root.
 //! `cu-check` and `cu-diff`: see `cu.rs`; `proved-check`: see `proved.rs`;
 //! `difftest`: see `difftest.rs` (its coverage target: `coverage.rs`);
-//! `extract` and `cu-bounds`: see `extract.rs`.
+//! `extract` and `cu-bounds`: see `extract.rs`; `proof-aid`: see `proof_aid.rs`.
 
 mod coverage;
 mod cu;
@@ -10,6 +10,7 @@ mod elf;
 mod extract;
 mod generate;
 mod git;
+mod proof_aid;
 mod proved;
 mod vm;
 
@@ -22,6 +23,7 @@ const USAGE: &str = "usage: xtask cu-check <base-ref>
                       [--regressions] [--require-jit] [--sbpf-run PATH] [--so PATH]
        xtask extract [--verify] [--so PATH] [--out DIR] [--sbpf-check PATH]
        xtask cu-bounds [--cu-bound PATH]
+       xtask proof-aid <cfg|states|worst> ...
 
 cu-check: fail if a CU baseline (program-test/cu/*.txt) of the working tree is worse
   than at <base-ref>: a scenario's CU rose, a scenario is missing (renamed or removed),
@@ -59,7 +61,12 @@ extract: write lean/Builtins/Generated/{Program,Entries}.lean from the harness .
 cu-bounds: every builtin's spec CU bound (lean/CuBound.lean) against its CU on each
   non-fixed scenario, called directly in the model, and the program-test/cu baseline;
   fails if a CU exceeds its bound (see extract.rs, `cu_bounds`)
-  --cu-bound PATH   the model with bounds (default lean/.lake/build/bin/cu-bound)";
+  --cu-bound PATH   the model with bounds (default lean/.lake/build/bin/cu-bound)
+
+proof-aid: build and run `lake exe proof-aid` (lean/ProofAid.lean) from the repository
+  root: CFG and cut points, concrete states for Worst.lean, worst-input search (see
+  CONTRIBUTING.md, \"Repairing proofs after a bytecode change\"); `--diff REV` with a
+  commit uses that commit's lean/Builtins/Generated/";
 
 fn usage_exit(msg: &str) -> ! {
     eprintln!("{msg}\n{USAGE}");
@@ -79,6 +86,13 @@ fn main() {
         Some("difftest") => difftest_main(&root, &args[1..]),
         Some("extract") => extract_main(&root, &args[1..]),
         Some("cu-bounds") => cu_bounds_main(&root, &args[1..]),
+        Some("proof-aid") => match proof_aid::run(&root, &args[1..]) {
+            Ok(code) => std::process::exit(code),
+            Err(e) => {
+                eprintln!("proof-aid: {e}");
+                std::process::exit(2)
+            }
+        },
         _ => usage_exit("missing subcommand"),
     }
 }
