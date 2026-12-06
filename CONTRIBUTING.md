@@ -67,7 +67,7 @@ If the generated code should not change, use `make fingerprint` on the base revi
 
 `lean/` proves, in Lean 4 (core and Std only, toolchain pinned in `lean/lean-toolchain`), that the sBPF v3 bytes of the builtins in the canonical `program-test` build meet their specs on every input. Each proved builtin has a theorem `<name>_verified : Verified program entry spec` (`lean/Sbpf/Triple.lean`). It says that from every call entry meeting the spec's `pre`, the run returns to the caller without a fault, `post` holds, the ABI is kept (`AbiOk` in `lean/Sbpf/Abi.lean`: `r6`–`r9` and `r10` restored, the frame popped, no memory written outside the spec's `writes` and the callee's own stack frame), and at most `cuBound` CUs are used. `Verified` also requires the spec to be met by a real call entry (`Feasible`) and the bound not to read the CU meter (`CuIndep`), so a spec cannot be proved by being vacuous.
 
-`lean/proved.txt` lists the theorems CI treats as proved: every builtin: `__multi3`, `__adddf3`, `__subdf3`, `__negdf2`, `__muldf3`, `__divdf3`, `__floatundidf`, `__fixunsdfdi`, `__gedf2`, `__gtdf2`, `memcpy`, `memmove`, `memset`, `memcmp`, `bcmp`, `__udivti3` and `__umodti3`. A new builtin may land with its spec pending (`sat := sorry`), kept out of `lean/proved.txt`.
+`lean/proved.txt` lists the theorems CI treats as proved: every builtin: `__multi3`, `__adddf3`, `__subdf3`, `__negdf2`, `__muldf3`, `__divdf3`, `__floatundidf`, `__fixunsdfdi`, `__gedf2`, `__gtdf2`, `memcpy`, `memmove`, `memset`, `memcmp`, `bcmp`, `__udivti3` and `__umodti3`. On a branch other than master, a builtin may carry a pending spec (`sat := sorry`), kept out of `lean/proved.txt`; master is always fully proved (see "Proofs that lag").
 
 | Command | What it does |
 | --- | --- |
@@ -87,6 +87,13 @@ If the generated code should not change, use `make fingerprint` on the base revi
 5. Commit `lean/Builtins/Generated/` and any proof changes together with the builtin.
 
 Building the u128 division proofs takes a few minutes; the others take seconds.
+
+### Proofs that lag
+
+master is always fully proved; a branch may run ahead of its proofs. An optimization usually breaks the layer-1 proof of the builtin it changes (cut offsets, invariants, CU variants, the `Worst` runs), and repairing it can take longer than the change itself. So:
+
+* **On a branch** (and in a PR into a branch other than master, such as a stacked PR), a changed builtin may carry a pending spec: replace the broken proof by `sat := sorry` (the spec itself stays as it is, or is changed on purpose), and remove its theorems from `lean/proved.txt`. `make lean` lists it under "pending specs"; the `Proved theorems kept` job does not run for PRs into branches other than master. The other checks still apply in full: `spec-check` runs every builtin's spec on the new bytecode, and the CU baselines, fuzzing and `difftest` are unchanged. So a pending spec is still tested against its spec, just not proved.
+* **Into master** (and on master itself), CI sets `LEAN_REQUIRE_PROVED=true` for `scripts/lean-check.sh`, which then fails on any pending spec, and `Proved theorems kept` fails if a theorem listed on master is no longer listed. A branch merges into master only once every proof is back. Locally, `LEAN_REQUIRE_PROVED=true make lean` runs the same check.
 
 ### Proof memory
 
@@ -140,7 +147,7 @@ Proved theorems may rest only on the kernel and `propext`, `Classical.choice` an
 
 `scripts/lean-check.sh` (run by `make lean` and CI) enforces this for every theorem in `lean/proved.txt`. It builds each listed module, rejects one that contains `sorry`, `admit` or an `axiom` declaration (itself or any project module it imports), checks that each theorem is defined in its listed module, and runs `#print axioms` on it, failing on anything beyond the three. A module listed there must not import a file with a pending `sorry`, so pending specs live in files of their own.
 
-`lean-check.sh` only checks the theorems that are listed, so removing a line would let its proof go back to `sorry` with CI green. On pull requests the `Proved theorems kept` job (`.github/workflows/cu-gate.yml`) runs `cargo xtask proved-check origin/<base>` (`make proved-check BASE=<ref>` locally), which fails if a theorem listed in `lean/proved.txt` on the base branch is no longer listed (compared by theorem name, so moving one to another module is fine). If a removal is intended, explain it in the PR and add the `proved-removal-ok` label, which skips the job.
+`lean-check.sh` only checks the theorems that are listed, so removing a line would let its proof go back to `sorry` with CI green. On pull requests the `Proved theorems kept` job (`.github/workflows/cu-gate.yml`) runs `cargo xtask proved-check origin/<base>` (`make proved-check BASE=<ref>` locally), which fails if a theorem listed in `lean/proved.txt` on the base branch is no longer listed (compared by theorem name, so moving one to another module is fine). The job runs only for PRs into master; a PR into another branch may drop proofs while they lag ("Proofs that lag"). If a removal into master is intended (a theorem renamed or superseded), explain it in the PR and add the `proved-removal-ok` label, which skips the job.
 
 ### Float proofs
 

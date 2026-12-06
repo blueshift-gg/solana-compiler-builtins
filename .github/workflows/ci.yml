@@ -106,6 +106,10 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-lean-proofs-
       - name: Build and check proofs
+        # master is always fully proved: no pending spec on master or in a PR into
+        # it. Other branches (and PRs stacked on them) may carry pending specs.
+        env:
+          LEAN_REQUIRE_PROVED: ${{ github.ref == 'refs/heads/master' || github.base_ref == 'master' }}
         run: make lean
       - name: IEEE-754 model vs host Float
         run: cd lean && lake exe ieee-check

@@ -43,7 +43,9 @@ jobs:
   proved_kept:
     name: Proved theorems kept
     runs-on: ubuntu-latest
-    if: ${{ !contains(github.event.pull_request.labels.*.name, 'proved-removal-ok') }}
+    # Only into master, which is always fully proved; a PR into another branch may
+    # drop proofs while they lag (CONTRIBUTING.md, "Proofs that lag").
+    if: ${{ github.base_ref == 'master' && !contains(github.event.pull_request.labels.*.name, 'proved-removal-ok') }}
     env:
       BASE: origin/${{ github.base_ref }}
     steps:

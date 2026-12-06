@@ -5,6 +5,9 @@
 #  2. `#print axioms` of every listed theorem (via a generated
 #     lean/CheckAxioms.lean) may only show propext, Classical.choice, Quot.sound.
 # Also prints the pending specs (project files that still contain `sorry`).
+# With LEAN_REQUIRE_PROVED=true (CI sets it for master and for PRs into master),
+# any pending spec is an error: master is always fully proved, while other
+# branches may carry pending specs (CONTRIBUTING.md, "Proofs that lag").
 # Run from anywhere; `make lean` runs it after `lake build`.
 set -euo pipefail
 
@@ -104,5 +107,12 @@ while IFS= read -r f; do
   fi
 done < <(find "$lean_dir" -name '*.lean' -not -path '*/.lake/*' -not -name CheckAxioms.lean | sort)
 [ "$pending" = 1 ] || echo "  (none)"
+case "${LEAN_REQUIRE_PROVED:-}" in
+  true|1)
+    if [ "$pending" = 1 ]; then
+      echo "lean-check: pending specs are not allowed here (LEAN_REQUIRE_PROVED): master is always fully proved" >&2
+      fail=1
+    fi ;;
+esac
 
 [ "$fail" = 0 ] && echo "lean-check: OK" || { echo "lean-check: FAILED" >&2; exit 1; }
