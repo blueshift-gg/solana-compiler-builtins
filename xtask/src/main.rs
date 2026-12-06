@@ -1,8 +1,9 @@
 //! Developer tasks, run as `cargo xtask <task>` from the repository root.
 //! `cu-check` and `cu-diff`: see `cu.rs`; `proved-check`: see `proved.rs`;
-//! `difftest`: see `difftest.rs`;
+//! `difftest`: see `difftest.rs` (its coverage target: `coverage.rs`);
 //! `extract` and `cu-bounds`: see `extract.rs`.
 
+mod coverage;
 mod cu;
 mod difftest;
 mod elf;
@@ -37,7 +38,9 @@ proved-check: fail if a theorem listed in lean/proved.txt at <base-ref> is no lo
   listed in the working tree (compared by name; new entries do not count)
 
 difftest:
-  --cases N       generated cases (default 0 unless no other mode is given: 10000)
+  --cases N       generated cases (default 0 unless no other mode is given: 10000); with N > 0
+                  the coverage sweep runs first, and the run fails unless the generated cases
+                  cover every (opcode, edge class) pair of the target (see coverage.rs)
   --seed S        generator seed (default 1)
   --builtins      run every builtin scenario (+ memcpy's aborting calls, + F fuzz inputs, default 16) of the harness .so
   --regressions   run xtask/tests/regressions/**/*.json
@@ -246,6 +249,15 @@ fn difftest_main(root: &Path, args: &[String]) {
         }
     );
     let mut ok = true;
+    match coverage::check_opcode_set(root, &vm::loaders()) {
+        Ok(n) => println!(
+            "opcode set: {n} opcodes; lean/Sbpf/Isa.lean, the coverage target and the v3 verifier agree"
+        ),
+        Err(e) => {
+            println!("opcode set: MISMATCH\n  {}", e.replace('\n', "\n  "));
+            ok = false;
+        }
+    }
     if regressions {
         let s = difftest::regressions(&sbpf_run, &root.join("xtask/tests/regressions"));
         ok &= s.report("regressions");
@@ -253,8 +265,18 @@ fn difftest_main(root: &Path, args: &[String]) {
     if cases > 0 {
         let t = std::time::Instant::now();
         let s = difftest::random(&sbpf_run, cases, seed, jobs);
-        ok &= s.report(&format!("generated (seed {seed}, {:.1?})", t.elapsed()));
+        ok &= s.report(&format!(
+            "generated (seed {seed}, {} sweep + {cases} random, {:.1?})",
+            coverage::sweep_len(),
+            t.elapsed()
+        ));
         s.save_failures(&failures);
+        // The coverage gate: every target pair, from agreeing cases.
+        let gate = coverage::report("  coverage gate", &s.coverage);
+        println!("{gate}");
+        if !coverage::missing(&s.coverage).is_empty() {
+            ok = false;
+        }
     }
     if builtins {
         let (s, base_ok) = difftest::builtins(&sbpf_run, &so, &root.join("program-test/cu"), fuzz);

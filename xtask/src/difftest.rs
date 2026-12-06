@@ -25,6 +25,16 @@
 //! 996-1008). For the same reason, when the interpreter ran out of CUs, the
 //! JIT may report another non-syscall fault (one of those extra instructions
 //! faulted); that is tolerated and counted in the "review focus" line.
+//!
+//! Coverage (`crate::coverage`): each agreeing case reports the (opcode,
+//! edge class) pairs its VM trace exercised; disagreeing cases count for
+//! nothing. The generated phase (`random`) first runs the coverage sweep, one
+//! directed case per target pair, each of which must exercise its own pair,
+//! then the random cases. `xtask difftest` fails if the generated phase
+//! leaves a pair of `coverage::targets` uncovered, and checks at start that
+//! the target's opcode set is the model's (lean/Sbpf/Isa.lean) and the v3
+//! verifier's. To add a class, see the module doc of `coverage` or
+//! CONTRIBUTING.md, "difftest coverage".
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -42,6 +52,7 @@ use serde_json::{json, Value};
 use solana_sbpf::ebpf::{MM_HEAP_START, MM_INPUT_START, MM_STACK_START};
 
 use crate::{
+    coverage::{self, Pair},
     elf, extract, generate,
     vm::{self, Exe, Loaders, Mode, RegionSpec, VmRun},
 };
@@ -460,6 +471,9 @@ pub struct Checked {
     pub opcodes: BTreeSet<u8>,
     /// Review Focus counters (see `focus`).
     pub focus: BTreeMap<&'static str, u64>,
+    /// The coverage pairs the case exercised, if the model and the VM
+    /// agreed on it (empty otherwise; see `coverage`).
+    pub pairs: BTreeSet<Pair>,
 }
 
 /// Which Review Focus situations a reference run exercised (each counted once
@@ -572,12 +586,18 @@ pub fn check(model: &mut Model, prog: &Prog, case: &Case) -> Result<Checked, Str
         .filter_map(|e| prog.text.get(8 * e[11] as usize).copied())
         .collect();
     let focus = focus(prog, case, &r);
+    let pairs = if mismatch.is_none() && r.problems.is_empty() {
+        coverage::classify(prog, case, &r)
+    } else {
+        BTreeSet::new()
+    };
     Ok(Checked {
         mismatch,
         problems: r.problems,
         status: r.status,
         opcodes,
         focus,
+        pairs,
     })
 }
 
@@ -631,6 +651,10 @@ pub struct Stats {
     pub by_status: BTreeMap<String, u64>,
     pub opcodes: BTreeSet<u8>,
     pub focus: BTreeMap<&'static str, u64>,
+    /// Cases that exercised each coverage pair (agreeing cases only).
+    pub coverage: BTreeMap<Pair, u64>,
+    /// The pairs covered by cases other than the sweep's.
+    pub coverage_unswept: BTreeSet<Pair>,
     pub mismatches: Vec<(Case, String)>,
     pub problems: Vec<(String, String)>,
     pub errors: Vec<String>,
@@ -646,6 +670,12 @@ impl Stats {
                 self.opcodes.extend(c.opcodes);
                 for (k, v) in c.focus {
                     *self.focus.entry(k).or_default() += v;
+                }
+                for p in c.pairs {
+                    *self.coverage.entry(p).or_default() += 1;
+                    if kind != SWEEP {
+                        self.coverage_unswept.insert(p);
+                    }
                 }
                 if let Some(m) = c.mismatch {
                     self.mismatches.push((case.clone(), m));
@@ -664,6 +694,13 @@ impl Stats {
         println!("  by outcome:   {:?}", self.by_status);
         println!("  distinct opcodes executed: {}", self.opcodes.len());
         println!("  review focus (cases): {:?}", self.focus);
+        let total = coverage::targets().len();
+        let covered = total - coverage::missing(&self.coverage).len();
+        let unswept: BTreeMap<Pair, u64> = self.coverage_unswept.iter().map(|p| (*p, 1)).collect();
+        println!(
+            "  coverage: {covered}/{total} (opcode, class) pairs; without the sweep: {}/{total}",
+            total - coverage::missing(&unswept).len()
+        );
         for e in &self.errors {
             println!("  ERROR {e}");
         }
@@ -714,13 +751,22 @@ fn merge(into: &Mutex<Stats>, s: Stats) {
     for (k, v) in s.focus {
         *t.focus.entry(k).or_default() += v;
     }
+    for (k, v) in s.coverage {
+        *t.coverage.entry(k).or_default() += v;
+    }
+    t.coverage_unswept.extend(s.coverage_unswept);
     t.mismatches.extend(s.mismatches);
     t.problems.extend(s.problems);
     t.errors.extend(s.errors);
 }
 
-/// `cases` generated cases from `seed` on `jobs` threads.
+/// The generator kind of the coverage sweep's cases.
+pub const SWEEP: &str = "sweep";
+
+/// The coverage sweep (`coverage::sweep`, one case per target pair) and then
+/// `cases` generated cases from `seed`, on `jobs` threads.
 pub fn random(sbpf_run: &Path, cases: u64, seed: u64, jobs: usize) -> Stats {
+    let sweep = coverage::sweep_len();
     let next = Arc::new(AtomicU64::new(0));
     let total = Arc::new(Mutex::new(Stats::default()));
     std::thread::scope(|sc| {
@@ -729,14 +775,21 @@ pub fn random(sbpf_run: &Path, cases: u64, seed: u64, jobs: usize) -> Stats {
             let total = total.clone();
             sc.spawn(move || {
                 let loaders = vm::loaders();
+                let targets = coverage::targets();
                 let mut model = Model::spawn(sbpf_run).expect("sbpf-run");
                 let mut s = Stats::default();
                 loop {
-                    let i = next.fetch_add(1, Ordering::Relaxed);
-                    if i >= cases {
+                    let k = next.fetch_add(1, Ordering::Relaxed);
+                    if k >= sweep + cases {
                         break;
                     }
-                    match generate(seed, i, &loaders) {
+                    let i = k.wrapping_sub(sweep);
+                    let g = if k < sweep {
+                        coverage::sweep(seed, k, &loaders).map(|c| (c, SWEEP))
+                    } else {
+                        generate(seed, i, &loaders)
+                    };
+                    match g {
                         Ok((case, kind)) => {
                             let c = case_prog(&case, &loaders)
                                 .and_then(|p| check(&mut model, &p, &case));
@@ -744,7 +797,24 @@ pub fn random(sbpf_run: &Path, cases: u64, seed: u64, jobs: usize) -> Stats {
                                 // The model process may have died; restart it.
                                 model = Model::spawn(sbpf_run).expect("sbpf-run");
                             }
+                            // A sweep case must exercise its own pair (when it
+                            // agreed: a mismatch is reported as such).
+                            if let (true, Ok(ch)) = (k < sweep, &c) {
+                                let (row, class) = targets[k as usize];
+                                if ch.mismatch.is_none()
+                                    && ch.problems.is_empty()
+                                    && !ch.pairs.contains(&(row, class))
+                                {
+                                    s.errors.push(format!(
+                                        "{}: the sweep case for {row} {class} did not exercise it",
+                                        case.name
+                                    ));
+                                }
+                            }
                             s.add(&case, kind, c);
+                        }
+                        Err(e) if k < sweep => {
+                            s.errors.push(format!("s{seed}-sweep{k}: generator: {e}"))
                         }
                         Err(e) => s.errors.push(format!("s{seed}-i{i}: generator: {e}")),
                     }
