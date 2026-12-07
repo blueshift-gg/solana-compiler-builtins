@@ -9,7 +9,7 @@ This crate provides SVM-optimized implementations of compiler-generated operatio
 | Category | Symbols |
 | --- | --- |
 | Memory | `memcmp`, `bcmp`, `memcpy`, `memmove`, `memset` |
-| 128-bit integer arithmetic | `__multi3`, `__udivti3`, `__umodti3` |
+| 128-bit integer arithmetic | `__multi3`, `__udivti3`, `__umodti3`, `__divti3`, `__modti3` |
 | 64-bit floating-point arithmetic | `__adddf3`, `__subdf3`, `__negdf2`, `__muldf3`, `__divdf3` |
 | 64-bit floating-point conversions | `__floatundidf`, `__fixunsdfdi` |
 | 64-bit floating-point comparisons | `__gedf2`, `__gtdf2` |
@@ -20,7 +20,7 @@ Builtins are organized by category into separate files, one symbol per file:
 
 - **`src/mem/`**: Memory operations (`memcmp`, `bcmp`, `memcpy`, `memmove`, `memset`)
   - Shared helpers: `syscalls.rs` (Solana syscall definitions), `copy.rs` (copy utilities)
-- **`src/int/`**: 128-bit integer operations (`__multi3`, `__udivti3`, `__umodti3`)
+- **`src/int/`**: 128-bit integer operations (`__multi3`, `__udivti3`, `__umodti3`, `__divti3`, `__modti3`)
   - Shared helpers: `udivmod128.rs` (division and modulo implementation)
 - **`src/float/`**: 64-bit floating-point operations (`__adddf3`, `__subdf3`, `__negdf2`, `__muldf3`, `__divdf3`, `__floatundidf`, `__fixunsdfdi`, `__gedf2`, `__gtdf2`)
   - Shared helpers: `common.rs` (common float operations), `cmp.rs` (comparison operations)
@@ -41,7 +41,7 @@ Also run `make program-test-weak` to check the `weak-linkage` build.
 
 ## Proofs
 
-`lean/` proves in Lean 4 that the sBPF v3 bytecode of the canonical `program-test` build (pinned nightly, `sbpf-linker` 0.2.8, fat LTO, `codegen-units = 1`, overflow checks on) of `__multi3`, `__negdf2`, `memcpy`, `memmove`, `memset`, `memcmp`, `bcmp`, `__udivti3` and `__umodti3` meets its spec for every input that satisfies the spec's precondition. That covers the result, return to the caller, the calling convention and a compute-unit bound. The other float builtins have specs with proofs pending. The proofs rest on a trusted base: Lean's kernel with its three standard axioms; the Lean sBPF v3 model and syscall specs, which are differentially tested against `solana-sbpf` 0.23.0 and `solana-syscalls` 4.3.0 but not proved; the extraction of the bytes from the canonical build (pinned nightly and `sbpf-linker`; CI regenerates them and fails on a difference); and the specs themselves. The crate ships source, so the bytecode in your program comes from your build: built with another toolchain or other flags, it is not covered. Some preconditions are obligations on the caller, such as `memcpy`'s non-overlapping ranges: `dst == src` with `n > 2` aborts in the VM, although LLVM's `llvm.memcpy` contract allows equal pointers, so a program whose codegen emits `memcpy(p, p, n)` would abort. [CONTRIBUTING.md](CONTRIBUTING.md#proofs-lean) lists them, along with the proof workflow and how to pick up a pending proof.
+`lean/` proves in Lean 4 that the sBPF v3 bytecode of the canonical `program-test` build (pinned nightly, `sbpf-linker` 0.2.8, fat LTO, `codegen-units = 1`, overflow checks on) of `__multi3`, `__negdf2`, `memcpy`, `memmove`, `memset`, `memcmp`, `bcmp`, `__udivti3` and `__umodti3` meets its spec for every input that satisfies the spec's precondition. That covers the result, return to the caller, the calling convention and a compute-unit bound. The other float builtins, `__divti3` and `__modti3` have specs with proofs pending. The proofs rest on a trusted base: Lean's kernel with its three standard axioms; the Lean sBPF v3 model and syscall specs, which are differentially tested against `solana-sbpf` 0.23.0 and `solana-syscalls` 4.3.0 but not proved; the extraction of the bytes from the canonical build (pinned nightly and `sbpf-linker`; CI regenerates them and fails on a difference); and the specs themselves. The crate ships source, so the bytecode in your program comes from your build: built with another toolchain or other flags, it is not covered. Some preconditions are obligations on the caller, such as `memcpy`'s non-overlapping ranges: `dst == src` with `n > 2` aborts in the VM, although LLVM's `llvm.memcpy` contract allows equal pointers, so a program whose codegen emits `memcpy(p, p, n)` would abort. [CONTRIBUTING.md](CONTRIBUTING.md#proofs-lean) lists them, along with the proof workflow and how to pick up a pending proof.
 
 ## Overriding a builtin
 
