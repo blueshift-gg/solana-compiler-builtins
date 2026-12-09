@@ -4,11 +4,13 @@
 //! coverage gate) are `sbpf_lean_conformance` (the sbpf-lean dependency),
 //! `--builtins` is `difftest.rs`; `extract` and `cu-bounds`: see `extract.rs`;
 //! `proof-aid`: see `proof_aid.rs`.
+//! `libcall-probe`: see `libcall_probe.rs`.
 
 mod cu;
 mod difftest;
 mod extract;
 mod git;
+mod libcall_probe;
 mod libcalls;
 mod proof_aid;
 mod proved;
@@ -19,6 +21,7 @@ const USAGE: &str = "usage: xtask cu-check <base-ref>
        xtask cu-diff [--markdown] <base-ref> [name...]
        xtask proved-check <base-ref>
        xtask libcall-check
+       xtask libcall-probe
        xtask difftest [--cases N] [--seed S] [--jobs J] [--builtins] [--fuzz F]
                       [--regressions] [--require-jit] [--sbpf-run PATH] [--so PATH]
        xtask extract [--verify] [--so PATH] [--out DIR] [--sbpf-check PATH]
@@ -42,6 +45,10 @@ proved-check: fail if a theorem listed in lean/proved.txt at <base-ref> is no lo
 libcall-check: fail unless every function src/ exports (no_mangle) is a program-test
   builtin and back, and each has a Verified theorem at its extracted entry
   (lean/CuBound.lean's specOf) that lean/proved.txt lists (see libcalls.rs)
+
+libcall-probe: fail unless the libcalls the probe crate (libcall-probe/, built by
+  `make libcall-probe`) calls are exactly the entries of docs/libcalls.md, less those
+  marked `(not emitted)` (see libcall_probe.rs)
 
 difftest:
   --cases N       generated cases (default 0 unless no other mode is given: 10000); with N > 0
@@ -90,6 +97,7 @@ fn main() {
         Some("cu-diff") => cu_diff_main(&root, &args[1..]),
         Some("proved-check") => proved_check_main(&root, &args[1..]),
         Some("libcall-check") => libcall_check_main(&root, &args[1..]),
+        Some("libcall-probe") => libcall_probe_main(&root, &args[1..]),
         Some("difftest") => difftest_main(&root, &args[1..]),
         Some("extract") => extract_main(&root, &args[1..]),
         Some("cu-bounds") => cu_bounds_main(&root, &args[1..]),
@@ -158,6 +166,20 @@ fn libcall_check_main(root: &Path, args: &[String]) {
         Ok(false) => std::process::exit(1),
         Err(e) => {
             eprintln!("libcall-check: {e}");
+            std::process::exit(2)
+        }
+    }
+}
+
+fn libcall_probe_main(root: &Path, args: &[String]) {
+    if !args.is_empty() {
+        usage_exit("libcall-probe takes no arguments")
+    }
+    match libcall_probe::check_main(root) {
+        Ok(true) => {}
+        Ok(false) => std::process::exit(1),
+        Err(e) => {
+            eprintln!("libcall-probe: {e}");
             std::process::exit(2)
         }
     }

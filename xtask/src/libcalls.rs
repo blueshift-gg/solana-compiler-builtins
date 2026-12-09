@@ -34,19 +34,36 @@ pub const CU_BOUND: &str = "lean/CuBound.lean";
 /// The libcall list, relative to the repository root.
 pub const LIST: &str = "docs/libcalls.md";
 
+/// An entry `- [x] `sym`...` or `- [ ] `sym`...` of the libcall list: the symbol
+/// with the leading `__` stripped, whether it is checked, and the text after the
+/// symbol.
+fn entry(line: &str) -> Option<(String, bool, &str)> {
+    let (done, rest) = if let Some(r) = line.strip_prefix("- [x] `") {
+        (true, r)
+    } else {
+        (false, line.strip_prefix("- [ ] `")?)
+    };
+    let (sym, after) = rest.split_once('`')?;
+    Some((sym.trim_start_matches("__").to_string(), done, after))
+}
+
 /// The `- [x] `sym`` (true) and `- [ ] `sym`` (false) entries of the libcall list,
 /// with the leading `__` stripped.
 pub fn list(text: &str) -> Vec<(String, bool)> {
     text.lines()
-        .filter_map(|l| {
-            let (done, rest) = if let Some(r) = l.strip_prefix("- [x] `") {
-                (true, r)
-            } else {
-                (false, l.strip_prefix("- [ ] `")?)
-            };
-            let sym = rest.split('`').next()?;
-            Some((sym.trim_start_matches("__").to_string(), done))
-        })
+        .filter_map(entry)
+        .map(|(sym, done, _)| (sym, done))
+        .collect()
+}
+
+/// The entries marked `(not emitted)` right after the symbol
+/// (`- [x] `bcmp` (not emitted): ...`): exported, but the canonical toolchain
+/// never calls them (`libcall-probe` checks both ways), leading `__` stripped.
+pub fn not_emitted(text: &str) -> BTreeSet<String> {
+    text.lines()
+        .filter_map(entry)
+        .filter(|(_, _, after)| after.starts_with(" (not emitted)"))
+        .map(|(sym, _, _)| sym)
         .collect()
 }
 
@@ -264,6 +281,17 @@ mod tests {
             list_problems(&l, &set(&["multi3", "memcpy", "divti3"])).len(),
             1
         );
+        let marked = "- [x] `bcmp` (not emitted): no\n- [x] `__negdf2` (not emitted)\n\
+                      - [ ] `cbrt` (resolves upstream; not emitted elsewhere)\n";
+        assert_eq!(
+            list(marked),
+            [
+                ("bcmp".into(), true),
+                ("negdf2".into(), true),
+                ("cbrt".into(), false)
+            ]
+        );
+        assert_eq!(not_emitted(marked), set(&["bcmp", "negdf2"]));
         let dup = list("- [x] `memcpy`\n- [ ] `memcpy`\n");
         assert_eq!(list_problems(&dup, &set(&["memcpy"])).len(), 1);
     }

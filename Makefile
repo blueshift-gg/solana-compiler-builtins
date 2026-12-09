@@ -1,6 +1,6 @@
 NIGHTLY_TOOLCHAIN := nightly-2026-11-24
 
-.PHONY: nightly-version format clippy program-test cu-bless fuzz float-model cu-diff cu-check proved-check libcall-check xtask-test program-test-weak fingerprint fingerprint-check lean difftest extract extract-verify cu-bounds proof-aid
+.PHONY: nightly-version format clippy program-test cu-bless fuzz float-model cu-diff cu-check proved-check libcall-check libcall-probe xtask-test program-test-weak fingerprint fingerprint-check lean difftest extract extract-verify cu-bounds proof-aid
 
 nightly-version:
 	@echo $(NIGHTLY_TOOLCHAIN)
@@ -25,6 +25,7 @@ format:
 	@cargo +$(NIGHTLY_TOOLCHAIN) fmt --all -- --check
 	@cd program-test && cargo +$(NIGHTLY_TOOLCHAIN) fmt -- --check
 	@cd xtask && cargo +$(NIGHTLY_TOOLCHAIN) fmt -- --check
+	@cd libcall-probe && cargo +$(NIGHTLY_TOOLCHAIN) fmt -- --check
 
 clippy:
 	@cargo +$(NIGHTLY_TOOLCHAIN) clippy --all --all-features --all-targets -- -D warnings
@@ -78,6 +79,14 @@ proved-check:
 # pending spec: an error only with LEAN_REQUIRE_PROVED); see xtask/src/libcalls.rs.
 libcall-check:
 	@cargo xtask libcall-check
+
+# Build the probe crate (libcall-probe/: every primitive integer, float and memory
+# operation) with the canonical toolchain and fail unless the libcalls it calls are
+# exactly the entries of docs/libcalls.md; see xtask/src/libcall_probe.rs.
+libcall-probe:
+	$(call check_linker,warn)
+	@cd libcall-probe && cargo +$(NIGHTLY_TOOLCHAIN) build-bpf --locked
+	@cargo xtask libcall-probe
 
 # xtask's unit tests (stable Rust, like `cargo xtask`).
 xtask-test:

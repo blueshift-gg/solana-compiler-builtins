@@ -7,6 +7,8 @@ deploy
 *.sh
 .npmrc
 program-test/target
+libcall-probe/target
+!libcall-probe/Cargo.lock
 !program-test/Cargo.lock
 !xtask/Cargo.lock
 xtask/target

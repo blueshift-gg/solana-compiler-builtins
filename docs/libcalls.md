@@ -3,8 +3,13 @@
 Every libcall a Rust program built for sBPF v3 can call with the canonical toolchain
 (`nightly-2026-11-24`, LLVM 23.1.6; `sbpf-linker` 0.2.8; target `bpfel-unknown-none`,
 `--bpf-allows-libcalls`, fat LTO, `codegen-units = 1`, overflow checks on). The list
-comes from a probe crate of about 600 functions covering every primitive integer, float
-and memory operation; the symbols are the same at `opt-level` 3, `s` and `z`.
+is checked in CI: `make libcall-probe` builds [`libcall-probe/`](../libcall-probe/src/lib.rs),
+a crate of about 1300 functions, one per primitive integer, float and memory
+operation, collects every libcall it calls, and fails unless that set is exactly this
+list. An entry marked `(not emitted)` is exported but never called by this toolchain.
+After a toolchain bump, `make libcall-probe` lists what changed. The symbols are the
+same at `opt-level` 3, `s` and `z` (`CARGO_PROFILE_RELEASE_OPT_LEVEL=s make
+libcall-probe`).
 
 A checked box is a libcall this crate exports and proves: `make libcall-check` fails
 unless the checked boxes are exactly the functions `src/` exports, each with a `Verified`
@@ -12,8 +17,8 @@ theorem at its extracted entry listed in `lean/proved.txt`. An unchecked box is 
 A codegen libcall that no crate in the link defines fails to link (`Symbol X is
 missing`): fat LTO drops the upstream `compiler_builtins` definitions before the
 linker sees the call, so the unchecked codegen libcalls are not available at all today.
-The ones called directly in IR (`memcmp`, `cbrt`, `cbrtf`) resolve from unverified
-upstream code when no strong definition is linked.
+The ones called directly in IR (`memcmp`, `cbrt`, `cbrtf`, `fdim`, `fdimf`) resolve
+from unverified upstream code when no strong definition is linked.
 
 ## Memory
 
@@ -21,7 +26,7 @@ upstream code when no strong definition is linked.
 - [x] `memmove`: `ptr::copy`, `copy_within`
 - [x] `memset`: `write_bytes`, `fill`, large zeroing
 - [x] `memcmp`: slice and `str` `==`, slice `cmp`
-- [x] `bcmp`: not emitted by this toolchain
+- [x] `bcmp` (not emitted): exported for other toolchains
 
 ## 128-bit integers
 
@@ -40,7 +45,7 @@ not a libcall.
 - [x] `__subdf3`: `-`
 - [x] `__muldf3`: `*`
 - [x] `__divdf3`: `/`, `recip`
-- [x] `__negdf2`: not emitted (negation is a sign-bit xor)
+- [x] `__negdf2` (not emitted): negation is a sign-bit xor
 - [ ] `__powidf2`: `powi`
 - [ ] `fmod`: `%`, `rem_euclid`
 - [ ] `fma`: `mul_add`
@@ -55,6 +60,7 @@ not a libcall.
 - [ ] `fminimum`: `minimum`
 - [ ] `fmaximum`: `maximum`
 - [ ] `cbrt`: `cbrt` (resolves from upstream libm today)
+- [ ] `fdim`: `abs_sub` (deprecated; resolves from upstream libm today)
 
 ## f64 comparison
 
@@ -108,6 +114,7 @@ not a libcall.
 - [ ] `fminimumf`
 - [ ] `fmaximumf`
 - [ ] `cbrtf` (resolves from upstream libm today)
+- [ ] `fdimf` (resolves from upstream libm today)
 - [ ] `__gesf2`
 - [ ] `__gtsf2`
 - [ ] `__ltsf2`
