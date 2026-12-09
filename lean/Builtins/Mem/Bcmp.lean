@@ -9,7 +9,8 @@ import Builtins.Mem.Bcmp.Spec
 /-!
 # `bcmp` (`src/mem/bcmp.rs`)
 
-`bcmp` calls `memcmp`, which is inlined: its 83 slots from its entry are
+`bcmp` and `memcmp` both inline `memcmp`'s body (`compare` in `src/mem/memcmp.rs`;
+`memcmp` itself is `#[inline(never)]`): its 83 slots from its entry are
 byte-identical to `memcmp`'s (checked below; the jumps are relative and the syscall is
 called by hash), so the proof scripts of `memcmpSpec` run unchanged at the other
 entry. `bcmpSpec` adds what callers of `bcmp` use: the `i32`

@@ -10,6 +10,7 @@ pub const INLINE_MEMSET_THRESHOLD: usize = 2;
 
 #[cfg(target_arch = "bpf")]
 #[cfg_attr(feature = "weak-linkage", linkage = "weak_odr")]
+#[inline(never)]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn memset(s: *mut c_void, c: i32, n: usize) -> *mut c_void {
     let s_u8 = s.cast::<u8>();

@@ -1,4 +1,5 @@
 #[cfg_attr(feature = "weak-linkage", linkage = "weak_odr")]
+#[inline(never)]
 #[cfg_attr(target_arch = "bpf", unsafe(no_mangle))]
 pub extern "C" fn __floatundidf(i: u64) -> f64 {
     let significand_bits: u32 = 52;

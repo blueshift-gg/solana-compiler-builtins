@@ -10,8 +10,17 @@ pub const INLINE_MEMCMP_THRESHOLD: usize = 32;
 
 #[cfg(target_arch = "bpf")]
 #[cfg_attr(feature = "weak-linkage", linkage = "weak_odr")]
+#[inline(never)]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn memcmp(a: *const c_void, b: *const c_void, n: usize) -> i32 {
+    compare(a, b, n)
+}
+
+/// `memcmp`'s body, inlined into both `memcmp` and `bcmp` so that each export is a
+/// standalone copy (`bcmp` does not call `memcmp`; their bytes are identical).
+#[cfg(target_arch = "bpf")]
+#[inline(always)]
+pub(super) unsafe fn compare(a: *const c_void, b: *const c_void, n: usize) -> i32 {
     let a = a.cast::<u8>();
     let b = b.cast::<u8>();
 

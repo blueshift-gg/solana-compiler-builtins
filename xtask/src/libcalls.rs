@@ -89,26 +89,30 @@ pub fn list_problems(list: &[(String, bool)], exported: &BTreeSet<String>) -> Ve
     p
 }
 
-/// The exported names (leading `__` stripped) of a Rust source: the `fn` that
-/// follows each attribute line mentioning `no_mangle`.
-pub fn exports(src: &str) -> Vec<String> {
+/// The exported functions of a Rust source: the `fn` that follows each attribute
+/// line mentioning `no_mangle`, with its name (leading `__` stripped) and whether
+/// its attributes (the `#[...]` and `///` lines just above it) include
+/// `inline(never)`.
+pub fn exports(src: &str) -> Vec<(String, bool)> {
     let mut out = Vec::new();
-    let mut pending = false;
+    let (mut pending, mut never) = (false, false);
     for line in src.lines() {
         let t = line.trim_start();
-        if t.starts_with("#[") && t.contains("no_mangle") {
-            pending = true;
-        } else if let Some(rest) = t
-            .split("fn ")
-            .nth(1)
-            .filter(|_| pending && !t.starts_with("//"))
-        {
+        if t.starts_with("//") {
+            continue;
+        }
+        if t.starts_with("#[") {
+            pending |= t.contains("no_mangle");
+            never |= t.contains("inline(never)");
+        } else if let Some(rest) = t.split("fn ").nth(1).filter(|_| pending) {
             let name: String = rest
                 .chars()
                 .take_while(|c| c.is_alphanumeric() || *c == '_')
                 .collect();
-            out.push(name.trim_start_matches("__").to_string());
-            pending = false;
+            out.push((name.trim_start_matches("__").to_string(), never));
+            (pending, never) = (false, false);
+        } else {
+            (pending, never) = (false, false);
         }
     }
     out
@@ -180,8 +184,18 @@ pub fn check_main(root: &Path) -> Result<bool, String> {
     let mut files = Vec::new();
     rust_files(&root.join("src"), &mut files)?;
     let mut exported = BTreeSet::new();
+    let mut inlinable = Vec::new();
     for f in &files {
-        exported.extend(exports(&read(f)?));
+        for (name, never) in exports(&read(f)?) {
+            if !never {
+                inlinable.push(format!(
+                    "{name}: exported by {} without #[inline(never)] (LTO could inline an \
+                     unproved copy into its callers)",
+                    f.strip_prefix(root).unwrap_or(f).display()
+                ));
+            }
+            exported.insert(name);
+        }
     }
     let registry: BTreeSet<String> = program_test::registry::BUILTINS
         .iter()
@@ -190,6 +204,7 @@ pub fn check_main(root: &Path) -> Result<bool, String> {
     let spec = spec_of(&read(&root.join(CU_BOUND))?);
     let listed = proved::names(&read(&root.join(proved::FILE))?);
     let (mut p, pending) = problems(&exported, &registry, &spec, &listed);
+    p.extend(inlinable);
     let todo = list(&read(&root.join(LIST))?);
     p.extend(list_problems(&todo, &exported));
     let strict = matches!(
@@ -231,10 +246,31 @@ mod tests {
 
     #[test]
     fn exports_follow_no_mangle() {
-        let src = "#[unsafe(no_mangle)]\npub extern \"C\" fn __multi3(a: u128) -> u128 {}\n\
+        let src = "#[inline(never)]\n#[unsafe(no_mangle)]\npub extern \"C\" fn __multi3(a: u128) -> u128 {}\n\
                    fn helper() {}\n#[cfg_attr(target_arch = \"bpf\", unsafe(no_mangle))]\n\
                    pub unsafe extern \"C\" fn memcpy(d: *mut u8) {}\n";
-        assert_eq!(exports(src), ["multi3", "memcpy"]);
+        assert_eq!(
+            exports(src),
+            [("multi3".to_string(), true), ("memcpy".to_string(), false)]
+        );
+    }
+
+    #[test]
+    fn inline_never_is_per_function() {
+        // The attribute must be on the export itself: one on an earlier function, or
+        // separated from the export by other code, does not count.
+        let src = "#[inline(never)]\nfn helper() {}\n#[unsafe(no_mangle)]\nfn __a() {}\n\
+                   #[inline(never)]\nconst X: u8 = 0;\n#[unsafe(no_mangle)]\nfn __b() {}\n\
+                   #[cfg(target_arch = \"bpf\")]\n/// doc\n#[inline(never)]\n\
+                   #[cfg_attr(feature = \"weak-linkage\", linkage = \"weak_odr\")]\n\
+                   #[cfg_attr(target_arch = \"bpf\", unsafe(no_mangle))]\nfn __c() {}\n\
+                   #[inline(always)]\n#[unsafe(no_mangle)]\nfn d() {}\n";
+        let e = exports(src);
+        let names: Vec<_> = e.iter().map(|x| (x.0.as_str(), x.1)).collect();
+        assert_eq!(
+            names,
+            [("a", false), ("b", false), ("c", true), ("d", false)]
+        );
     }
 
     #[test]

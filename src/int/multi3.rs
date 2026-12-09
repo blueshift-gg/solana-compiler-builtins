@@ -1,5 +1,6 @@
 #[cfg(target_arch = "bpf")]
 #[cfg_attr(feature = "weak-linkage", linkage = "weak_odr")]
+#[inline(never)]
 #[unsafe(no_mangle)]
 pub unsafe fn __multi3(a: i128, b: i128) -> i128 {
     const HALF_BITS: u32 = 32;
