@@ -3,11 +3,6 @@ name: Nightly fuzz
 # Long randomized runs with a fresh seed each night. Scheduled workflows run
 # only from the default branch. A failure's seed and repro command are in the
 # job summary (CONTRIBUTING.md, "Nightly fuzzing").
-# sbpf-lean (lean/lakefile.toml, xtask/Cargo.toml) is a private repository for
-# now: every job that checks out this repository lets git (Lake, and Cargo via
-# CARGO_NET_GIT_FETCH_WITH_CLI) fetch it with the SBPF_LEAN_TOKEN secret, a
-# token with read access to blueshift-gg/sbpf-lean.
-
 on:
   schedule:
     - cron: "17 3 * * *"
@@ -26,7 +21,6 @@ permissions:
   contents: read
 
 env:
-  CARGO_NET_GIT_FETCH_WITH_CLI: true
   CARGO_TERM_COLOR: always
   INPUT_SCALE: ${{ inputs.scale }}
   INPUT_SEED: ${{ inputs.seed }}
@@ -41,8 +35,6 @@ jobs:
       RUST_LOG: error
     steps:
       - uses: actions/checkout@v6
-      - name: Access sbpf-lean
-        run: git config --global url."https://x-access-token:${{ secrets.SBPF_LEAN_TOKEN }}@github.com/blueshift-gg/sbpf-lean".insteadOf "https://github.com/blueshift-gg/sbpf-lean"
       - uses: actions/cache@v5
         with:
           path: |
@@ -89,8 +81,6 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v6
-      - name: Access sbpf-lean
-        run: git config --global url."https://x-access-token:${{ secrets.SBPF_LEAN_TOKEN }}@github.com/blueshift-gg/sbpf-lean".insteadOf "https://github.com/blueshift-gg/sbpf-lean"
       - uses: actions/cache@v5
         with:
           path: |
@@ -133,8 +123,6 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v6
-      - name: Access sbpf-lean
-        run: git config --global url."https://x-access-token:${{ secrets.SBPF_LEAN_TOKEN }}@github.com/blueshift-gg/sbpf-lean".insteadOf "https://github.com/blueshift-gg/sbpf-lean"
       - name: Get nightly toolchain version
         id: nightly
         run: echo "version=$(make nightly-version)" >> "$GITHUB_OUTPUT"
