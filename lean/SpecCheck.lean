@@ -865,6 +865,11 @@ def main (args : List String) : IO UInt32 := do
   let (only, rest) := match args with
     | "--only" :: names :: rest => (some (names.splitOn ","), rest)
     | _ => (none, args)
+  -- Every builtin the extraction knows must have a target here (as in lean/CuBound.lean).
+  for b in Builtins.Generated.builtins do
+    unless targets.any (·.name == b) do
+      IO.eprintln s!"spec-check: no target for builtin {b} (add it to `targets` in lean/SpecCheck.lean)"
+      return 2
   let n? := rest[0]? >>= String.toNat?
   let seed := (rest[1]? >>= String.toNat?).getD 0x5bec
   let mut g : Rng := ⟨seed.toUInt64⟩
