@@ -85,10 +85,6 @@ jobs:
           RUST_LOG: error
       - name: Build with weak linkage
         run: make program-test-weak
-      # docs/libcalls.md is every libcall this toolchain emits, and only those
-      # (libcall-probe/, xtask/src/libcall_probe.rs).
-      - name: Libcall list matches the toolchain
-        run: make libcall-probe
 
   lean:
     name: Lean proofs
@@ -220,6 +216,10 @@ jobs:
           path: lean/Builtins/Generated
       - name: Builtin entries (model vs VM, expected results)
         run: make extract-verify
+      # docs/libcalls.md is every libcall this toolchain emits, and only those
+      # (libcall-probe/, xtask/src/libcall_probe.rs).
+      - name: Libcall list matches the toolchain
+        run: make libcall-probe
 
   xtask:
     name: xtask tests
