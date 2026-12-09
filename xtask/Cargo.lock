@@ -1390,13 +1390,19 @@ name = "sbpf-lean-conformance"
 version = "0.1.0"
 dependencies = [
  "libsecp256k1",
+ "num-bigint",
  "serde",
  "serde_json",
  "solana-account",
+ "solana-account-info",
+ "solana-big-mod-exp",
  "solana-bls12-381-syscall",
  "solana-bn254",
+ "solana-cpi",
  "solana-curve25519",
+ "solana-instruction",
  "solana-poseidon",
+ "solana-program-entrypoint",
  "solana-program-runtime",
  "solana-pubkey",
  "solana-sbpf",
@@ -1405,6 +1411,7 @@ dependencies = [
  "solana-svm-feature-set",
  "solana-svm-log-collector",
  "solana-syscalls",
+ "solana-system-interface",
  "solana-transaction-context",
 ]
 
