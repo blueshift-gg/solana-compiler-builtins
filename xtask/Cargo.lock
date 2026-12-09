@@ -1388,7 +1388,7 @@ dependencies = [
 [[package]]
 name = "sbpf-lean-conformance"
 version = "0.1.0"
-source = "git+https://github.com/blueshift-gg/sbpf-lean?rev=72102d590f1b8d5d27333176f802456fc9441fb9#72102d590f1b8d5d27333176f802456fc9441fb9"
+source = "git+https://github.com/blueshift-gg/sbpf-lean?rev=0f40c726c48567943f3f8cb99aef4e0dbc3ca6cf#0f40c726c48567943f3f8cb99aef4e0dbc3ca6cf"
 dependencies = [
  "libsecp256k1",
  "num-bigint",

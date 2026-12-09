@@ -7,7 +7,7 @@ defaultTargets = ["Builtins", "Ieee754", "sbpf-check", "proof-aid"]
 [[require]]
 name = "sbpf-lean"
 git = "https://github.com/blueshift-gg/sbpf-lean"
-rev = "72102d590f1b8d5d27333176f802456fc9441fb9"
+rev = "0f40c726c48567943f3f8cb99aef4e0dbc3ca6cf"
 
 [[lean_lib]]
 name = "Builtins"
