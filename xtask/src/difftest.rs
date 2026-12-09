@@ -49,6 +49,7 @@ pub fn harness_case(name: String, entry: u64, data: &[u8]) -> Case {
         regs,
         regions,
         full_mem: false,
+        env: Default::default(),
     }
 }
 

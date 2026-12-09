@@ -1155,6 +1155,7 @@ pub fn verify(so: &Path, out: &Path, exe: &Path) -> Result<(), String> {
                 regs,
                 regions: regions_of(&c),
                 full_mem: false,
+                env: Default::default(),
             };
             let r = difftest::reference(&prog, &case);
             let mut check: Vec<(u64, u64)> = difftest::check_ranges(&prog, &case, &r.run);
