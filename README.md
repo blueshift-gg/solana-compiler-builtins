@@ -14,6 +14,8 @@ This crate provides SVM-optimized implementations of compiler-generated operatio
 | 64-bit floating-point conversions | `__floatundidf`, `__fixunsdfdi` |
 | 64-bit floating-point comparisons | `__gedf2`, `__gtdf2` |
 
+Each is proved in Lean against its compiled bytecode (see [Proofs](#proofs)). [docs/libcalls.md](docs/libcalls.md) lists every libcall the toolchain can emit for sBPF v3, proved or still to do.
+
 ## Layout
 
 Builtins are organized by category into separate files, one symbol per file:

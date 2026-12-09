@@ -14,6 +14,9 @@
 //!    Unlisted theorems may use `sorry`, so without this link a new libcall would
 //!    pass CI with an unproved spec.
 //!
+//! It also keeps `docs/libcalls.md`, the list of every libcall the toolchain can emit,
+//! in step: its checked boxes must be exactly the exports.
+//!
 //! Link 3 is an error only with `LEAN_REQUIRE_PROVED` (CI sets it for master and for
 //! PRs into master, as for `lean-check.sh`); elsewhere a builtin may carry a pending
 //! spec (CONTRIBUTING.md, "Proofs that lag"), which is reported but passes.
@@ -27,6 +30,47 @@ use crate::proved;
 
 /// The `specOf` table of `lean/CuBound.lean`, relative to the repository root.
 pub const CU_BOUND: &str = "lean/CuBound.lean";
+
+/// The libcall list, relative to the repository root.
+pub const LIST: &str = "docs/libcalls.md";
+
+/// The `- [x] `sym`` (true) and `- [ ] `sym`` (false) entries of the libcall list,
+/// with the leading `__` stripped.
+pub fn list(text: &str) -> Vec<(String, bool)> {
+    text.lines()
+        .filter_map(|l| {
+            let (done, rest) = if let Some(r) = l.strip_prefix("- [x] `") {
+                (true, r)
+            } else {
+                (false, l.strip_prefix("- [ ] `")?)
+            };
+            let sym = rest.split('`').next()?;
+            Some((sym.trim_start_matches("__").to_string(), done))
+        })
+        .collect()
+}
+
+/// Problems with the libcall list: a symbol listed twice, or a checked set that is
+/// not the exported set.
+pub fn list_problems(list: &[(String, bool)], exported: &BTreeSet<String>) -> Vec<String> {
+    let mut p = Vec::new();
+    let mut seen = BTreeSet::new();
+    for (n, _) in list {
+        if !seen.insert(n) {
+            p.push(format!("{n}: listed twice in {LIST}"));
+        }
+    }
+    let checked: BTreeSet<String> = list.iter().filter(|e| e.1).map(|e| e.0.clone()).collect();
+    for n in exported.difference(&checked) {
+        p.push(format!("{n}: exported but not a checked box in {LIST}"));
+    }
+    for n in checked.difference(exported) {
+        p.push(format!(
+            "{n}: a checked box in {LIST} that src/ does not export"
+        ));
+    }
+    p
+}
 
 /// The exported names (leading `__` stripped) of a Rust source: the `fn` that
 /// follows each attribute line mentioning `no_mangle`.
@@ -128,7 +172,9 @@ pub fn check_main(root: &Path) -> Result<bool, String> {
         .collect();
     let spec = spec_of(&read(&root.join(CU_BOUND))?);
     let listed = proved::names(&read(&root.join(proved::FILE))?);
-    let (p, pending) = problems(&exported, &registry, &spec, &listed);
+    let (mut p, pending) = problems(&exported, &registry, &spec, &listed);
+    let todo = list(&read(&root.join(LIST))?);
+    p.extend(list_problems(&todo, &exported));
     let strict = matches!(
         std::env::var("LEAN_REQUIRE_PROVED").as_deref(),
         Ok("true" | "1")
@@ -148,9 +194,10 @@ pub fn check_main(root: &Path) -> Result<bool, String> {
     }
     if p.is_empty() && (pending.is_empty() || !strict) {
         println!(
-            "{} libcalls: exported, registered, Verified at their entry, {} listed as proved",
+            "{} libcalls: exported, registered, Verified at their entry, {} listed as proved; {} to do in {LIST}",
             registry.len(),
-            registry.len() - pending.len()
+            registry.len() - pending.len(),
+            todo.iter().filter(|e| !e.1).count()
         );
         return Ok(true);
     }
@@ -198,5 +245,26 @@ mod tests {
         // no spec; a spec not listed as proved is pending
         assert_eq!(count(&["a"], &["a"], &BTreeMap::new(), &proved), (1, 0));
         assert_eq!(count(&["a"], &["a"], &spec, &set(&[])), (0, 1));
+    }
+
+    #[test]
+    fn list_matches_exports() {
+        let l = list("# h\n- [x] `__multi3`: mul\n- [ ] `__divti3`\n- [x] `memcpy`\ntext `x`\n");
+        assert_eq!(
+            l,
+            [
+                ("multi3".into(), true),
+                ("divti3".into(), false),
+                ("memcpy".into(), true)
+            ]
+        );
+        assert!(list_problems(&l, &set(&["multi3", "memcpy"])).is_empty());
+        assert_eq!(list_problems(&l, &set(&["multi3"])).len(), 1);
+        assert_eq!(
+            list_problems(&l, &set(&["multi3", "memcpy", "divti3"])).len(),
+            1
+        );
+        let dup = list("- [x] `memcpy`\n- [ ] `memcpy`\n");
+        assert_eq!(list_problems(&dup, &set(&["memcpy"])).len(), 1);
     }
 }
