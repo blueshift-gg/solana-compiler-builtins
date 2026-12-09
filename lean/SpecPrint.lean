@@ -179,7 +179,7 @@ def serConst (c : ConstantInfo) : MetaM String := do
   | .axiomInfo _ => return s!"axiom {head}"
   | .quotInfo _ => return s!"quot {head}"
 
-/-- Constants named in `s` (a rendering): read back from the terms instead. -/
+/-- The constants the terms `es` mention. -/
 def usedConsts (es : List Expr) : NameSet :=
   es.foldl (fun acc e => e.getUsedConstants.foldl NameSet.insert acc) {}
 
