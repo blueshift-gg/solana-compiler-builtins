@@ -4,7 +4,7 @@
 //! `difftest`: the generic modes (regressions, generated cases and their
 //! coverage gate) are `sbpf_lean_conformance` (the sbpf-lean dependency),
 //! `--builtins` is `difftest.rs`; `extract` and `cu-bounds`: see `extract.rs`;
-//! `proof-aid`: see `proof_aid.rs`.
+//! `proof-aid`: see `proof_aid.rs`; `verify-so`: see `verify_so.rs`.
 //! `libcall-probe`: see `libcall_probe.rs`.
 
 mod cu;
@@ -16,6 +16,7 @@ mod libcalls;
 mod proof_aid;
 mod proved;
 mod specs;
+mod verify_so;
 
 use std::path::{Path, PathBuf};
 
@@ -30,6 +31,7 @@ const USAGE: &str = "usage: xtask cu-check <base-ref>
        xtask extract [--verify] [--so PATH] [--out DIR] [--sbpf-check PATH]
        xtask cu-bounds [--cu-bound PATH]
        xtask proof-aid <cfg|worst> ...
+       xtask verify-so [--all] [--proved DIR] <program.so>
 
 cu-check: fail if a CU baseline (program-test/cu/*.txt) of the working tree is worse
   than at <base-ref>: a scenario's CU rose, a scenario is missing (renamed or removed),
@@ -87,7 +89,15 @@ cu-bounds: every builtin's spec CU bound (lean/CuBound.lean) against its CU on e
 proof-aid: build and run `lake exe proof-aid` (lean/ProofAid.lean) from the repository
   root: CFG and cut points, worst-input search (see
   CONTRIBUTING.md, \"Repairing proofs after a bytecode change\"); `--diff REV` with a
-  commit uses that commit's lean/Builtins/Generated/";
+  commit uses that commit's lean/Builtins/Generated/
+
+verify-so: find each libcall's proved body (lean/Builtins/Generated) in an sBPF v3
+  program and report it as proved (a function there is the proved bytes, its calls
+  landing on the proved callees), absent, or DIFFERENT (a function resembles it but
+  is not it: fails); warns on a memory syscall outside every proved body (see
+  verify_so.rs for the matching and its limits)
+  --all           also fail if a libcall is absent (a build that exports them all)
+  --proved DIR    the proved text and entries (default lean/Builtins/Generated)";
 
 fn usage_exit(msg: &str) -> ! {
     eprintln!("{msg}\n{USAGE}");
@@ -110,6 +120,7 @@ fn main() {
         Some("difftest") => difftest_main(&root, &args[1..]),
         Some("extract") => extract_main(&root, &args[1..]),
         Some("cu-bounds") => cu_bounds_main(&root, &args[1..]),
+        Some("verify-so") => verify_so_main(&root, &args[1..]),
         Some("proof-aid") => match proof_aid::run(&root, &args[1..]) {
             Ok(code) => std::process::exit(code),
             Err(e) => {
@@ -204,6 +215,36 @@ fn libcall_probe_main(root: &Path, args: &[String]) {
         Ok(false) => std::process::exit(1),
         Err(e) => {
             eprintln!("libcall-probe: {e}");
+            std::process::exit(2)
+        }
+    }
+}
+
+fn verify_so_main(root: &Path, args: &[String]) {
+    let mut all = false;
+    let mut proved = root.join("lean/Builtins/Generated");
+    let mut so = None;
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "--all" => all = true,
+            "--proved" => {
+                proved = PathBuf::from(
+                    it.next()
+                        .unwrap_or_else(|| usage_exit("--proved needs a value")),
+                )
+            }
+            _ if a.starts_with('-') => usage_exit(&format!("unknown argument {a}")),
+            _ if so.is_none() => so = Some(PathBuf::from(a)),
+            _ => usage_exit("verify-so takes one .so"),
+        }
+    }
+    let so = so.unwrap_or_else(|| usage_exit("verify-so needs a .so"));
+    match verify_so::main(&so, &proved, all) {
+        Ok(true) => {}
+        Ok(false) => std::process::exit(1),
+        Err(e) => {
+            eprintln!("verify-so: {e}");
             std::process::exit(2)
         }
     }

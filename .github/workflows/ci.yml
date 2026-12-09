@@ -220,6 +220,13 @@ jobs:
       # (libcall-probe/, xtask/src/libcall_probe.rs).
       - name: Libcall list matches the toolchain
         run: make libcall-probe
+      # Every libcall of the harness, and of the weak-linkage build (which
+      # overwrites it), is the proved bytecode (xtask/src/verify_so.rs).
+      - name: Libcalls of the harness and the weak-linkage build are the proved bytes
+        run: |
+          make verify-so SO=program-test/target/bpfel-unknown-none/release/libprogram_test.so ARGS=--all
+          make program-test-weak
+          make verify-so SO=program-test/target/bpfel-unknown-none/release/libprogram_test.so ARGS=--all
 
   xtask:
     name: xtask tests

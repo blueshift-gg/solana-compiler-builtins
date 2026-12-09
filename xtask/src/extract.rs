@@ -573,28 +573,33 @@ regenerates this file and fails on any difference. -/";
 /// `sbpf-check --info`: nothing in Lean checks it against `chunks`. `--verify`
 /// compares the text itself (`textSize`, `textFnv1a64`).
 pub fn program_lean(h: &Harness) -> String {
+    program_lean_of(&h.bytes, &h.text, h.vaddr)
+}
+
+/// [`program_lean`] of a `.so`'s bytes, text and text vaddr.
+pub fn program_lean_of(bytes: &[u8], text: &[u8], vaddr: u64) -> String {
     let mut s = String::new();
     s.push_str("import Sbpf.Chunks\nimport Sbpf.State\n\n");
     s.push_str(HEADER);
     s.push_str("\n\nnamespace Builtins.Generated\n\n");
     s.push_str(&format!(
         "/-- SHA-256 of the `.so` this file was extracted from. -/\ndef soSha256 : String :=\n  \"{}\"\n\n",
-        sha256_hex(&h.bytes)
+        sha256_hex(bytes)
     ));
     s.push_str(&format!(
         "/-- Virtual address of the text segment (the `PF_X` program header). -/\ndef vaddr : BitVec 64 := {:#x}\n\n",
-        h.vaddr
+        vaddr
     ));
     s.push_str(&format!(
         "/-- Size of the text segment in bytes ({} slots). -/\ndef textSize : Nat := {}\n\n",
-        h.text.len() / 8,
-        h.text.len()
+        text.len() / 8,
+        text.len()
     ));
     s.push_str(&format!(
         "/-- The text segment in {CHUNK}-byte chunks, each a little-endian `Nat`: byte `i` of the\ntext is `Sbpf.natByte (chunks.getD (i / {CHUNK}) 0) (i % {CHUNK})` (`Sbpf.byteAt_ofChunks`). -/\ndef chunks : Array Nat := #[\n"
     ));
-    let n = h.text.len().div_ceil(CHUNK);
-    for (k, c) in h.text.chunks(CHUNK).enumerate() {
+    let n = text.len().div_ceil(CHUNK);
+    for (k, c) in text.chunks(CHUNK).enumerate() {
         let mut be = c.to_vec();
         be.reverse();
         let hex = hexser::encode(&be);

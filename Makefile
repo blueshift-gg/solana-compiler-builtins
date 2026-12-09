@@ -1,6 +1,6 @@
 NIGHTLY_TOOLCHAIN := nightly-2026-11-24
 
-.PHONY: nightly-version format clippy program-test cu-bless fuzz float-model cu-diff cu-check proved-check spec-diff specs libcall-check libcall-probe xtask-test program-test-weak fingerprint fingerprint-check lean difftest extract extract-verify cu-bounds proof-aid
+.PHONY: nightly-version format clippy program-test cu-bless fuzz float-model cu-diff cu-check proved-check spec-diff specs libcall-check libcall-probe xtask-test program-test-weak fingerprint fingerprint-check lean difftest extract extract-verify cu-bounds proof-aid verify-so
 
 nightly-version:
 	@echo $(NIGHTLY_TOOLCHAIN)
@@ -106,6 +106,13 @@ xtask-test:
 program-test-weak:
 	$(call check_linker,warn)
 	@cd program-test && cargo +$(NIGHTLY_TOOLCHAIN) build-bpf --locked --features solana-compiler-builtins/weak-linkage
+
+# Whether each libcall in an sBPF v3 program is the proved bytecode
+# (lean/Builtins/Generated): proved, absent, or DIFFERENT (fails); see
+# xtask/src/verify_so.rs. make verify-so SO=<program.so> [ARGS=--all]
+verify-so:
+	@test -n "$(SO)" || { echo "usage: make verify-so SO=<program.so> [ARGS=--all]" >&2; exit 2; }
+	@cd xtask && cargo run --locked --release -q -- verify-so $(ARGS) $(abspath $(SO))
 
 PROGRAM_SO := program-test/target/bpfel-unknown-none/release/libprogram_test.so
 FINGERPRINT := program-test/fingerprint.txt
