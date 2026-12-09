@@ -2,17 +2,17 @@ name: CU gate
 
 # Separate from ci.yml so that toggling a label re-runs only these jobs:
 # cu-regression-ok skips the CU check, proved-removal-ok the proved.txt check.
-# TODO(sbpf-lean): lean/ (Lake) and xtask (Cargo) depend on sbpf-lean through
-# path dependencies on a checkout next to this repository's (../sbpf-lean, see
-# lean/lakefile.toml and xtask/Cargo.toml), which CI does not have, so the
-# jobs that build lean/ or xtask fail until then. Once
-# github.com/blueshift-gg/sbpf-lean exists, both switch to git dependencies
-# pinned to a rev (lean/lake-manifest.json and xtask/Cargo.lock record it), and
-# nothing here needs to check it out.
+# sbpf-lean (lean/lakefile.toml, xtask/Cargo.toml) is a private repository for
+# now: every job that checks out this repository lets git (Lake, and Cargo via
+# CARGO_NET_GIT_FETCH_WITH_CLI) fetch it with the SBPF_LEAN_TOKEN secret, a
+# token with read access to blueshift-gg/sbpf-lean.
 
 on:
   pull_request:
     types: [opened, synchronize, reopened, labeled, unlabeled]
+
+env:
+  CARGO_NET_GIT_FETCH_WITH_CLI: true
 
 jobs:
   cu_increase:
@@ -26,6 +26,8 @@ jobs:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
+      - name: Access sbpf-lean
+        run: git config --global url."https://x-access-token:${{ secrets.SBPF_LEAN_TOKEN }}@github.com/blueshift-gg/sbpf-lean".insteadOf "https://github.com/blueshift-gg/sbpf-lean"
       - name: Install stable Rust (xtask)
         uses: dtolnay/rust-toolchain@stable
       - name: Stable rustc version
@@ -60,6 +62,8 @@ jobs:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
+      - name: Access sbpf-lean
+        run: git config --global url."https://x-access-token:${{ secrets.SBPF_LEAN_TOKEN }}@github.com/blueshift-gg/sbpf-lean".insteadOf "https://github.com/blueshift-gg/sbpf-lean"
       - name: Install stable Rust (xtask)
         uses: dtolnay/rust-toolchain@stable
       - name: Stable rustc version

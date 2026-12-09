@@ -2,15 +2,12 @@ name = "compiler-builtins-proofs"
 version = "0.1.0"
 defaultTargets = ["Builtins", "Ieee754", "sbpf-check", "proof-aid"]
 
-# The sBPF v3 model, the proof framework (Sbpf) and sbpf-run.
-# TODO: switch to a git dependency pinned to a rev once
-# github.com/blueshift-gg/sbpf-lean exists:
-#   git = "https://github.com/blueshift-gg/sbpf-lean"
-#   rev = "<commit>"
-# Until then this is a checkout next to this repository's (../sbpf-lean).
+# The sBPF v3 model, the proof framework (Sbpf) and sbpf-run, pinned to a commit
+# of https://github.com/blueshift-gg/sbpf-lean (bump `rev`, then `lake update sbpf-lean`).
 [[require]]
 name = "sbpf-lean"
-path = "../../sbpf-lean"
+git = "https://github.com/blueshift-gg/sbpf-lean"
+rev = "72102d590f1b8d5d27333176f802456fc9441fb9"
 
 [[lean_lib]]
 name = "Builtins"

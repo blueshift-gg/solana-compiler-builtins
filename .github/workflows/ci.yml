@@ -1,12 +1,9 @@
 name: CI
 
-# TODO(sbpf-lean): lean/ (Lake) and xtask (Cargo) depend on sbpf-lean through
-# path dependencies on a checkout next to this repository's (../sbpf-lean, see
-# lean/lakefile.toml and xtask/Cargo.toml), which CI does not have, so the
-# jobs that build lean/ or xtask fail until then. Once
-# github.com/blueshift-gg/sbpf-lean exists, both switch to git dependencies
-# pinned to a rev (lean/lake-manifest.json and xtask/Cargo.lock record it), and
-# nothing here needs to check it out.
+# sbpf-lean (lean/lakefile.toml, xtask/Cargo.toml) is a private repository for
+# now: every job that checks out this repository lets git (Lake, and Cargo via
+# CARGO_NET_GIT_FETCH_WITH_CLI) fetch it with the SBPF_LEAN_TOKEN secret, a
+# token with read access to blueshift-gg/sbpf-lean.
 
 on:
   push:
@@ -15,6 +12,7 @@ on:
   pull_request:
 
 env:
+  CARGO_NET_GIT_FETCH_WITH_CLI: true
   CARGO_TERM_COLOR: always
 
 jobs:
@@ -23,6 +21,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+      - name: Access sbpf-lean
+        run: git config --global url."https://x-access-token:${{ secrets.SBPF_LEAN_TOKEN }}@github.com/blueshift-gg/sbpf-lean".insteadOf "https://github.com/blueshift-gg/sbpf-lean"
       - name: Get nightly toolchain version
         id: nightly
         run: echo "version=$(make nightly-version)" >> $GITHUB_OUTPUT
@@ -38,6 +38,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+      - name: Access sbpf-lean
+        run: git config --global url."https://x-access-token:${{ secrets.SBPF_LEAN_TOKEN }}@github.com/blueshift-gg/sbpf-lean".insteadOf "https://github.com/blueshift-gg/sbpf-lean"
       - uses: actions/cache@v5
         with:
           path: |
@@ -62,6 +64,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+      - name: Access sbpf-lean
+        run: git config --global url."https://x-access-token:${{ secrets.SBPF_LEAN_TOKEN }}@github.com/blueshift-gg/sbpf-lean".insteadOf "https://github.com/blueshift-gg/sbpf-lean"
       - uses: actions/cache@v5
         with:
           path: |
@@ -99,6 +103,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+      - name: Access sbpf-lean
+        run: git config --global url."https://x-access-token:${{ secrets.SBPF_LEAN_TOKEN }}@github.com/blueshift-gg/sbpf-lean".insteadOf "https://github.com/blueshift-gg/sbpf-lean"
       - name: Install elan
         run: |
           curl -sSfL https://raw.githubusercontent.com/leanprover/elan/v4.5.0/elan-init.sh | sh -s -- -y --default-toolchain none
@@ -149,6 +155,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+      - name: Access sbpf-lean
+        run: git config --global url."https://x-access-token:${{ secrets.SBPF_LEAN_TOKEN }}@github.com/blueshift-gg/sbpf-lean".insteadOf "https://github.com/blueshift-gg/sbpf-lean"
       - name: Get nightly toolchain version
         id: nightly
         run: echo "version=$(make nightly-version)" >> $GITHUB_OUTPUT
@@ -220,6 +228,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+      - name: Access sbpf-lean
+        run: git config --global url."https://x-access-token:${{ secrets.SBPF_LEAN_TOKEN }}@github.com/blueshift-gg/sbpf-lean".insteadOf "https://github.com/blueshift-gg/sbpf-lean"
       - name: Install stable Rust (xtask)
         uses: dtolnay/rust-toolchain@stable
       - name: Stable rustc version

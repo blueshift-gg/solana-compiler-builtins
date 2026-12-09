@@ -12,11 +12,9 @@ description = "Developer tasks: CU baseline comparison against another revision,
 [dependencies]
 # The reference VM (solana-sbpf 0.23.0 with the solana-syscalls 4.3.0 runtime,
 # pinned to the versions Mollusk 0.16.0 runs in program-test), the case
-# format, the model driver and the generic difftest modes. Path dependency on a
-# checkout next to this repository's.
-# TODO: switch to a git dependency pinned to a rev once
-# github.com/blueshift-gg/sbpf-lean exists.
-sbpf-lean-conformance = { path = "../../sbpf-lean/conformance" }
+# format, the model driver and the generic difftest modes), at the same sbpf-lean
+# commit as lean/lakefile.toml.
+sbpf-lean-conformance = { git = "https://github.com/blueshift-gg/sbpf-lean", rev = "72102d590f1b8d5d27333176f802456fc9441fb9" }
 # The same solana-sbpf as sbpf-lean-conformance (extract's constants and errors).
 solana-sbpf = "=0.23.0"
 # Scenario and fuzz inputs of every builtin, and the CU baseline format (host
