@@ -1,6 +1,14 @@
 {"version": "1.3.0",
  "packagesDir": ".lake/packages",
- "packages": [],
- "name": "«sbpf-lean»",
+ "packages":
+ [{"type": "path",
+   "scope": "",
+   "name": "«sbpf-lean»",
+   "manifestFile": "lake-manifest.json",
+   "inherited": false,
+   "dir": "../../sbpf-lean",
+   "copy": false,
+   "configFile": "lakefile.toml"}],
+ "name": "«compiler-builtins-proofs»",
  "lakeDir": ".lake",
  "fixedToolchain": false}

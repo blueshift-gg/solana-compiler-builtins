@@ -2,6 +2,8 @@
 # Enforce the proof rules for the theorems listed in lean/proved.txt.
 #  1. No listed module, nor any project module it transitively imports, may
 #     contain `sorry`, `admit` or an `axiom` declaration (comments ignored).
+#     The sbpf-lean dependency's modules (Sbpf.*) count as project modules:
+#     their sources are read from its checkout.
 #  2. `#print axioms` of every listed theorem (via a generated
 #     lean/CheckAxioms.lean) may only show propext, Classical.choice, Quot.sound.
 # Also prints the pending specs (project files that still contain `sorry`).
@@ -16,11 +18,24 @@ lean_dir=$root/lean
 proved=$lean_dir/proved.txt
 fail=0
 
-# Module name -> file path (project modules only), empty if not ours.
+# The source directory of the sbpf-lean dependency (Sbpf.*), from Lake's
+# LEAN_SRC_PATH: the entry other than lean/ itself and the toolchain's.
+sbpf_dir=$(cd "$lean_dir" && lake env printenv LEAN_SRC_PATH | tr ':' '\n' \
+  | while IFS= read -r d; do [ -f "$d/Sbpf.lean" ] && { echo "$d"; break; }; done || true)
+if [ -z "$sbpf_dir" ]; then
+  echo "lean-check: cannot find the sbpf-lean dependency (Sbpf.lean) on LEAN_SRC_PATH" >&2
+  exit 1
+fi
+
+# Module name -> file path (project and sbpf-lean modules), empty otherwise.
 mod_file() {
+  local f
   case "$1" in
-    Sbpf|Builtins|Ieee754|Sbpf.*|Builtins.*|Ieee754.*)
-      local f="$lean_dir/$(echo "$1" | tr . /).lean"
+    Builtins|Ieee754|Builtins.*|Ieee754.*)
+      f="$lean_dir/$(echo "$1" | tr . /).lean"
+      [ -f "$f" ] && echo "$f" ;;
+    Sbpf|Sbpf.*)
+      f="$sbpf_dir/$(echo "$1" | tr . /).lean"
       [ -f "$f" ] && echo "$f" ;;
   esac
   return 0
@@ -51,7 +66,7 @@ while [ -n "$queue" ]; do
   seen="$seen $m"
   f=$(mod_file "$m")
   if [ -z "$f" ]; then
-    echo "lean-check: module $m not found in lean/" >&2; fail=1; continue
+    echo "lean-check: module $m not found in lean/ or the sbpf-lean dependency" >&2; fail=1; continue
   fi
   if strip_comments "$f" | grep -nE '(^|[^[:alnum:]_.])(sorry|admit)([^[:alnum:]_]|$)|(^|[^[:alnum:]_.])axiom[[:space:]]' | sed "s|^|$f: |" | grep .; then
     echo "lean-check: $m contains sorry/admit/axiom but is proved (or imported by a proved module)" >&2

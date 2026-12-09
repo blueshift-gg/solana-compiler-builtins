@@ -48,7 +48,7 @@ Proof, in two layers:
 
 `adddf3_verified` combines them with `Satisfies.mono`.
 
-No vacuity (semantic, `Builtins/NoVacuity.lean`): `adddf3_not_wrong_post` refutes the
+No vacuity (semantic, `Sbpf/NoVacuity.lean`): `adddf3_not_wrong_post` refutes the
 post with the result plus one (on `1.0 + 2.0`, result `0x4008000000000000`).
 The bound 237 is **tight**: it is the most expensive feasible path, 14 CUs below the
 longest syntactic path (251), which falls through the special-case block back into the

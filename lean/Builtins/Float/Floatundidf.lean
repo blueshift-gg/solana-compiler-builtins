@@ -44,7 +44,7 @@ Proof, in two layers:
 
 `floatundidf_verified` combines them with `Satisfies.mono`.
 
-No vacuity (semantic, `Builtins/NoVacuity.lean`): `floatundidf_not_wrong_post` refutes the
+No vacuity (semantic, `Sbpf/NoVacuity.lean`): `floatundidf_not_wrong_post` refutes the
 post with the result plus one (input `1`); `floatundidf_cu_exact` shows every run takes
 exactly 3 (on `0`) or 58 CUs, so `floatundidf_not_cu57` refutes the bound 57.
 -/

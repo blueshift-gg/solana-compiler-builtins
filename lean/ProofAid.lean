@@ -507,7 +507,7 @@ def u16At (b : ByteArray) (o : Nat) : Nat := b[o]!.toNat + 256 * b[o + 1]!.toNat
 def u32At (b : ByteArray) (o : Nat) : Nat := u16At b o + 65536 * u16At b (o + 2)
 def u64At (b : ByteArray) (o : Nat) : Nat := u32At b o + 4294967296 * u32At b (o + 4)
 
-/-- The text segment (`PF_X` program header) of an sBPF `.so`, as `xtask/src/elf.rs`. -/
+/-- The text segment (`PF_X` program header) of an sBPF `.so`, as sbpf-lean's `conformance/src/elf.rs`. -/
 def readSo (file : String) : IO ByteArray := do
   let b ← IO.FS.readBinFile file
   unless b.size ≥ 64 && b[0]! = 0x7f && b[1]! = 0x45 do throw (IO.userError s!"{file}: not an ELF")

@@ -45,7 +45,7 @@ Proof, in two layers:
 
 `divdf3_verified` combines them with `Satisfies.mono`.
 
-No vacuity (semantic, `Builtins/NoVacuity.lean`): `divdf3_not_wrong_post` refutes the
+No vacuity (semantic, `Sbpf/NoVacuity.lean`): `divdf3_not_wrong_post` refutes the
 post with the result plus one (on `1.0 / 3.0`, result `0x3fd5555555555555`).
 The bound 197 is the cost of the worst feasible path, and it is **tight**. The longest
 syntactic path (208) needs two subnormal operands together with a subnormal result and

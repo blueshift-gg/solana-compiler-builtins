@@ -10,22 +10,18 @@ description = "Developer tasks: CU baseline comparison against another revision,
 [workspace]
 
 [dependencies]
-# The reference VM and runtime, pinned to the versions Mollusk 0.16.0 runs in
-# program-test (see program-test/Cargo.lock and the semantics note §1).
+# The reference VM (solana-sbpf 0.23.0 with the solana-syscalls 4.3.0 runtime,
+# pinned to the versions Mollusk 0.16.0 runs in program-test), the case
+# format, the model driver and the generic difftest modes. Path dependency on a
+# checkout next to this repository's.
+# TODO: switch to a git dependency pinned to a rev once
+# github.com/blueshift-gg/sbpf-lean exists.
+sbpf-lean-conformance = { path = "../../sbpf-lean/conformance" }
+# The same solana-sbpf as sbpf-lean-conformance (extract's constants and errors).
 solana-sbpf = "=0.23.0"
-solana-program-runtime = { version = "=4.3.0", features = ["agave-unstable-api", "dev-context-only-utils"] }
-solana-syscalls = { version = "=4.3.0", features = ["agave-unstable-api"] }
-solana-svm-feature-set = { version = "=4.3.0", features = ["agave-unstable-api"] }
-solana-svm-callback = { version = "=4.3.0", features = ["agave-unstable-api"] }
-solana-svm-log-collector = { version = "=4.3.0", features = ["agave-unstable-api"] }
-solana-transaction-context = { version = "=4.3.0", features = ["agave-unstable-api"] }
-solana-account = "4.5.0"
-solana-pubkey = "4.3.0"
-solana-sdk-ids = "3.1.0"
 # Scenario and fuzz inputs of every builtin, and the CU baseline format (host
 # side of the harness).
 program-test = { path = "../program-test" }
-serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # `soSha256` of the generated Program.lean (`xtask extract`).
 sha2 = "0.10.9"

@@ -1,5 +1,5 @@
 import Sbpf.VcgenTac
-import Builtins.VcSplit
+import Sbpf.VcSplit
 import Builtins.Generated.Program
 import Builtins.Generated.Entries
 import Builtins.Float.Entry
@@ -1648,7 +1648,7 @@ macro_rules
           Sbpf.readLE_writeLE_offsets_right, Sbpf.readLE_fillMem_self, Sbpf.readLE_const, Sbpf.and_mask32, Sbpf.and_mask16, Sbpf.and_mask8, List.range_succ, -BitVec.toNat_add, -BitVec.toNat_sub,
           -BitVec.toNat_mul, Sbpf.toNat_add', Sbpf.toNat_sub', Sbpf.toNat_mul', $args,*]))
 
-/-- On an obligation stated alone (`EntryVC`/`CutVC`, `Builtins/VcSplit.lean`): unfold it
+/-- On an obligation stated alone (`EntryVC`/`CutVC`, `Sbpf/VcSplit.lean`): unfold it
 (and `lemmas`) to the goal `vcgen_goals [lemmas]` leaves for it, for `vcgen_exec`. -/
 syntax (name := vcGoal) "vc_goal" (" [" Lean.Parser.Tactic.simpArg,* "]")? : tactic
 

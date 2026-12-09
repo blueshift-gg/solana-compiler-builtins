@@ -46,7 +46,7 @@ theorem memset_verified :
 /-! ## No vacuity
 
 One CU less on either path, or the wrong fill byte, fails: refuted from the run
-(`Builtins/NoVacuity.lean`). -/
+(`Sbpf/NoVacuity.lean`). -/
 
 def memsetSpecTightInline : Spec :=
   { memsetSpec with cuBound := fun s => if 2 < (s.regs 3).toNat then 7 + memOpCost (s.regs 3).toNat else 4 + 2 * (s.regs 3).toNat }

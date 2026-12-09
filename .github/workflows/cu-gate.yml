@@ -2,6 +2,14 @@ name: CU gate
 
 # Separate from ci.yml so that toggling a label re-runs only these jobs:
 # cu-regression-ok skips the CU check, proved-removal-ok the proved.txt check.
+# TODO(sbpf-lean): lean/ (Lake) and xtask (Cargo) depend on sbpf-lean through
+# path dependencies on a checkout next to this repository's (../sbpf-lean, see
+# lean/lakefile.toml and xtask/Cargo.toml), which CI does not have, so the
+# jobs that build lean/ or xtask fail until then. Once
+# github.com/blueshift-gg/sbpf-lean exists, both switch to git dependencies
+# pinned to a rev (lean/lake-manifest.json and xtask/Cargo.lock record it), and
+# nothing here needs to check it out.
+
 on:
   pull_request:
     types: [opened, synchronize, reopened, labeled, unlabeled]

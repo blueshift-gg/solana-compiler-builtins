@@ -52,7 +52,7 @@ theorem memmove_verified :
 
 /-! ## No vacuity
 
-Refuted from the run (`Builtins/NoVacuity.lean`): a wrong byte in the post
+Refuted from the run (`Sbpf/NoVacuity.lean`): a wrong byte in the post
 (`memmove_not_wrong_byte`), and one CU less on the backward two-byte path (through the
 syscall) and on the syscall path (`memmove_not_tight2`, `memmove_not_tight_sys`). -/
 

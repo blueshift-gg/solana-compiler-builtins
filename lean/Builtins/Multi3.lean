@@ -72,7 +72,7 @@ and `omega` checks the carry chain.
 
 ## No vacuity
 
-Semantic checks, from the run itself (`Builtins/NoVacuity.lean`): `multi3_run_example`
+Semantic checks, from the run itself (`Sbpf/NoVacuity.lean`): `multi3_run_example`
 pins the result of a concrete run to the product computed outside Lean;
 `multi3_not_wrong_post` refutes the post with the product plus one; `multi3_cu_exact`
 shows that every run takes exactly 36 CUs, so `multi3_not_cu35` refutes the bound 35.

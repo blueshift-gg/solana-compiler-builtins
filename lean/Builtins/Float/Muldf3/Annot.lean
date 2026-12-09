@@ -1,5 +1,5 @@
 import Sbpf.VcgenTac
-import Builtins.VcSplit
+import Sbpf.VcSplit
 import Builtins.Generated.Program
 import Builtins.Generated.Entries
 import Builtins.Float.Muldf3.Impl
@@ -211,7 +211,7 @@ theorem sum_elim_ite {α β γ : Type} (f : α → γ) (g : β → γ) (c : Prop
 
 /-! ### The `simp` of `vc_run`, on the goal only
 
-`mul_exec [lemmas]` is the symbolic-execution `simp` of `vc_run` (`Builtins/VcSplit.lean`),
+`mul_exec [lemmas]` is the symbolic-execution `simp` of `vc_run` (`Sbpf/VcSplit.lean`),
 with `↓muldf3ReduceJa` (`goto`s without their fall-through, `Builtins/Float/Muldf3/Ja.lean`),
 run on the goal only: the obligations introduce their hypotheses themselves and pass the
 invariant, as an equation `muldf3Impl a b = …`, among `lemmas`, so that the post's

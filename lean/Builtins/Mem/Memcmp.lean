@@ -63,7 +63,7 @@ theorem memcmp_verified :
 
 /-! ## No vacuity
 
-Refuted from the run (`Builtins/NoVacuity.lean`): the post with the result plus one
+Refuted from the run (`Sbpf/NoVacuity.lean`): the post with the result plus one
 (`memcmp_not_wrong_post`), and the CU bound one lower at every length `n` it can be tested
 at: `memcmp_not_tight_at k` refutes `memcmpCost k - 1` at `n = k`, for every
 `k ≤ 2^32`, which is every length the pre admits (`memcmpSpec_len_le`: the ranges lie in

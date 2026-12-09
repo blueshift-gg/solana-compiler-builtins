@@ -34,7 +34,7 @@ it is a renaming, not a check of the bytecode or of `neg` against IEEE-754 negat
 That `neg` flips exactly the sign bit is a fact about the encoding that the model takes as
 its definition.
 
-No vacuity (semantic, `Builtins/NoVacuity.lean`): `negdf2_not_wrong_post` refutes the post
+No vacuity (semantic, `Sbpf/NoVacuity.lean`): `negdf2_not_wrong_post` refutes the post
 with the result plus one, `negdf2_cu_exact` shows every run takes exactly 4 CUs, so
 `negdf2_not_cu3` refutes the bound 3.
 -/

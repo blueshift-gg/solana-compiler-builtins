@@ -43,7 +43,7 @@ Proof, in two layers:
 
 `gtdf2_verified` combines them with `Satisfies.mono`.
 
-No vacuity (semantic, `Builtins/NoVacuity.lean`): `gtdf2_not_wrong_post` refutes the
+No vacuity (semantic, `Sbpf/NoVacuity.lean`): `gtdf2_not_wrong_post` refutes the
 post with the result plus one (on `a = b = -1.0`, where the result is `0`).
 `gtdf2_cu_worst` shows that `a = b = -1.0` (both negative and equal: the longest path)
 takes exactly 22 CUs, so `gtdf2_not_cu21` refutes the bound 21.

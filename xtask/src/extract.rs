@@ -14,7 +14,7 @@
 //!
 //! The window is located by running, not by pattern-matching the dispatch:
 //! every scenario of the builtin is run from the program entry in the
-//! reference VM (`solana-sbpf` 0.23.0 with register tracing, `crate::vm`),
+//! reference VM (`solana-sbpf` 0.23.0 with register tracing, `sbpf_lean_conformance::vm`),
 //! so the registry dispatch on the FNV-1a id routes it into that builtin's
 //! `run` by construction. On the trace, [`timed_window`] then checks the
 //! contract and fails on any deviation:
@@ -79,7 +79,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use solana_sbpf::ebpf::{MM_HEAP_START, MM_INPUT_START, MM_STACK_START};
 
-use crate::{
+use sbpf_lean_conformance::{
     difftest::{self, hexser, Case, Prog},
     elf, generate,
     vm::{self, Mode, RegionSpec},
@@ -460,7 +460,8 @@ pub fn find_entries(h: &Harness) -> Result<Vec<Entry>, String> {
         let mut found: BTreeMap<(u64, &str), (usize, BTreeSet<u64>)> = BTreeMap::new();
         let mut fixed: BTreeMap<u64, usize> = BTreeMap::new();
         for sc in (b.scenarios)() {
-            let case = difftest::harness_case(format!("{}/{}", b.name, sc.name), h.entry, &sc.data);
+            let case =
+                crate::difftest::harness_case(format!("{}/{}", b.name, sc.name), h.entry, &sc.data);
             let is_fixed = is_fixed(b.name, &sc.data);
             if is_fixed != sc.name.starts_with("fixed_") {
                 errors.push(format!(
@@ -549,7 +550,7 @@ pub fn find_entries(h: &Harness) -> Result<Vec<Entry>, String> {
     }
 }
 
-/// FNV-1a 64 (`sbpf-check --info`'s `textFnv1a64`, lean/Sbpf/Check.lean).
+/// FNV-1a 64 (`sbpf-check --info`'s `textFnv1a64`, Sbpf/Check.lean in sbpf-lean).
 pub fn fnv1a64(b: &[u8]) -> u64 {
     b.iter().fold(0xcbf2_9ce4_8422_2325, |h, &x| {
         (h ^ x as u64).wrapping_mul(0x0100_0000_01b3)
@@ -560,7 +561,7 @@ pub fn sha256_hex(b: &[u8]) -> String {
     hexser::encode(&Sha256::digest(b))
 }
 
-/// Bytes per `Nat` chunk of the generated text (see lean/Sbpf/Chunks.lean).
+/// Bytes per `Nat` chunk of the generated text (see Sbpf/Chunks.lean in sbpf-lean).
 pub const CHUNK: usize = 1024;
 
 const HEADER: &str =
@@ -769,7 +770,7 @@ pub fn extract(so: &Path, out: &Path) -> Result<(), String> {
 const GUARD: u8 = 0xA5;
 /// Heap bytes initialized (guards plus the destination buffer).
 const HEAP_INIT: usize = 1024;
-/// `sbpf-check`'s stack (lean/Sbpf/Check.lean).
+/// `sbpf-check`'s stack (Sbpf/Check.lean in sbpf-lean).
 const STACK_LEN: u64 = 64 * 4096;
 const CU: u64 = 1_400_000;
 

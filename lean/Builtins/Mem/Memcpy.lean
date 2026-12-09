@@ -49,7 +49,7 @@ theorem memcpy_verified :
 
 /-! ## No vacuity
 
-Refuted from the run (`Builtins/NoVacuity.lean`): a wrong byte in the post
+Refuted from the run (`Sbpf/NoVacuity.lean`): a wrong byte in the post
 (`memcpy_not_wrong_byte`), and one CU less on each path (`memcpy_cu_exact` pins every
 path's cost: `memcpy_not_tight_inline`, `_sys`, and `_same`, the inline path with
 `dst = src`, which also shows that the pre's equal-pointer case is reachable).

@@ -42,7 +42,7 @@ Proof, in two layers:
 
 `muldf3_verified` combines them with `Satisfies.mono`.
 
-No vacuity (semantic, `Builtins/NoVacuity.lean`): `muldf3_not_wrong_post` refutes the
+No vacuity (semantic, `Sbpf/NoVacuity.lean`): `muldf3_not_wrong_post` refutes the
 post with the result plus one (on `0x1 · 0x1`, the smallest subnormal squared, result
 `+0`). The bound 195 is **tight**: it is the cost of the worst feasible path (proved by
 `muldf3_impl`), and `Muldf3.Worst.cu` proves that `a = b = 0x0000000000000001` takes

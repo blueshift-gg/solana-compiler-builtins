@@ -36,7 +36,7 @@ the result is `adddf3Impl a (b ^ SIGN_BIT)`, within `3 + 237 + 1 = 241` CUs. The
 neg b` and `sub a b = add a (neg b)` (the model's definition) gives the contract.
 `subdf3_verified` combines them with `Satisfies.mono`.
 
-No vacuity (semantic, `Builtins/NoVacuity.lean`): `subdf3_not_wrong_post` refutes the
+No vacuity (semantic, `Sbpf/NoVacuity.lean`): `subdf3_not_wrong_post` refutes the
 post with the result plus one (on `1.0 - 2.0`, result `0xbff0000000000000`).
 The bound 241 is `4 +` `__adddf3`'s tight 237 (see `Builtins/Float/Adddf3.lean`), and is
 tight too: `subdf3_cu` proves that `a = 0x0008000000000001`, `b = 0x0004000000000000`

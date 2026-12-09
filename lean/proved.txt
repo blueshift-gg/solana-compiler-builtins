@@ -12,6 +12,10 @@
 #
 # A listed module must not contain pending specs: keep `sorry` specs in
 # separate files that no listed module imports.
+#
+# `Sbpf.*` modules come from the sbpf-lean dependency (see lakefile.toml);
+# lean-check.sh reads their sources from its checkout, and sbpf-lean's own CI
+# checks every declaration of its Sbpf library as well.
 
 # run-until-return, function summaries, and the Satisfies baseline.
 Sbpf.Triple Sbpf.runDepth_zero
@@ -66,10 +70,10 @@ Builtins.Udivti3 Builtins.udivti3_verified
 Builtins.Umodti3 Builtins.umodti3_verified
 Builtins.Udivmod128 Builtins.Udivmod128.callEntry_divPre
 
-# Final wave: semantic no-vacuity checks (refuted from the run, Builtins/NoVacuity.lean).
-Builtins.NoVacuity Sbpf.Satisfies.refute
-Builtins.NoVacuity Sbpf.Satisfies.refute_post
-Builtins.NoVacuity Sbpf.Satisfies.refute_cu
+# Final wave: semantic no-vacuity checks (refuted from the run, Sbpf/NoVacuity.lean in sbpf-lean).
+Sbpf.NoVacuity Sbpf.Satisfies.refute
+Sbpf.NoVacuity Sbpf.Satisfies.refute_post
+Sbpf.NoVacuity Sbpf.Satisfies.refute_cu
 Builtins.Multi3 Builtins.multi3_cu_exact
 Builtins.Multi3 Builtins.multi3_run_example
 Builtins.Multi3 Builtins.multi3_not_wrong_post

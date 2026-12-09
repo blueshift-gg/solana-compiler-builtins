@@ -1,5 +1,5 @@
 import Builtins.Mem.Common
-import Builtins.VcSplit
+import Sbpf.VcSplit
 
 /-!
 # `memcmp` (`src/mem/memcmp.rs`): spec, annotation and proof scripts

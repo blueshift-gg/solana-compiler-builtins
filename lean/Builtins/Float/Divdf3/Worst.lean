@@ -1,5 +1,5 @@
 import Builtins.Udivmod128
-import Builtins.VcSplit
+import Sbpf.VcSplit
 import Builtins.NoVacuity
 
 /-!

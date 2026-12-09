@@ -111,11 +111,14 @@ fingerprint-check:
 lean:
 	@cd lean && lake build && ../scripts/lean-check.sh
 
-# Differential test of the Lean model (lean/Sbpf) against solana-sbpf 0.23.0:
-# the regression cases, the coverage sweep and DIFFTEST_CASES generated cases
-# (failing if any (opcode, edge class) pair of xtask/src/coverage.rs is left
-# uncovered), and every builtin scenario of the harness .so (see
-# xtask/src/difftest.rs). On x86_64 the JIT is compared too.
+# Differential test of the Lean model (Sbpf, from the sbpf-lean dependency)
+# against solana-sbpf 0.23.0: sbpf-lean's regression cases, the coverage sweep
+# and DIFFTEST_CASES generated cases (failing if any (opcode, edge class) pair
+# of sbpf-lean's conformance/src/coverage.rs is left uncovered), and every
+# builtin scenario of the harness .so (see xtask/src/difftest.rs). On x86_64
+# the JIT is compared too. `lake build sbpf-run` builds the model in the
+# dependency's checkout (../sbpf-lean/.lake/build/bin/sbpf-run for the path
+# dependency); xtask finds it through lean/lake-manifest.json.
 DIFFTEST_CASES ?= 10000
 DIFFTEST_SEED ?= 1
 # e.g. --require-jit (CI on x86_64)

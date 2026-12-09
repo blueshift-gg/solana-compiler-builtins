@@ -61,7 +61,7 @@ Proof, in two layers:
 
 `Satisfies.mono` combines them into `fixunsdfdi_verified`.
 
-No vacuity (semantic, `Builtins/NoVacuity.lean`): `fixunsdfdi_not_wrong_post` refutes the
+No vacuity (semantic, `Sbpf/NoVacuity.lean`): `fixunsdfdi_not_wrong_post` refutes the
 post with the result plus one; `fixunsdfdi_cu_conv` shows that an input in `[1.0, 2^64)`
 takes exactly 15 CUs (the conversion path, the longest), so `fixunsdfdi_not_cu14`
 refutes the bound 14 with the input `1.0`.
