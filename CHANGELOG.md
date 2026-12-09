@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The CU-tightness proofs of `__udivti3`, `__umodti3`, `__muldf3` and `__divdf3` run the worst input in the kernel (it runs out of CUs one below the bound) instead of checking pasted machine states symbolically; the exact-cost theorems `Udivti3.Worst.cu`, `Umodti3.Worst.cu`, `Muldf3.Worst.cu` and `Divdf3.Worst.cu` are gone, the bound refutations are unchanged.
 - `__divdf3` is about 8× cheaper: the normal-operand case drops from 880 to 108 CU. See [docs/perf/divdf3.md](docs/perf/divdf3.md).
 - Each builtin has its own source file under `src/{mem,int,float}/`.
 - The sBPF v3 Lean model, the proof framework (triples, the VC generator, the no-vacuity lemmas), `sbpf-run`, the generic differential tester with its regression cases, and `docs/sbpf-v3-semantics.md` moved to a separate repository, [sbpf-lean](https://github.com/blueshift-gg/sbpf-lean), which `lean/` and `xtask` now depend on. The builtin proofs and the builtin-specific tooling stay here.

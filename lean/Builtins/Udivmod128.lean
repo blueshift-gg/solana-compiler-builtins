@@ -1620,7 +1620,7 @@ macro_rules
 
 /-- The `simp` of `vcgen_exec`, on the goal only and without introducing anything: for
 obligations whose hypotheses the caller has already introduced and named, so that they
-can be passed as rewrite rules (the concrete runs of `Udivti3Worst`/`Umodti3Worst`). -/
+can be passed as rewrite rules (the concrete run of `Float/Adddf3/Worst.lean`). -/
 syntax (name := vcgenExecHere) "vcgen_exec_here" (" [" Lean.Parser.Tactic.simpArg,* "]")? : tactic
 
 macro_rules

@@ -45,8 +45,8 @@ Proof, in two layers:
 No vacuity (semantic, `Sbpf/NoVacuity.lean`): `muldf3_not_wrong_post` refutes the
 post with the result plus one (on `0x1 · 0x1`, the smallest subnormal squared, result
 `+0`). The bound 195 is **tight**: it is the cost of the worst feasible path (proved by
-`muldf3_impl`), and `Muldf3.Worst.cu` proves that `a = b = 0x0000000000000001` takes
-exactly 195 CUs, so `muldf3_not_cu194` refutes every bound below it. The longest
+`muldf3_impl`), and `Muldf3.Worst.faults` runs `a = b = 0x0000000000000001` in the
+kernel: given 194 CUs it runs out, so `muldf3_not_cu194` refutes every bound below 195. The longest
 syntactic path (221 CUs) is not feasible (`Builtins/Float/Muldf3/Worst.lean`).
 -/
 
@@ -97,21 +97,21 @@ set_option linter.constructorNameAsVariable false in
 subnormal `0x1`, not a NaN). -/
 theorem muldf3_not_wrong_post :
     ¬ Satisfies Generated.program muldf3Entry { muldf3Spec with post := muldf3PostPlusOne } :=
-  muldf3_verified.sat.refute_post Muldf3.Worst.witness trivial rfl
+  muldf3_verified.sat.refute_post (Muldf3.Worst.witness 195) trivial rfl
     (argState_frames _ _ _ _ _ _) (by decide) fun s' h h' => by
-      have hv := mul_witness (a := Muldf3.Worst.witness.regs 1)
-        (b := Muldf3.Worst.witness.regs 2) rfl rfl
+      have hv := mul_witness (a := (Muldf3.Worst.witness 195).regs 1)
+        (b := (Muldf3.Worst.witness 195).regs 2) rfl rfl
       -- (`dsimp`, not a type ascription: unifying the posts would unfold `mul`)
       dsimp only [muldf3Spec, muldf3PostPlusOne] at h h'
       rw [hv] at h h'
       rw [h'] at h
       revert h; decide
 
-/-- No spec bound below 195 holds: the worst feasible input takes exactly 195 CUs, so the
-spec's bound is tight. -/
+/-- No spec bound below 195 holds: the worst feasible input runs out of
+194 CUs, so the spec's bound is tight. -/
 theorem muldf3_not_cu194 :
     ¬ Satisfies Generated.program muldf3Entry { muldf3Spec with cuBound := fun _ => 194 } :=
-  Muldf3.Worst.cu.refute_cu Muldf3.Worst.witness trivial Muldf3.Worst.witness_pre rfl
-    (argState_frames _ _ _ _ _ _) (by decide) (by decide) (fun _ h => h) (by decide)
+  Satisfies.refute_fault (Muldf3.Worst.witness 194) trivial rfl (argState_frames _ _ _ _ _ _)
+    (Nat.le_refl _) Muldf3.Worst.faults
 
 end Builtins.Float

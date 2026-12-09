@@ -47,7 +47,8 @@ digit loop and that final exit after a borrow, with `Lo`:
 within the bound, the `d_hi = 0` paths' at most 162.
 
 **No vacuity** (`Builtins/Umodti3Worst.lean`): the remainder plus one is refuted, and an input
-that takes exactly 253 CUs is proved to, so `umodti3_not_cu_252` refutes the bound minus one.
+that runs out of 252 CUs (`Builtins/Umodti3/Worst.lean`, run in the kernel) refutes the bound
+minus one (`umodti3_not_cu_252`).
 -/
 
 open Sbpf Builtins.Udivmod128

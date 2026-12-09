@@ -1,17 +1,23 @@
 import Sbpf.NoVacuity
 import Builtins.Float.Entry
+import Builtins.Generated.Program
 
 /-!
 # No-vacuity helpers for the builtins
 
 The generic checks (`Satisfies.refute`, `refute_post`, `refute_cu`, `refute_fault`,
 `runDepthV`) are in `Sbpf.NoVacuity` (sbpf-lean). Here: `argState`, a concrete call
-entry with the arguments in `r1..r4`, for the builtins' no-vacuity theorems.
+entry with the arguments in `r1..r4`, for the builtins' no-vacuity theorems, and the
+`TextView` of the bytecode, with which `runDepth_eq_runDepthV` lets `decide +kernel` run
+the model on such an entry (the CU-tightness refutations, `Satisfies.refute_fault`).
 -/
 
 namespace Builtins
 
 open Sbpf
+
+/-- The text read a few bytes at a time (`runDepth_eq_runDepthV`). -/
+instance : TextView Builtins.Generated.program.text := TextView.ofChunks _ _ _
 
 /-- `Float.entryState pc cu` (one frame, `r10` at its base, the v3 regions, memory zero)
 with the arguments `r1..r4`: a concrete call entry for the no-vacuity checks. -/

@@ -54,7 +54,8 @@ digit loop and that final exit: 17 + 46 + 12 + 40 + 22 + 14 + 25 + 12 + 44 + 12 
 most 164.
 
 **No vacuity** (`Builtins/Udivti3Worst.lean`): the quotient plus one is refuted, and an input
-that takes exactly 244 CUs is proved to, so `udivti3_not_cu_243` refutes the bound minus one.
+that runs out of 243 CUs (`Builtins/Udivti3/Worst.lean`, run in the kernel) refutes the bound
+minus one (`udivti3_not_cu_243`).
 -/
 
 open Sbpf Builtins.Udivmod128

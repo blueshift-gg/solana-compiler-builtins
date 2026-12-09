@@ -50,9 +50,9 @@ post with the result plus one (on `1.0 / 3.0`, result `0x3fd5555555555555`).
 The bound 197 is the cost of the worst feasible path, and it is **tight**. The longest
 syntactic path (208) needs two subnormal operands together with a subnormal result and
 an exact rounding tie, which no input reaches; layer 1 proves the 197 directly
-(`Divdf3/Annot.lean`'s variants, `Divdf3/Tight.lean`'s facts). `Divdf3.Worst.cu` proves
-that `a = 0x0000000780a645d3`, `b = 0x0000000012b3f6ba` (both subnormal) takes exactly
-197 CUs, so `divdf3_not_cu196` refutes every bound below 197.
+(`Divdf3/Annot.lean`'s variants, `Divdf3/Tight.lean`'s facts). `Divdf3.Worst.faults` runs
+`a = 0x0000000780a645d3`, `b = 0x0000000012b3f6ba` (both subnormal) in the kernel: given
+196 CUs it runs out, so `divdf3_not_cu196` refutes every bound below 197.
 -/
 
 namespace Builtins.Float
@@ -97,11 +97,11 @@ theorem divdf3_not_wrong_post :
       rw [h2] at h1
       revert h1; decide
 
-/-- No spec bound below 197 holds: the worst feasible input takes exactly 197 CUs, so the
-spec's bound is exact. -/
+/-- No spec bound below 197 holds: the worst feasible input runs out of
+196 CUs, so the spec's bound is exact. -/
 theorem divdf3_not_cu196 :
     ¬ Satisfies Generated.program divdf3Entry { divdf3Spec with cuBound := fun _ => 196 } :=
-  Divdf3.Worst.cu.refute_cu Divdf3.Worst.witness trivial Divdf3.Worst.witness_pre rfl
-    (argState_frames _ _ _ _ _ _) (by decide) (by decide) (fun _ h => h) (by decide)
+  Satisfies.refute_fault (Divdf3.Worst.witness 196) trivial rfl (argState_frames _ _ _ _ _ _)
+    (Nat.le_refl _) Divdf3.Worst.faults
 
 end Builtins.Float

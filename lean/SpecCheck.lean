@@ -112,7 +112,7 @@ quantifiers (`Nat.decidableBallLT`) and comparisons that core decides.
   the `Worst` proofs, random draws (`Gen.pair`, `Gen.u64Arg`, `Gen.fixArg`, `Gen.f64`).
 * `__multi3`, `__udivti3`, `__umodti3`: the `program-test` scenarios' operands
   (`program-test/src/builtins/{multi3,udivti3}.rs`; for the divisions they include the
-  inputs proved worst in `Udivti3Worst.lean` and `Umodti3Worst.lean`), a few of them at
+  inputs proved worst in `Udivti3/Worst.lean` and `Umodti3/Worst.lean`), a few of them at
   call depth 2, 5 and 63, every pair of the 128-bit edge operands `edges128` (`0`
   included, so `d = 0`), and random operands of random width (some close to each other
   or shifted).
@@ -451,7 +451,7 @@ def u64Edges : List (Bits × Bits) :=
 
 /-- The worst-case inputs, which use exactly the bound: the `worst_cu` scenarios of
 `program-test/src/builtins/{adddf3,subdf3,muldf3,divdf3}.rs`, and the inputs proved
-exact in `Adddf3/Worst.lean`, `Muldf3/Worst.lean`, `Divdf3/Worst.lean` and `subdf3_cu`
+worst in `Adddf3/Worst.lean`, `Muldf3/Worst.lean`, `Divdf3/Worst.lean` and `subdf3_cu`
 (`Subdf3.lean`). -/
 def floatWorst : List (Bits × Bits) :=
   [(H 0x4, H 0x8000000000000002), (H 0x11, H 0x4),
@@ -471,8 +471,8 @@ def edges128 : List Nat :=
    0x1234_5678_9ABC_DEF0_1122_3344_5566_7788]
 
 /-- The `CASES` of `program-test/src/builtins/udivti3.rs` (shared with `umodti3.rs`):
-`(n, d)`. They include `proved_worst_udiv` and `proved_worst_umod`, the inputs proved to take
-exactly 244 and 253 CUs (`Builtins/Udivti3Worst.lean`, `Umodti3Worst.lean`). -/
+`(n, d)`. They include `proved_worst_udiv` and `proved_worst_umod`, the inputs proved to need
+244 and 253 CUs (`Builtins/Udivti3/Worst.lean`, `Umodti3/Worst.lean`). -/
 def divCases : List (Nat × Nat) := [
   (0x64, 0x7), (0xFFFF_FFFF_FFFF_FFFF, 0x3),
   (0x10_0000_0000_0000_0000_0000_3039, 0x3E8),

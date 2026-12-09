@@ -124,9 +124,6 @@ theorem memcpy_not_tight_same :
     (by mem_feasible [memcpyCuSpec, memcpySpec, memcpyCost]) (by mem_feasible [memcpySpecTightSame, memcpyCost])
     (fun _ h => h) (by mem_feasible [memcpySpec, memcpyCost, memcpySpecTightSame])
 
-/-- The text read a few bytes at a time (`runDepth_eq_runDepthV`). -/
-instance : TextView Builtins.Generated.program.text := TextView.ofChunks _ _ _
-
 /-- `memcpy(p, p, 3)` faults: for `n > 2` the bytecode calls `sol_memcpy_`, which
 rejects equal pointers as an overlapping copy. So the pre cannot allow overlap. -/
 theorem memcpy_not_overlap :
