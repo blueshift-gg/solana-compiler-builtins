@@ -4,6 +4,7 @@ import Builtins.Generated.Entries
 import Ieee754.Binary64
 import Builtins.Float.Entry
 import Builtins.Float.Adddf3
+import Builtins.Float.Subdf3.Worst
 import Builtins.NoVacuity
 import Sbpf.VcgenTac
 import Builtins.Float.Subdf3.Spec
@@ -39,10 +40,10 @@ neg b` and `sub a b = add a (neg b)` (the model's definition) gives the contract
 No vacuity (semantic, `Sbpf/NoVacuity.lean`): `subdf3_not_wrong_post` refutes the
 post with the result plus one (on `1.0 - 2.0`, result `0xbff0000000000000`).
 The bound 241 is `4 +` `__adddf3`'s tight 237 (see `Builtins/Float/Adddf3.lean`), and is
-tight too: `subdf3_cu` proves that `a = 0x0008000000000001`, `b = 0x0004000000000000`
-(both subnormal; `-b` is `__adddf3`'s worst case) takes exactly 241 CUs, with
-`Adddf3.Worst.cu` (exactly 237 CUs on that input) as the callee summary, so
-`subdf3_not_cu240` refutes every bound below 241. (The longest syntactic path,
+tight too: `a = 0x0008000000000001`, `b = 0x0004000000000000` (both subnormal; `-b` is
+`__adddf3`'s worst case), given 240 CUs, runs out before it returns (`Subdf3.Worst.faults`,
+run in the kernel, `Builtins/Float/Subdf3/Worst.lean`), so `subdf3_not_cu240` refutes every
+bound below 241. (The longest syntactic path,
 `4 + 251 = 255`, is not feasible.)
 -/
 
@@ -105,35 +106,11 @@ theorem subdf3_not_wrong_post :
       rw [h2] at h1
       revert h1; decide
 
-/-- The worst-case run: `__adddf3`'s worst input (`b` negated), exactly `4 + 237` CUs. -/
-def subdf3CuSpec : Spec :=
-  { subdf3Spec with
-    pre := fun s => subdf3Spec.pre s ∧ s.regs 1 = 0x0008000000000001#64 ∧
-      s.regs 2 = 0x0004000000000000#64 ∧ s.regs 0 = 0 ∧ s.regs 4 = 0 ∧ s.regs 5 = 0 ∧
-      s.regs 6 = 0 ∧ s.regs 7 = 0 ∧ s.regs 8 = 0 ∧ s.regs 9 = 0 ∧ 241 ≤ s.cu
-    post := fun s s' => s'.cu + 241 = s.cu
-    cuBound := fun _ => 241 }
-
-/-- The nested call summarized by `__adddf3`'s exact worst-case run. -/
-def subdf3CuAnnot : Annot Generated.program where
-  calls j := if j = subdf3Entry + 3 then
-    some ⟨adddf3Entry, Adddf3.Worst.cuSpec, Adddf3.Worst.cu⟩ else none
-
-/-- On `a = 0x0008000000000001`, `b = 0x0004000000000000`, exactly 241 CUs. -/
-theorem subdf3_cu : Satisfies Generated.program subdf3Entry subdf3CuSpec := by
-  vcgen_tac (a := subdf3CuAnnot) [subdf3CuSpec, subdf3Spec, subdf3CuAnnot, subdf3Entry,
-    adddf3Entry, Adddf3.Worst.cuSpec, Adddf3.Worst.Pre]
-
-/-- The worst-case input as a concrete call entry, with 241 CUs (the spec's bound). -/
-def subdf3WorstWitness : State :=
-  argState subdf3Entry 241 0x0008000000000001#64 0x0004000000000000#64 0 0
-
-/-- No spec bound below 241 holds: the worst feasible input takes exactly 241 CUs, so the
+/-- No spec bound below 241 holds: the worst feasible input runs out of 240 CUs, so the
 spec's bound is tight. -/
 theorem subdf3_not_cu240 :
     ¬ Satisfies Generated.program subdf3Entry { subdf3Spec with cuBound := fun _ => 240 } :=
-  subdf3_cu.refute_cu subdf3WorstWitness ⟨by decide, by decide⟩
-    ⟨⟨by decide, by decide⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by decide⟩ rfl
-    (argState_frames _ _ _ _ _ _) (by decide) (by decide) (fun _ h => h) (by decide)
+  Satisfies.refute_fault (Subdf3.Worst.witness 240) ⟨by decide, by decide⟩ rfl
+    (argState_frames _ _ _ _ _ _) (Nat.le_refl _) Subdf3.Worst.faults
 
 end Builtins.Float

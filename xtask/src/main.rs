@@ -23,7 +23,7 @@ const USAGE: &str = "usage: xtask cu-check <base-ref>
                       [--regressions] [--require-jit] [--sbpf-run PATH] [--so PATH]
        xtask extract [--verify] [--so PATH] [--out DIR] [--sbpf-check PATH]
        xtask cu-bounds [--cu-bound PATH]
-       xtask proof-aid <cfg|states|worst> ...
+       xtask proof-aid <cfg|worst> ...
 
 cu-check: fail if a CU baseline (program-test/cu/*.txt) of the working tree is worse
   than at <base-ref>: a scenario's CU rose, a scenario is missing (renamed or removed),
@@ -70,7 +70,7 @@ cu-bounds: every builtin's spec CU bound (lean/CuBound.lean) against its CU on e
   --cu-bound PATH   the model with bounds (default lean/.lake/build/bin/cu-bound)
 
 proof-aid: build and run `lake exe proof-aid` (lean/ProofAid.lean) from the repository
-  root: CFG and cut points, concrete states for Worst.lean, worst-input search (see
+  root: CFG and cut points, worst-input search (see
   CONTRIBUTING.md, \"Repairing proofs after a bytecode change\"); `--diff REV` with a
   commit uses that commit's lean/Builtins/Generated/";
 

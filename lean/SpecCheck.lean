@@ -451,8 +451,8 @@ def u64Edges : List (Bits × Bits) :=
 
 /-- The worst-case inputs, which use exactly the bound: the `worst_cu` scenarios of
 `program-test/src/builtins/{adddf3,subdf3,muldf3,divdf3}.rs`, and the inputs proved
-worst in `Adddf3/Worst.lean`, `Muldf3/Worst.lean`, `Divdf3/Worst.lean` and `subdf3_cu`
-(`Subdf3.lean`). -/
+worst in `Adddf3/Worst.lean`, `Muldf3/Worst.lean`, `Divdf3/Worst.lean` and
+`Subdf3/Worst.lean`. -/
 def floatWorst : List (Bits × Bits) :=
   [(H 0x4, H 0x8000000000000002), (H 0x11, H 0x4),
    (H 0x0004402403edd8b9, H 0x8004402403edd8be),

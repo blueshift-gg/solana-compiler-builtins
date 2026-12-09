@@ -27,7 +27,7 @@ def subdf3Spec : Spec where
   writes _ _ := False
   -- The most expensive feasible path: `lddw`, `xor64`, `call` and `exit` (4 CUs) plus
   -- the nested `__adddf3` (237, its tight bound; the longest syntactic path is 255).
-  -- Proved tight by `subdf3_not_cu240`, witnessed by `subdf3_cu`.
+  -- Proved tight by `subdf3_not_cu240`, witnessed in `Subdf3/Worst.lean`.
   cuBound _ := 241
 
 end Builtins.Float

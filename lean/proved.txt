@@ -193,10 +193,8 @@ Builtins.Float.Adddf3.Core Builtins.Float.Adddf3.addNormalized_eq
 Builtins.Float.Adddf3.Pack Builtins.Float.Adddf3.roundPack_eq
 Builtins.Float.Adddf3.Norm Builtins.Float.Adddf3.norm_spec
 Builtins.Float.Adddf3.Jam Builtins.Float.Adddf3.roundExact_jam
-Builtins.Float.Adddf3.Worst Builtins.Float.Adddf3.Worst.cu
 Builtins.Float.Adddf3.CostBound Builtins.Float.Adddf3.finiteCost_le
 Builtins.Float.Adddf3.CostBound Builtins.Float.Adddf3.normalizedCost_exact
 Builtins.Float.Subdf3 Builtins.Float.subdf3_verified
 Builtins.Float.Subdf3 Builtins.Float.subdf3_not_wrong_post
 Builtins.Float.Subdf3 Builtins.Float.subdf3_not_cu240
-Builtins.Float.Subdf3 Builtins.Float.subdf3_cu

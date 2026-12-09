@@ -13,14 +13,12 @@ import Builtins.Generated.Entries
 Tooling, not proof: nothing here is trusted, and it imports no proof module, so it builds
 and runs while a proof is broken (the situation it is for). It reads the bytecode from
 `Builtins.Generated.program` and runs it in the same model (`Sbpf.step`) the proofs
-reason about, so the states it prints are the ones the proofs' symbolic execution
-reaches.
+reason about, so the paths and costs it reports are the ones the proofs' symbolic
+execution reaches.
 
 ```
 proof-aid cfg <builtin> [--cuts K,..|--cuts-from FILE] [--max-paths N]
 proof-aid cfg <builtin> --diff OLD [--old-entry N] [--cuts K,..|--cuts-from FILE]
-proof-aid states <builtin> <r1> [<r2> ..] (--cuts K,..|--cuts-from FILE)
-                 [--mem ADDR=HEX].. [--haves] [--exec-prefix S] [--name-prefix S]
 proof-aid worst <builtin> [--seed S] [--evals N] [--bound N] [--len A..B]
 ```
 
@@ -35,10 +33,6 @@ proof-aid worst <builtin> [--seed S] [--evals N] [--bound N] [--len A..B]
   whose `Entries.lean` beside it gives the old entry, or an old harness `.so`) with the
   current one and maps each old offset (the cut points, and with `--cuts-from FILE`
   every `e + k` in FILE) to the new bytecode.
-* `states`: runs the model from a call entry (`argState`'s state: `r10` one frame up,
-  the v3 regions, memory zero but for `--mem`) and prints, for each visit of a cut point,
-  the concrete-state invariant in the style of the `Worst.lean` modules, then their
-  `ann`; with `--haves`, each cut obligation's `have` block.
 * `worst`: seeded, deterministic search (random inputs biased toward the path classes,
   then hill climbing on the CU count) for the costliest input, against the spec's
   `cuBound`, read from the `cu-bound` executable next to this one (or `--bound`).
@@ -51,8 +45,6 @@ namespace ProofAid
 /-! ## Small utilities -/
 
 def hexN (n : Nat) : String := "0x" ++ String.ofList (Nat.toDigits 16 n)
-
-def bvLit (v : BitVec 64) : String := hexN v.toNat ++ "#64"
 
 def hexVal (c : Char) : Option Nat :=
   if '0' ≤ c ∧ c ≤ '9' then some (c.toNat - '0'.toNat)
@@ -70,17 +62,6 @@ def parseNat (s : String) : Option Nat :=
       else rest.foldl (fun acc c => acc.bind fun a => (hexVal c).map (a * 16 + ·)) (some 0)
     else String.toNat? (String.ofList cs)
   | _ => String.toNat? (String.ofList cs)
-
-/-- Bytes from a hex string (no `0x`). -/
-def parseHexBytes (s : String) : Option (Array UInt8) := Id.run do
-  let cs := s.toList.toArray
-  if cs.size % 2 = 1 then return none
-  let mut out := #[]
-  for k in [0:cs.size / 2] do
-    match hexVal cs[2 * k]!, hexVal cs[2 * k + 1]! with
-    | some a, some b => out := out.push (16 * a + b).toUInt8
-    | _, _ => return none
-  return some out
 
 /-- `e + k` for an offset. -/
 def off (k : Nat) : String := s!"e + {k}"
@@ -680,13 +661,6 @@ def callState (entry cu : Nat) (args : Array (BitVec 64)) (mem : Mem) : State :=
       frames := [{ retPc := 0, savedRegs := fun _ => 0, savedFp := mmStackStart + 4096 }], cu,
       regions := v3Regions 48 }
 
-/-- Memory zero but for `(addr, bytes)` patches. -/
-def patchMem (ps : List (Nat × Array UInt8)) : Mem := fun a =>
-  let a := a.toNat
-  match ps.find? (fun (b, bs) => b ≤ a ∧ a < b + bs.size) with
-  | some (b, bs) => BitVec.ofNat 8 bs[a - b]!.toNat
-  | none => 0
-
 /-- Run to the function's return: the CUs used, or `none` (fault or fuel). -/
 partial def cuOf (p : Program) (s : State) : Option Nat :=
   let d := s.frames.length
@@ -699,128 +673,6 @@ partial def cuOf (p : Program) (s : State) : Option Nat :=
       | .exit t' => some (s.cu - t'.cu)
       | .fault _ => none
   go (s.cu + 1) s
-
-/-! ## `states` -/
-
-structure Visit where
-  cut : Nat        -- offset
-  spent : Nat
-  regs : Array (BitVec 64)
-  slots : Array (Int × Nat × BitVec 64)   -- (offset from s0.r10, width, value)
-  deriving Inhabited
-
-/-- Run from `s0`, recording the state at each visit of a cut point (in the function's
-own frame) and the stack slots of its frame written so far (in first-write order). -/
-def recordRun (p : Program) (entry : Nat) (s0 : State) (cuts : List Nat) :
-    Except String (Array Visit × Nat) := Id.run do
-  let d := s0.frames.length
-  let base := s0.regs 10
-  let mut s := s0
-  let mut slots : Array (Int × Nat) := #[]
-  let mut visits := #[]
-  for _ in [0:s0.cu + 1] do
-    if s.frames.length = d ∧ s.pc ≥ entry ∧ cuts.contains (s.pc - entry) then
-      let vals := slots.map fun (o, w) =>
-        (o, w, readLE s.mem (base + BitVec.ofInt 64 o) w)
-      visits := visits.push ⟨s.pc - entry, s0.cu - s.cu, (List.range 10).toArray.map (fun k => s.regs (Fin.ofNat 11 k)), vals⟩
-    -- record the frame's stores
-    if s.frames.length = d then
-      match insnAt p s.pc with
-      | some (i, _) =>
-        match opcCls i.opc with
-        | .st | .stx =>
-          let a := s.reg i.dst + i.offSx
-          let o : Int := (a.toNat : Int) - (base.toNat : Int)
-          if -(stackFrameSize : Int) ≤ o ∧ o < 0 then
-            let w := memWidth i.opc
-            if !slots.contains (o, w) then slots := slots.push (o, w)
-        | _ => pure ()
-      | none => pure ()
-    match step p s with
-    | .next t =>
-      if t.frames.length < d then return .ok (visits, s0.cu - t.cu)
-      s := Run.flatten t
-    | .exit t => return .ok (visits, s0.cu - t.cu)
-    | .fault f => return .error s!"fault {repr f} at slot {s.pc} ({off (s.pc - entry)})"
-  return .error "out of CUs"
-
-def slotLit (o : Int) : String :=
-  s!"{(BitVec.ofInt 64 o).toNat}#64"
-
-/-- The conjuncts of a visit's invariant. -/
-def conjuncts (v : Visit) : List String × List String :=
-  ((List.range 10).map fun k => s!"s.regs {k} = {bvLit v.regs[k]!}",
-   v.slots.toList.map fun (o, w, x) => s!"readLE s.mem (s0.regs 10 + {slotLit o}) {w} = {bvLit x}")
-
-def projection (j n : Nat) : String :=
-  let twos := String.join (List.replicate j ".2")
-  if j + 1 < n then s!"hinv{twos}.1" else s!"hinv{twos}"
-
-def statesMain (name : String) (args : Array (BitVec 64)) (cuts : List Nat)
-    (mems : List (Nat × Array UInt8)) (haves : Bool) (execPrefix namePrefix : String) :
-    IO UInt32 := do
-  let some entry := Builtins.Generated.entry name | IO.eprintln s!"unknown builtin {name}"; return 2
-  let s0 := callState entry 10000000 args (patchMem mems)
-  match recordRun Builtins.Generated.program entry s0 cuts with
-  | .error e => IO.eprintln s!"proof-aid: {e}"; return 1
-  | .ok (visits, total) =>
-    -- group by cut, in the order of the cut list (the `Worst.lean` modules' order)
-    let order : Array Nat := (cuts.filter fun c => visits.any (·.cut = c)).toArray
-    let groups := order.map fun c => (c, visits.filter (·.cut = c))
-    let letter := fun (i : Nat) => String.singleton (Char.ofNat ('a'.toNat + i))
-    let nameOf := fun (c : Nat) (n i : Nat) => s!"{namePrefix}{c}{if n > 1 then letter i else ""}"
-    IO.println s!"-- {name}({String.intercalate ", " (args.toList.map bvLit)}): {total} CUs; visits {visits.toList.map fun v => s!"{off v.cut}@{v.spent}"}"
-    let mut defs : Array String := #[]
-    for (c, vs) in groups do
-      for h : i in [0:vs.size] do
-        let v := vs[i]
-        let (rs, ms) := conjuncts v
-        let vis := if vs.size > 1 then s!" (visit {i + 1})" else ""
-        let body := s!"  s.cu + {v.spent} = s0.cu ∧\n  {String.intercalate " ∧ " rs}" ++
-          (if ms.isEmpty then "" else s!" ∧\n  {String.intercalate " ∧ " ms}")
-        defs := defs.push s!"/-- The state at `{off c}`{vis}, {v.spent} CUs in. -/\ndef {nameOf c vs.size i} (s0 s : State) : Prop :=\n{body}"
-    IO.println (String.intercalate "\n\n" defs.toList)
-    -- ann
-    let visited := cuts.filter fun c => order.contains c
-    let unvisited := cuts.filter fun c => !order.contains c
-    let invOf := fun (c : Nat) =>
-      let vs := (groups.find? (·.1 = c)).map (·.2) |>.getD #[]
-      if vs.size = 1 then s!"some {nameOf c 1 0}"
-      else s!"some (fun s0 s => {String.intercalate " ∨ " ((List.range vs.size).map fun i => s!"{nameOf c vs.size i} s0 s")})"
-    let lines := visited.zipIdx.map fun (c, i) =>
-      s!"    {if i = 0 then "if" else "else if"} j = {off c} then {invOf c}"
-    let falseLine := if unvisited.isEmpty then [] else
-      [s!"    else if {String.intercalate " ∨ " (unvisited.map fun c => s!"j = {off c}")} then some (fun _ _ => False)"]
-    IO.println s!"\n/-- The cut points{if unvisited.isEmpty then ", each with the run's concrete state" else "; those the run does not pass get the invariant `False`"}. -/
-def ann (e : Nat) : Annot Builtins.Generated.program where
-  cuts := [{String.intercalate ", " (cuts.map off)}]
-  inv := fun j =>
-{String.intercalate "\n" (lines ++ falseLine)}
-    else none
-  variant := fun j => if {String.intercalate " ∨ " (cuts.map fun c => s!"j = {off c}")} then some (fun s0 s => s.cu + {total} - s0.cu) else none"
-    if haves then
-      let allNames := groups.toList.flatMap fun (c, vs) => (List.range vs.size).map (nameOf c vs.size)
-      for (c, vs) in groups do
-        IO.println s!"\n-- {off c}"
-        let block := fun (v : Visit) (ind : String) (first : String) => Id.run do
-          let (rs, ms) := conjuncts v
-          let n := 1 + rs.length + ms.length
-          let mut out := #[s!"{first}have hc : s.cu + {v.spent} = s0.cu := {projection 0 n}"]
-          for h : k in [0:rs.length] do
-            out := out.push s!"{ind}have h{k} : {rs[k]!} := {projection (k + 1) n}"
-          for h : k in [0:ms.length] do
-            out := out.push s!"{ind}have m{k} : {ms[k]!} := {projection (k + 11) n}"
-          let hs := (List.range 10).map (s!"h{·}") ++ (List.range ms.length).map (s!"m{·}")
-          out := out.push s!"{ind}clear hinv"
-          out := out.push s!"{ind}vcgen_exec_here [{execPrefix}, {String.intercalate ", " allNames}, {String.intercalate ", " hs}]"
-          out := out.push s!"{ind}wfinish"
-          return String.intercalate "\n" out.toList
-        if vs.size = 1 then IO.println (block vs[0]! "  " "  ")
-        else
-          IO.println s!"  have hinv : {String.intercalate " ∨ " ((List.range vs.size).map fun i => s!"{nameOf c vs.size i} s0 s")} := hinv"
-          IO.println s!"  apply Or.elim hinv <;> intro hinv"
-          for v in vs do IO.println (block v "    " "  · ")
-    return 0
 
 /-! ## `worst` -/
 
@@ -1189,8 +1041,6 @@ def worstMain (name : String) (seed : UInt64) (budget : Nat) (boundArg : Option 
 def usage : String := "usage:
   proof-aid cfg <builtin> [--cuts K,..|--cuts-from FILE] [--max-paths N] [--blocks]
   proof-aid cfg <builtin> --diff OLD(.so|Program.lean) [--old-entry N] [--cuts K,..|--cuts-from FILE]
-  proof-aid states <builtin> <r1> [<r2> ..] (--cuts K,..|--cuts-from FILE) [--mem ADDR=HEX]..
-                   [--haves] [--exec-prefix S] [--name-prefix S]
   proof-aid worst <builtin> [--seed S] [--evals N] [--bound N] [--climb N] [--len A..B]
 Offsets K are entry-relative (`e + K`)."
 
@@ -1199,7 +1049,7 @@ structure Opts where
   flags : Std.HashMap String (Array String) := {}
 
 def parseOpts (args : List String) : Opts := Id.run do
-  let boolFlags := ["--haves", "--blocks"]
+  let boolFlags := ["--blocks"]
   let mut o : Opts := {}
   let mut rest := args
   while !rest.isEmpty do
@@ -1241,19 +1091,6 @@ def main (args : List String) : IO UInt32 := do
     | none =>
       let limit := ((o.get? "--max-paths").bind parseNat).getD 16
       cfgReport name f cuts limit (o.has "--blocks")
-  | "states" :: name :: regs =>
-    let some cuts ← cutsOf o | IO.eprintln "proof-aid states: give --cuts or --cuts-from"; return 2
-    let some vals := regs.mapM parseNat | IO.eprintln s!"proof-aid states: bad register values {regs}"; return 2
-    let mut mems := []
-    for m in o.flags.getD "--mem" #[] do
-      match m.splitOn "=" with
-      | [a, h] =>
-        match parseNat a, parseHexBytes h with
-        | some a, some bs => mems := mems ++ [(a, bs)]
-        | _, _ => IO.eprintln s!"proof-aid states: bad --mem {m}"; return 2
-      | _ => IO.eprintln s!"proof-aid states: bad --mem {m}"; return 2
-    statesMain name (vals.toArray.map (BitVec.ofNat 64 ·)) cuts mems (o.has "--haves")
-      ((o.get? "--exec-prefix").getD "cuSpec, ann, Pre") ((o.get? "--name-prefix").getD "S")
   | ["worst", name] =>
     let seed := ((o.get? "--seed").bind parseNat).getD 1
     let budget := ((o.get? "--evals").bind parseNat).getD 2000000

@@ -19,6 +19,24 @@ open Sbpf
 /-- The text read a few bytes at a time (`runDepth_eq_runDepthV`). -/
 instance : TextView Builtins.Generated.program.text := TextView.ofChunks _ _ _
 
+/-- One step of `runDepth` that stays inside the run's frames: the run continues from
+`s'`. Splits a kernel run at an internal `call`, which `step_call` takes (its
+`inProgram` reads the size of the whole text, which the kernel cannot evaluate cheaply). -/
+theorem runDepth_step {p : Program} {d n : Nat} {s s' : State} (h : step p s = .next s')
+    (hd : ¬ s'.frames.length < d) : runDepth p d (n + 1) s = runDepth p d n s' := by
+  simp only [runDepth, h, hd, if_false]
+
+/-- `inProgram` from the text's size, given as a lemma (`size_ofChunks`): the kernel cannot
+evaluate the size of the generated text. -/
+theorem inProgram_of_le {p : Program} {t n : Nat} (h : p.text.size = n) (hl : (t + 1) * 8 ≤ n) :
+    inProgram p t = true := by
+  simp [inProgram, h, hl]
+
+/-- The state of a step that continues (`s` otherwise). -/
+def _root_.Sbpf.Step.nextD (s : State) : Step → State
+  | .next t => t
+  | _ => s
+
 /-- `Float.entryState pc cu` (one frame, `r10` at its base, the v3 regions, memory zero)
 with the arguments `r1..r4`: a concrete call entry for the no-vacuity checks. -/
 def argState (pc cu : Nat) (r1 r2 r3 r4 : BitVec 64) : State :=

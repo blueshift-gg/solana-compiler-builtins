@@ -54,9 +54,9 @@ The bound 237 is **tight**: it is the most expensive feasible path, 14 CUs below
 longest syntactic path (251), which falls through the special-case block back into the
 finite path and rounds an exact tie after normalizing two subnormal operands, neither of
 which an input reaches (`Builtins/Float/Adddf3/Worst.lean`; proved by the layer-1
-annotation, see `Adddf3/CostBound.lean`). `Adddf3.Worst.cu` proves that
-`a = 0x0008000000000001`, `b = 0x8004000000000000` (both subnormal) takes exactly 237
-CUs, so `adddf3_not_cu236` refutes every bound below 237.
+annotation, see `Adddf3/CostBound.lean`). `Adddf3.Worst.faults` runs
+`a = 0x0008000000000001`, `b = 0x8004000000000000` (both subnormal) in the kernel: given
+236 CUs it runs out, so `adddf3_not_cu236` refutes every bound below 237.
 -/
 
 namespace Builtins.Float
@@ -101,11 +101,11 @@ theorem adddf3_not_wrong_post :
       rw [h2] at h1
       revert h1; decide
 
-/-- No spec bound below 237 holds: the worst feasible input takes exactly 237 CUs, so the
+/-- No spec bound below 237 holds: the worst feasible input runs out of 236 CUs, so the
 spec's bound is tight. -/
 theorem adddf3_not_cu236 :
     ¬ Satisfies Generated.program adddf3Entry { adddf3Spec with cuBound := fun _ => 236 } :=
-  Adddf3.Worst.cu.refute_cu Adddf3.Worst.witness trivial Adddf3.Worst.witness_pre rfl
-    (argState_frames _ _ _ _ _ _) (by decide) (by decide) (fun _ h => h) (by decide)
+  Satisfies.refute_fault (Adddf3.Worst.witness 236) trivial rfl (argState_frames _ _ _ _ _ _)
+    (Nat.le_refl _) Adddf3.Worst.faults
 
 end Builtins.Float
