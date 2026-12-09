@@ -9,6 +9,7 @@ mod cu;
 mod difftest;
 mod extract;
 mod git;
+mod libcalls;
 mod proof_aid;
 mod proved;
 
@@ -17,6 +18,7 @@ use std::path::{Path, PathBuf};
 const USAGE: &str = "usage: xtask cu-check <base-ref>
        xtask cu-diff [--markdown] <base-ref> [name...]
        xtask proved-check <base-ref>
+       xtask libcall-check
        xtask difftest [--cases N] [--seed S] [--jobs J] [--builtins] [--fuzz F]
                       [--regressions] [--require-jit] [--sbpf-run PATH] [--so PATH]
        xtask extract [--verify] [--so PATH] [--out DIR] [--sbpf-check PATH]
@@ -36,6 +38,10 @@ cu-diff: per scenario of program-test/cu/<name>.txt (default: every file on eith
 
 proved-check: fail if a theorem listed in lean/proved.txt at <base-ref> is no longer
   listed in the working tree (compared by name; new entries do not count)
+
+libcall-check: fail unless every function src/ exports (no_mangle) is a program-test
+  builtin and back, and each has a Verified theorem at its extracted entry
+  (lean/CuBound.lean's specOf) that lean/proved.txt lists (see libcalls.rs)
 
 difftest:
   --cases N       generated cases (default 0 unless no other mode is given: 10000); with N > 0
@@ -83,6 +89,7 @@ fn main() {
         Some("cu-check") => cu_check_main(&root, &args[1..]),
         Some("cu-diff") => cu_diff_main(&root, &args[1..]),
         Some("proved-check") => proved_check_main(&root, &args[1..]),
+        Some("libcall-check") => libcall_check_main(&root, &args[1..]),
         Some("difftest") => difftest_main(&root, &args[1..]),
         Some("extract") => extract_main(&root, &args[1..]),
         Some("cu-bounds") => cu_bounds_main(&root, &args[1..]),
@@ -137,6 +144,20 @@ fn proved_check_main(root: &Path, args: &[String]) {
         Ok(false) => std::process::exit(1),
         Err(e) => {
             eprintln!("proved-check: {e}");
+            std::process::exit(2)
+        }
+    }
+}
+
+fn libcall_check_main(root: &Path, args: &[String]) {
+    if !args.is_empty() {
+        usage_exit("libcall-check takes no arguments")
+    }
+    match libcalls::check_main(root) {
+        Ok(true) => {}
+        Ok(false) => std::process::exit(1),
+        Err(e) => {
+            eprintln!("libcall-check: {e}");
             std::process::exit(2)
         }
     }

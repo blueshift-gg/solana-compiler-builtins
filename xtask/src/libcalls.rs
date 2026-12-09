@@ -1,0 +1,202 @@
+//! `libcall-check`: every libcall the library exports is proved against its bytecode.
+//!
+//! The chain from a `#[no_mangle]` function in `src/` to a kernel-checked theorem
+//! about its compiled bytes has three links that the other checks do not tie:
+//!
+//! 1. every exported function (`no_mangle` in `src/`, `__` stripped) is a
+//!    `program-test` registry builtin, and every builtin is an export. `make extract`
+//!    (fresh in CI) then gives each builtin its entry slot in the harness `.so`;
+//! 2. every builtin has a `specOf` arm in `lean/CuBound.lean`, whose `SpecOf name`
+//!    type makes the theorem a `Verified` at `Builtins.Generated.entry name`.
+//!    `cu-bound` itself fails on a builtin of the extraction without an arm;
+//! 3. that theorem is listed in `lean/proved.txt`, so `scripts/lean-check.sh` rejects
+//!    a `sorry` in it or an axiom beyond propext, Classical.choice and Quot.sound.
+//!    Unlisted theorems may use `sorry`, so without this link a new libcall would
+//!    pass CI with an unproved spec.
+//!
+//! Link 3 is an error only with `LEAN_REQUIRE_PROVED` (CI sets it for master and for
+//! PRs into master, as for `lean-check.sh`); elsewhere a builtin may carry a pending
+//! spec (CONTRIBUTING.md, "Proofs that lag"), which is reported but passes.
+
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::Path,
+};
+
+use crate::proved;
+
+/// The `specOf` table of `lean/CuBound.lean`, relative to the repository root.
+pub const CU_BOUND: &str = "lean/CuBound.lean";
+
+/// The exported names (leading `__` stripped) of a Rust source: the `fn` that
+/// follows each attribute line mentioning `no_mangle`.
+pub fn exports(src: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut pending = false;
+    for line in src.lines() {
+        let t = line.trim_start();
+        if t.starts_with("#[") && t.contains("no_mangle") {
+            pending = true;
+        } else if let Some(rest) = t
+            .split("fn ")
+            .nth(1)
+            .filter(|_| pending && !t.starts_with("//"))
+        {
+            let name: String = rest
+                .chars()
+                .take_while(|c| c.is_alphanumeric() || *c == '_')
+                .collect();
+            out.push(name.trim_start_matches("__").to_string());
+            pending = false;
+        }
+    }
+    out
+}
+
+/// The `| "name" => some ⟨_, theorem⟩` arms of `specOf`, with the theorem qualified
+/// by `Builtins.` (CuBound.lean opens `Builtins`).
+pub fn spec_of(text: &str) -> BTreeMap<String, String> {
+    text.lines()
+        .filter_map(|l| {
+            let rest = l.trim_start().strip_prefix("| \"")?;
+            let (name, rest) = rest.split_once('"')?;
+            let thm = rest.split_once("⟨_,")?.1.split('⟩').next()?.trim();
+            Some((name.to_string(), format!("Builtins.{thm}")))
+        })
+        .collect()
+}
+
+/// The problems found, one line each, and the builtins whose theorem is not listed
+/// in `proved.txt` (pending specs), one line each.
+pub fn problems(
+    exported: &BTreeSet<String>,
+    registry: &BTreeSet<String>,
+    spec_of: &BTreeMap<String, String>,
+    proved: &BTreeSet<String>,
+) -> (Vec<String>, Vec<String>) {
+    let mut p = Vec::new();
+    let mut pending = Vec::new();
+    for n in exported.difference(registry) {
+        p.push(format!(
+            "{n}: exported by src/ but not a program-test builtin (program-test/src/registry.rs)"
+        ));
+    }
+    for n in registry.difference(exported) {
+        p.push(format!(
+            "{n}: a program-test builtin that src/ does not export"
+        ));
+    }
+    for n in registry {
+        match spec_of.get(n) {
+            None => p.push(format!("{n}: no specOf arm in {CU_BOUND}")),
+            Some(t) if !proved.contains(t) => {
+                pending.push(format!("{n}: {t} is not listed in {}", proved::FILE))
+            }
+            Some(_) => {}
+        }
+    }
+    (p, pending)
+}
+
+fn rust_files(dir: &Path, out: &mut Vec<std::path::PathBuf>) -> Result<(), String> {
+    for e in std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))? {
+        let path = e.map_err(|e| e.to_string())?.path();
+        if path.is_dir() {
+            rust_files(&path, out)?;
+        } else if path.extension().is_some_and(|x| x == "rs") {
+            out.push(path);
+        }
+    }
+    Ok(())
+}
+
+fn read(path: &Path) -> Result<String, String> {
+    std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// Whether the check passed (`Err`: the check could not run).
+pub fn check_main(root: &Path) -> Result<bool, String> {
+    let mut files = Vec::new();
+    rust_files(&root.join("src"), &mut files)?;
+    let mut exported = BTreeSet::new();
+    for f in &files {
+        exported.extend(exports(&read(f)?));
+    }
+    let registry: BTreeSet<String> = program_test::registry::BUILTINS
+        .iter()
+        .map(|b| b.name.to_string())
+        .collect();
+    let spec = spec_of(&read(&root.join(CU_BOUND))?);
+    let listed = proved::names(&read(&root.join(proved::FILE))?);
+    let (p, pending) = problems(&exported, &registry, &spec, &listed);
+    let strict = matches!(
+        std::env::var("LEAN_REQUIRE_PROVED").as_deref(),
+        Ok("true" | "1")
+    );
+    for l in &p {
+        eprintln!("{l}");
+    }
+    for l in &pending {
+        eprintln!(
+            "{l} (pending spec{})",
+            if strict {
+                ", not allowed here: LEAN_REQUIRE_PROVED"
+            } else {
+                ""
+            }
+        );
+    }
+    if p.is_empty() && (pending.is_empty() || !strict) {
+        println!(
+            "{} libcalls: exported, registered, Verified at their entry, {} listed as proved",
+            registry.len(),
+            registry.len() - pending.len()
+        );
+        return Ok(true);
+    }
+    Ok(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn set(xs: &[&str]) -> BTreeSet<String> {
+        xs.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn exports_follow_no_mangle() {
+        let src = "#[unsafe(no_mangle)]\npub extern \"C\" fn __multi3(a: u128) -> u128 {}\n\
+                   fn helper() {}\n#[cfg_attr(target_arch = \"bpf\", unsafe(no_mangle))]\n\
+                   pub unsafe extern \"C\" fn memcpy(d: *mut u8) {}\n";
+        assert_eq!(exports(src), ["multi3", "memcpy"]);
+    }
+
+    #[test]
+    fn spec_of_arms() {
+        let t = "  | \"multi3\" => some ⟨_, multi3_verified⟩\n  | \"memcpy\" => some ⟨_, Mem.memcpy_verified⟩\n  | _ => none\n";
+        let m = spec_of(t);
+        assert_eq!(m["multi3"], "Builtins.multi3_verified");
+        assert_eq!(m["memcpy"], "Builtins.Mem.memcpy_verified");
+        assert_eq!(m.len(), 2);
+    }
+
+    #[test]
+    fn every_link_is_required() {
+        let spec: BTreeMap<_, _> = [("a".to_string(), "Builtins.a_verified".to_string())].into();
+        let proved = set(&["Builtins.a_verified"]);
+        let count =
+            |e: &[&str], r: &[&str], s: &BTreeMap<String, String>, pr: &BTreeSet<String>| {
+                let (p, pending) = problems(&set(e), &set(r), s, pr);
+                (p.len(), pending.len())
+            };
+        assert_eq!(count(&["a"], &["a"], &spec, &proved), (0, 0));
+        // exported but not registered, registered but not exported
+        assert_eq!(count(&["a", "b"], &["a"], &spec, &proved), (1, 0));
+        assert_eq!(count(&[], &["a"], &spec, &proved), (1, 0));
+        // no spec; a spec not listed as proved is pending
+        assert_eq!(count(&["a"], &["a"], &BTreeMap::new(), &proved), (1, 0));
+        assert_eq!(count(&["a"], &["a"], &spec, &set(&[])), (0, 1));
+    }
+}

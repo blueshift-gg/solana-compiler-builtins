@@ -1,6 +1,6 @@
 NIGHTLY_TOOLCHAIN := nightly-2026-11-24
 
-.PHONY: nightly-version format clippy program-test cu-bless fuzz float-model cu-diff cu-check proved-check xtask-test program-test-weak fingerprint fingerprint-check lean difftest extract extract-verify cu-bounds proof-aid
+.PHONY: nightly-version format clippy program-test cu-bless fuzz float-model cu-diff cu-check proved-check libcall-check xtask-test program-test-weak fingerprint fingerprint-check lean difftest extract extract-verify cu-bounds proof-aid
 
 nightly-version:
 	@echo $(NIGHTLY_TOOLCHAIN)
@@ -72,6 +72,12 @@ cu-check:
 proved-check:
 	@test -n "$(BASE)" || { echo "usage: make proved-check BASE=<ref>" >&2; exit 2; }
 	@cargo xtask proved-check $(BASE)
+
+# Every libcall src/ exports is a registered builtin with a Verified theorem at its
+# extracted entry (lean/CuBound.lean) listed in lean/proved.txt (an unlisted one is a
+# pending spec: an error only with LEAN_REQUIRE_PROVED); see xtask/src/libcalls.rs.
+libcall-check:
+	@cargo xtask libcall-check
 
 # xtask's unit tests (stable Rust, like `cargo xtask`).
 xtask-test:
