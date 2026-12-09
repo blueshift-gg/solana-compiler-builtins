@@ -13,7 +13,7 @@ bound minus one: the bound is tight.
 The input is on the 64-bit quotient path with `clz(d_hi) = 33`, two corrections in each
 `divlu_norm` digit loop, and a final correction that finds `r_hi = d_hi` and `r_lo ≥ d_lo`
 (its costliest exit). It was found by a search biased by that analysis (`n/2 = q1·v1 + R`
-with `q1`, `v1` chosen for two corrections per digit). It is the `worst_cu_udiv` scenario of
+with `q1`, `v1` chosen for two corrections per digit). It is the `proved_worst_udiv` scenario of
 `program-test/src/builtins/udivti3.rs`.
 
 `Udivti3.Worst.cu` is proved like the shipped spec, by `vcgen_sound_split` with the cut points of

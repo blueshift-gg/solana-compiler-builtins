@@ -471,7 +471,7 @@ def edges128 : List Nat :=
    0x1234_5678_9ABC_DEF0_1122_3344_5566_7788]
 
 /-- The `CASES` of `program-test/src/builtins/udivti3.rs` (shared with `umodti3.rs`):
-`(n, d)`. They include `worst_cu_udiv` and `worst_cu_umod`, the inputs proved to take
+`(n, d)`. They include `proved_worst_udiv` and `proved_worst_umod`, the inputs proved to take
 exactly 244 and 253 CUs (`Builtins/Udivti3Worst.lean`, `Umodti3Worst.lean`). -/
 def divCases : List (Nat × Nat) := [
   (0x64, 0x7), (0xFFFF_FFFF_FFFF_FFFF, 0x3),
@@ -492,8 +492,8 @@ def divCases : List (Nat × Nat) := [
   (0x4000_0000_5FFF_FFFE_C000_0000_8000_0000, 0x4000_0000_7FFF_FFFF),
   (0x3FFF_FFFF_FFFF_FFFE_0000_0001, 0x4000_0000_7FFF_FFFF),
   (0x4000_0000_7FFF_FFFE_FFFF_FFFF_FFFF_FFFF, 0x4000_0000_7FFF_FFFF),
-  (0xFFFD_074D_BFA6_D798_4E7D_786A_2AF6_9FBF, 0x4000_0007_7FFF_FFFF_F047_F4C1),  -- worst_cu_udiv
-  (0xFFFF_FFFC_BFFF_FFEA_2DCB_06DF_3076_19A0, 0x4000_0000_7FFF_FFFD_1CA4_F0DB),  -- worst_cu_umod
+  (0xFFFD_074D_BFA6_D798_4E7D_786A_2AF6_9FBF, 0x4000_0007_7FFF_FFFF_F047_F4C1),  -- proved_worst_udiv
+  (0xFFFF_FFFC_BFFF_FFEA_2DCB_06DF_3076_19A0, 0x4000_0000_7FFF_FFFD_1CA4_F0DB),  -- proved_worst_umod
   (0x20_0000_0000_0000_0000_0000_6079, 0x10_0000_0000_0000_0000_0000_3039),
   (0x2468_ACF1_0000_0000_0000_0000, 0x1234_5678_FFFF_FFFF_FFFF_FFFF),
   (0x2468_ACF1_FFFF_FFFF_FFFF_FFFF, 0x1234_5678_FFFF_FFFF_FFFF_FFFF),
