@@ -1,5 +1,6 @@
 //! Developer tasks, run as `cargo xtask <task>` from the repository root.
 //! `cu-check` and `cu-diff`: see `cu.rs`; `proved-check`: see `proved.rs`;
+//! `spec-diff`: see `specs.rs`;
 //! `difftest`: the generic modes (regressions, generated cases and their
 //! coverage gate) are `sbpf_lean_conformance` (the sbpf-lean dependency),
 //! `--builtins` is `difftest.rs`; `extract` and `cu-bounds`: see `extract.rs`;
@@ -14,12 +15,14 @@ mod libcall_probe;
 mod libcalls;
 mod proof_aid;
 mod proved;
+mod specs;
 
 use std::path::{Path, PathBuf};
 
 const USAGE: &str = "usage: xtask cu-check <base-ref>
        xtask cu-diff [--markdown] <base-ref> [name...]
        xtask proved-check <base-ref>
+       xtask spec-diff <base-ref>
        xtask libcall-check
        xtask libcall-probe
        xtask difftest [--cases N] [--seed S] [--jobs J] [--builtins] [--fuzz F]
@@ -41,6 +44,11 @@ cu-diff: per scenario of program-test/cu/<name>.txt (default: every file on eith
 
 proved-check: fail if a theorem listed in lean/proved.txt at <base-ref> is no longer
   listed in the working tree (compared by name; new entries do not count)
+
+spec-diff: fail if a builtin's spec in lean/specs.txt (`lake exe spec-print`) at <base-ref>
+  changed or is gone in the working tree: its pre, post or writes (or a project definition
+  they reach) or its cuBound; a lower constant cuBound alone passes (a stronger spec), and
+  new builtins do not count. Prints every change and the project constants that changed
 
 libcall-check: fail unless every function src/ exports (no_mangle) is a program-test
   builtin and back, and each has a Verified theorem at its extracted entry
@@ -96,6 +104,7 @@ fn main() {
         Some("cu-check") => cu_check_main(&root, &args[1..]),
         Some("cu-diff") => cu_diff_main(&root, &args[1..]),
         Some("proved-check") => proved_check_main(&root, &args[1..]),
+        Some("spec-diff") => spec_diff_main(&root, &args[1..]),
         Some("libcall-check") => libcall_check_main(&root, &args[1..]),
         Some("libcall-probe") => libcall_probe_main(&root, &args[1..]),
         Some("difftest") => difftest_main(&root, &args[1..]),
@@ -152,6 +161,21 @@ fn proved_check_main(root: &Path, args: &[String]) {
         Ok(false) => std::process::exit(1),
         Err(e) => {
             eprintln!("proved-check: {e}");
+            std::process::exit(2)
+        }
+    }
+}
+
+fn spec_diff_main(root: &Path, args: &[String]) {
+    let [base] = args else {
+        usage_exit("spec-diff takes one argument, the base ref")
+    };
+    require_commit(root, base);
+    match specs::check_main(root, base) {
+        Ok(true) => {}
+        Ok(false) => std::process::exit(1),
+        Err(e) => {
+            eprintln!("spec-diff: {e}");
             std::process::exit(2)
         }
     }

@@ -1,6 +1,6 @@
 NIGHTLY_TOOLCHAIN := nightly-2026-11-24
 
-.PHONY: nightly-version format clippy program-test cu-bless fuzz float-model cu-diff cu-check proved-check libcall-check libcall-probe xtask-test program-test-weak fingerprint fingerprint-check lean difftest extract extract-verify cu-bounds proof-aid
+.PHONY: nightly-version format clippy program-test cu-bless fuzz float-model cu-diff cu-check proved-check spec-diff specs libcall-check libcall-probe xtask-test program-test-weak fingerprint fingerprint-check lean difftest extract extract-verify cu-bounds proof-aid
 
 nightly-version:
 	@echo $(NIGHTLY_TOOLCHAIN)
@@ -73,6 +73,17 @@ cu-check:
 proved-check:
 	@test -n "$(BASE)" || { echo "usage: make proved-check BASE=<ref>" >&2; exit 2; }
 	@cargo xtask proved-check $(BASE)
+
+# The CU gate's spec check: fail if a spec in lean/specs.txt changed or is gone against BASE,
+# except a lower constant cuBound (make spec-diff BASE=<ref>); see xtask/src/specs.rs.
+spec-diff:
+	@test -n "$(BASE)" || { echo "usage: make spec-diff BASE=<ref>" >&2; exit 2; }
+	@cargo xtask spec-diff $(BASE)
+
+# Regenerate lean/specs.txt, the fingerprint of every builtin's spec (lean/SpecPrint.lean),
+# from the built proofs. Commit the result: CI regenerates it and fails on any difference.
+specs:
+	@cd lean && lake build cu-bound spec-print && lake exe spec-print > specs.txt.tmp && mv specs.txt.tmp specs.txt
 
 # Every libcall src/ exports is a registered builtin with a Verified theorem at its
 # extracted entry (lean/CuBound.lean) listed in lean/proved.txt (an unlisted one is a

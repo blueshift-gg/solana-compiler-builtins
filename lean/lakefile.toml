@@ -38,3 +38,9 @@ root = "CuBound"
 [[lean_exe]]
 name = "proof-aid"
 root = "ProofAid"
+
+[[lean_exe]]
+name = "spec-print"
+root = "SpecPrint"
+# Loads the CuBound environment at run time (lean/specs.txt; see SpecPrint.lean).
+supportInterpreter = true

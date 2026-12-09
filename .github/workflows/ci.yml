@@ -119,6 +119,12 @@ jobs:
         run: cd lean && lake exe ieee-check
       - name: Builtin bytecode vs specs (pre, post, footprint, CU bounds)
         run: cd lean && lake exe spec-check
+      # The committed lean/specs.txt must be what these specs give (the CU gate's
+      # spec-diff compares it with the base).
+      - name: Spec fingerprints are fresh
+        run: |
+          make specs
+          git diff --exit-code -- lean/specs.txt
       # xtask (stable Rust) supplies the scenario inputs; the proofs are built above.
       - name: Install stable Rust (xtask)
         uses: dtolnay/rust-toolchain@stable
