@@ -53,8 +53,9 @@ spec-diff: fail if a builtin's spec in lean/specs.txt (`lake exe spec-print`) at
   new builtins do not count. Prints every change and the project constants that changed
 
 libcall-check: fail unless every function src/ exports (no_mangle) is a program-test
-  builtin and back, and each has a Verified theorem at its extracted entry
-  (lean/CuBound.lean's specOf) that lean/proved.txt lists (see libcalls.rs)
+  builtin and back, and each has a Verified (harness bound) and a Correct
+  (build-independent) theorem at its extracted entry (lean/CuBound.lean's specOf) that
+  lean/proved.txt lists (see libcalls.rs)
 
 libcall-probe: fail unless the libcalls the probe crate (libcall-probe/, built by
   `make libcall-probe`) calls are exactly the entries of docs/libcalls.md, less those

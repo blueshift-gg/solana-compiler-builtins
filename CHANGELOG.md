@@ -17,6 +17,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Every builtin's spec is split into its semantics (`<name>Sem`: precondition, result, footprint), which `<name>_correct` proves as the statement every build must meet (`Correct`, `lean/Builtins/Correct.lean`), and the harness build's tight CU bound, which `<name>_verified` proves as before. The preconditions are uniform: pointer arguments of `memcpy`, `memmove`, `memset`, `memcmp` and `bcmp` must lie outside the callee's own stack frame and the frames above it (`OffScratch`, replacing `memcmp`'s narrower `SlotFree`), and every builtin may assume a valid stack frame (`FrameOk`, `StackOk`). `libcall-check` requires both theorems, `specs.txt` fingerprints the semantics and the bound separately, and `spec-check` checks that the pre rejects pointers into the stack scratch. A second compilation of `memcmp`/`bcmp` (another program's 78-slot copy) is proved against the same semantics (`lean/Builtins/Example/`).
+
 - The CU-tightness proofs of `__udivti3`, `__umodti3`, `__adddf3`, `__subdf3`, `__muldf3` and `__divdf3` run the worst input in the kernel (it runs out of CUs one below the bound) instead of checking pasted machine states symbolically; the exact-cost witness theorems (`*.Worst.cu`, `subdf3_cu`) and `proof-aid states` are gone, the bound refutations are unchanged.
 - `__divdf3` is about 8× cheaper: the normal-operand case drops from 880 to 108 CU. See [docs/perf/divdf3.md](docs/perf/divdf3.md).
 - Each builtin has its own source file under `src/{mem,int,float}/`.
