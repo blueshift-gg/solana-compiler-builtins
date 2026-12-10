@@ -4,12 +4,12 @@ import Builtins.NoVacuity
 /-!
 # `__subdf3`: the worst-case input, run concretely
 
-`subdf3Spec`'s bound, 241, is `__adddf3`'s tight 237 plus the 4 instructions of
+`subdf3Spec`'s bound, 240, is `__adddf3`'s tight 236 plus the 4 instructions of
 `__subdf3` (`lddw`, `xor64`, `call`, `exit`). Its worst input is `__adddf3`'s
 (`Builtins/Float/Adddf3/Worst.lean`) with `b` negated: `a = 0x0008000000000001`,
-`b = 0x0004000000000000` (both subnormal). `faults` shows that, given 240 CUs, it runs
-out of them before it returns, so `subdf3_not_cu240` (in `Builtins/Float/Subdf3.lean`)
-refutes every bound below 241 (`Satisfies.refute_fault`).
+`b = 0x0004000000000000` (both subnormal). `faults` shows that, given 239 CUs, it runs
+out of them before it returns, so `subdf3_not_cu239` (in `Builtins/Float/Subdf3.lean`)
+refutes every bound below 240 (`Satisfies.refute_fault`).
 
 The kernel runs the model on it (`runDepth_eq_runDepthV`, `decide +kernel`), but not
 through the `call`: its `inProgram` check reads the size of the whole text, which the
@@ -34,7 +34,7 @@ abbrev stepT (s : State) : Step :=
     (TextView.byte Builtins.Generated.program.text) s
 
 /-- After the `lddw` and after the `xor64`. -/
-def s1 : State := (stepT (witness 240)).nextD (witness 240)
+def s1 : State := (stepT (witness 239)).nextD (witness 239)
 def s2 : State := (stepT s1).nextD s1
 
 /-- The `call` at `s2`. -/
@@ -43,7 +43,7 @@ def callInsn : Insn × Nat :=
     (TextView.byte Builtins.Generated.program.text) s2.pc).getD default
 
 set_option maxRecDepth 100000 in
-theorem step1 : step Builtins.Generated.program (witness 240) = .next s1 := by
+theorem step1 : step Builtins.Generated.program (witness 239) = .next s1 := by
   rw [step_eq_stepV]; rfl
 
 set_option maxRecDepth 100000 in
@@ -79,9 +79,9 @@ theorem step3 : step Builtins.Generated.program s2 =
 
 end Call
 
-/-- With 240 CUs the worst input runs out before it returns. -/
-theorem faults : (runRet Builtins.Generated.program 300 (witness 240)).isFault = true := by
-  rw [runRet, show (witness 240).frames.length = 1 from rfl,
+/-- With 239 CUs the worst input runs out before it returns. -/
+theorem faults : (runRet Builtins.Generated.program 300 (witness 239)).isFault = true := by
+  rw [runRet, show (witness 239).frames.length = 1 from rfl,
     runDepth_step (n := 299) step1 (by decide +kernel),
     runDepth_step (n := 298) step2 (by decide +kernel),
     runDepth_step (n := 297) step3 (by decide +kernel), runDepth_eq_runDepthV]

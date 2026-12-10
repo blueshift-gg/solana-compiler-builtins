@@ -12,16 +12,21 @@ rustflags = [
     "link-arg=--llvm-args=--bpf-allows-libcalls",
     "-C", "link-arg=--export=__adddf3",
     "-C", "link-arg=--export=__divdf3",
+    "-C", "link-arg=--export=__eqdf2",
     "-C", "link-arg=--export=__fixunsdfdi",
     "-C", "link-arg=--export=__floatundidf",
     "-C", "link-arg=--export=__gedf2",
     "-C", "link-arg=--export=__gtdf2",
+    "-C", "link-arg=--export=__ledf2",
+    "-C", "link-arg=--export=__ltdf2",
     "-C", "link-arg=--export=__muldf3",
     "-C", "link-arg=--export=__multi3",
+    "-C", "link-arg=--export=__nedf2",
     "-C", "link-arg=--export=__negdf2",
     "-C", "link-arg=--export=__subdf3",
     "-C", "link-arg=--export=__udivti3",
     "-C", "link-arg=--export=__umodti3",
+    "-C", "link-arg=--export=__unorddf2",
 ]
 
 [alias]

@@ -859,7 +859,8 @@ structure Space where
   mutate : Array UInt64 → R (Array UInt64)
 
 def spaceOf : String → Option Space
-  | "adddf3" | "subdf3" | "muldf3" | "divdf3" | "gedf2" | "gtdf2" => some ⟨genF2, mutF2⟩
+  | "adddf3" | "subdf3" | "muldf3" | "divdf3" | "gedf2" | "gtdf2" | "ledf2" | "ltdf2"
+  | "eqdf2" | "nedf2" | "unorddf2" => some ⟨genF2, mutF2⟩
   | "negdf2" | "fixunsdfdi" =>
     some ⟨do return #[← genF], fun x => do return #[← mutF x[0]!]⟩
   | "floatundidf" => some ⟨gen64s 1, mut64s⟩

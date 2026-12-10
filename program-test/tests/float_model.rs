@@ -9,7 +9,11 @@
 //!   `__floatundidf`: bit-exact, any NaN where the host gives a NaN;
 //! - `__fixunsdfdi`: Rust's saturating `as u64`;
 //! - `__gedf2` / `__gtdf2`: the libgcc predicate contract,
-//!   `(ret >= 0) == (a >= b)` and `(ret > 0) == (a > b)`.
+//!   `(ret >= 0) == (a >= b)` and `(ret > 0) == (a > b)`;
+//! - `__ledf2`, `__ltdf2`, `__eqdf2`, `__nedf2`: compiler-builtins' exact
+//!   value (`-1`, `0`, `1` from `partial_cmp`, `1` if unordered), and the
+//!   caller's predicate (`< 0`, `<= 0`, `== 0`, `!= 0`);
+//! - `__unorddf2`: exactly `1` if either operand is NaN, else `0`.
 //!
 //! Each builtin draws from several input families (see `BUILTINS`): the
 //! `f64class` draw, uniformly random exponent pairs with edge significands,
@@ -43,6 +47,9 @@ mod common;
 #[path = "../../src/float/divdf3.rs"]
 mod divdf3;
 #[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/eqdf2.rs"]
+mod eqdf2;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
 #[path = "../../src/float/fixunsdfdi.rs"]
 mod fixunsdfdi;
 #[allow(clippy::all, dead_code, unexpected_cfgs)]
@@ -55,14 +62,26 @@ mod gedf2;
 #[path = "../../src/float/gtdf2.rs"]
 mod gtdf2;
 #[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/ledf2.rs"]
+mod ledf2;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/ltdf2.rs"]
+mod ltdf2;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
 #[path = "../../src/float/muldf3.rs"]
 mod muldf3;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/nedf2.rs"]
+mod nedf2;
 #[allow(clippy::all, dead_code, unexpected_cfgs)]
 #[path = "../../src/float/negdf2.rs"]
 mod negdf2;
 #[allow(clippy::all, dead_code, unexpected_cfgs)]
 #[path = "../../src/float/subdf3.rs"]
 mod subdf3;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/unorddf2.rs"]
+mod unorddf2;
 
 use std::{
     collections::BTreeMap,
@@ -149,6 +168,46 @@ fn check_gt(a: f64, b: f64) -> Option<String> {
     let r = gtdf2::__gtdf2(a, b);
     ((r > 0) != (a > b))
         .then(|| format!("{} {} -> ret {r}, a > b is {}", class(a), class(b), a > b))
+}
+/// compiler-builtins' `to_default_cmp_result`: `-1`, `0`, `1`, and `1` if unordered.
+fn le_result(a: f64, b: f64) -> i64 {
+    match a.partial_cmp(&b) {
+        Some(std::cmp::Ordering::Less) => -1,
+        Some(std::cmp::Ordering::Equal) => 0,
+        Some(std::cmp::Ordering::Greater) | None => 1,
+    }
+}
+/// The exact value of a `le_result` builtin and the caller's predicate on it.
+fn le_family(r: i64, pred: bool, host: bool, a: f64, b: f64) -> Option<String> {
+    let want = le_result(a, b);
+    if r != want {
+        Some(format!("{} {} -> ret {r}, want {want}", class(a), class(b)))
+    } else {
+        (pred != host).then(|| format!("{} {} -> ret {r}, predicate wrong", class(a), class(b)))
+    }
+}
+fn check_le(a: f64, b: f64) -> Option<String> {
+    let r = ledf2::__ledf2(a, b);
+    le_family(r, r <= 0, a <= b, a, b)
+}
+fn check_lt(a: f64, b: f64) -> Option<String> {
+    let r = ltdf2::__ltdf2(a, b);
+    le_family(r, r < 0, a < b, a, b)
+}
+fn check_eq(a: f64, b: f64) -> Option<String> {
+    let r = eqdf2::__eqdf2(a, b);
+    le_family(r, r == 0, a == b, a, b)
+}
+fn check_ne(a: f64, b: f64) -> Option<String> {
+    let r = nedf2::__nedf2(a, b);
+    le_family(r, r != 0, a != b, a, b)
+}
+fn check_unord(a: f64, b: f64) -> Option<String> {
+    let (r, want) = (
+        unorddf2::__unorddf2(a, b),
+        i64::from(a.is_nan() || b.is_nan()),
+    );
+    (r != want).then(|| format!("{} {} -> ret {r}, want {want}", class(a), class(b)))
 }
 fn check_fix(a: f64, _: f64) -> Option<String> {
     let (got, want) = (fixunsdfdi::__fixunsdfdi(a), a as u64);
@@ -1063,6 +1122,66 @@ const BUILTINS: &[Builtin] = &[
     Builtin {
         name: "gtdf2",
         check: check_gt,
+        cover: cover_none,
+        families: &[
+            ("class", class_pair),
+            ("raw", raw_pair),
+            ("exp_pair", exp_pair),
+            ("neighbours", neighbours),
+        ],
+        sweep: Sweep::Pairs,
+    },
+    Builtin {
+        name: "ledf2",
+        check: check_le,
+        cover: cover_none,
+        families: &[
+            ("class", class_pair),
+            ("raw", raw_pair),
+            ("exp_pair", exp_pair),
+            ("neighbours", neighbours),
+        ],
+        sweep: Sweep::Pairs,
+    },
+    Builtin {
+        name: "ltdf2",
+        check: check_lt,
+        cover: cover_none,
+        families: &[
+            ("class", class_pair),
+            ("raw", raw_pair),
+            ("exp_pair", exp_pair),
+            ("neighbours", neighbours),
+        ],
+        sweep: Sweep::Pairs,
+    },
+    Builtin {
+        name: "eqdf2",
+        check: check_eq,
+        cover: cover_none,
+        families: &[
+            ("class", class_pair),
+            ("raw", raw_pair),
+            ("exp_pair", exp_pair),
+            ("neighbours", neighbours),
+        ],
+        sweep: Sweep::Pairs,
+    },
+    Builtin {
+        name: "nedf2",
+        check: check_ne,
+        cover: cover_none,
+        families: &[
+            ("class", class_pair),
+            ("raw", raw_pair),
+            ("exp_pair", exp_pair),
+            ("neighbours", neighbours),
+        ],
+        sweep: Sweep::Pairs,
+    },
+    Builtin {
+        name: "unorddf2",
+        check: check_unord,
         cover: cover_none,
         families: &[
             ("class", class_pair),

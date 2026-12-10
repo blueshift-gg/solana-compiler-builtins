@@ -5,8 +5,8 @@ import Builtins.Udivmod128
 # `__adddf3`: the annotation for `adddf3_impl`
 
 `adddf3_impl` (`Builtins/Float/Adddf3/Layer1.lean`) proves that the shipped bytecode of
-`__adddf3` (entry slot `e = Generated.entry "adddf3"`, 251 CUs on its longest syntactic
-path, 237 on its most expensive feasible one, 17,728 paths from the entry to an `exit`) computes the transcription `adddf3Impl`
+`__adddf3` (entry slot `e = Generated.entry "adddf3"`, 250 CUs on its longest syntactic
+path, 236 on its most expensive feasible one, 17,728 paths from the entry to an `exit`) computes the transcription `adddf3Impl`
 (`Builtins/Float/Adddf3/Impl.lean`). This file has the annotation `ann` (cut points,
 invariants, variants), the lemmas the obligations need, and the tactics that execute and
 close them. Slots are relative to `e`.
@@ -15,10 +15,10 @@ close them. Slots are relative to `e`.
 paths: `e + 165` (the special cases) and `e + 17` (none applies, also reached from
 `e + 165`), `e + 22` (after the swap), `e + 87` (after `a`'s normalization), `e + 142`
 (after `b`'s), `e + 150` (after the alignment), `e + 196` (the subtraction), `e + 252`
-(after the sum or difference), `e + 279` (before packing). Each invariant `Ij` says that
+(after the sum or difference), `e + 278` (before packing). Each invariant `Ij` says that
 the result `adddf3Impl a b` is the transcription's next stage applied to the live
 registers (and gives the registers and facts the code ahead reads), so an obligation
-unfolds one stage and matches its branches with the paths. `e + 319` is the slot after
+unfolds one stage and matches its branches with the paths. `e + 318` is the slot after
 the last instruction (a `goto` back to `e + 17`): `simp` would execute that `goto`'s
 not-taken continuation into the next function, so the cut point stops it, with invariant
 `False`.
@@ -27,14 +27,14 @@ not-taken continuation into the next function, so the cut point stops it, with i
 the stage its invariant names, applied to the same live registers
 (`Builtins/Float/Adddf3/Cost.lean`): `finiteCost a b` at `e + 17`, `orderedCost` at
 `e + 22`, `bCost` at `e + 87`, `normalizedCost` at `e + 142`, `alignedCost` at `e + 150`,
-`subCost` at `e + 196`, `roundPackCost` at `e + 252`, `packCost` at `e + 279`. Each is
+`subCost` at `e + 196`, `roundPackCost` at `e + 252`, `packCost` at `e + 278`. Each is
 written after its stage, with the same `if`s, so an obligation unfolds it and matches its
 branches with the paths exactly as for the result (each path pays the CUs the function
 adds on that branch, or fewer). `e + 165` (the special cases) has `15`, its longest path
 to an `exit`; its path back to `e + 17` contradicts the entry test (`I165`), so it pays
 nothing. The entry takes 14 CUs to `e + 17` (or at most 14 to `e + 165`), and
-`finiteCost_le` (`Builtins/Float/Adddf3/CostBound.lean`) bounds `finiteCost` by 223 on
-the operands the entry test lets through, so the bound comes out at 237: the arithmetic
+`finiteCost_le` (`Builtins/Float/Adddf3/CostBound.lean`) bounds `finiteCost` by 222 on
+the operands the entry test lets through, so the bound comes out at 236: the arithmetic
 of which branches can occur together (two subnormal operands never round a tie) is all
 in that theorem about the transcription.
 
@@ -44,8 +44,8 @@ path terms stay small.
 
 **Shift amounts**: the execution keeps `n.toNat % 64` (the `toNat` lemmas that would turn
 it into `Nat` arithmetic are left out), and `zext32_mod64`, `shamt11`, `add_m8`, `add_m1`,
-`shamt_den`, `and63_mod64` rewrite the bytecode's forms (32-bit zero extensions, `& 63`,
-`+ 0xfffffff5`) to the transcription's.
+`shamt_den`, `and63_mod64`, `neg_mod64` rewrite the bytecode's forms (32-bit zero extensions, `& 63`,
+`+ 0xfffffff5`, `neg`) to the transcription's.
 -/
 
 open Sbpf
@@ -100,6 +100,10 @@ theorem add_m1 (x : BitVec 64) : x + 18446744073709551615#64 = x - 1#64 := by bv
 `and63_mod64`) is `64 - (1 - e)` mod 64. -/
 theorem shamt_den (x : BitVec 64) :
     (x - 1#64).toNat % 64 = (64#64 - (1#64 - x)).toNat % 64 := by
+  bv_omega
+
+/-- The alignment's sticky shift: the bytecode's `-align` (`neg`) is `64 - align` mod 64. -/
+theorem neg_mod64 (x : BitVec 64) : (-x).toNat % 64 = (64#64 - x).toNat % 64 := by
   bv_omega
 
 /-- A shift amount masked with `& 63`. -/
@@ -221,24 +225,24 @@ def I196 (s0 s : State) : Prop :=
 def I252 (s0 s : State) : Prop :=
   adddf3Impl (s0.regs 1) (s0.regs 2) = roundPack (s.regs 3 &&& signBit) (s.regs 5) (s.regs 1)
 
-/-- At `e + 279`: packing and rounding; `r3` is the sign alone. -/
-def I279 (s0 s : State) : Prop :=
+/-- At `e + 278`: packing and rounding; `r3` is the sign alone. -/
+def I278 (s0 s : State) : Prop :=
   s.regs 3 &&& absMask = 0 ∧
   adddf3Impl (s0.regs 1) (s0.regs 2) = pack (s.regs 3) (s.regs 5) (s.regs 1)
 
 /-- The annotation: the cut points after each stage, invariant "the result is the next
-stage of the transcription applied to the live registers". `e + 319` is the slot after
+stage of the transcription applied to the live registers". `e + 318` is the slot after
 the function's last instruction (a `goto` back to `e + 17`): `simp` would execute the
 not-taken continuation of that `goto` into the next function, so the cut point stops it
 there, with invariant `False`. -/
 def ann (e : Nat) : Annot Builtins.Generated.program where
-  cuts := [e + 17, e + 22, e + 87, e + 142, e + 150, e + 165, e + 196, e + 252, e + 279, e + 319]
+  cuts := [e + 17, e + 22, e + 87, e + 142, e + 150, e + 165, e + 196, e + 252, e + 278, e + 318]
   inv := fun j =>
     if j = e + 17 then some I17 else if j = e + 22 then some I22
     else if j = e + 87 then some I87 else if j = e + 142 then some I142
     else if j = e + 150 then some I150 else if j = e + 165 then some I165
     else if j = e + 196 then some I196 else if j = e + 252 then some I252
-    else if j = e + 279 then some I279 else if j = e + 319 then some (fun _ _ => False)
+    else if j = e + 278 then some I278 else if j = e + 318 then some (fun _ _ => False)
     else none
   variant := fun j =>
     if j = e + 17 then some (fun s0 _ => finiteCost (s0.regs 1) (s0.regs 2))
@@ -254,8 +258,8 @@ def ann (e : Nat) : Annot Builtins.Generated.program where
     else if j = e + 165 then some (fun _ _ => 15)
     else if j = e + 196 then some (fun _ s => subCost (s.regs 5) (s.regs 4) (s.regs 7))
     else if j = e + 252 then some (fun _ s => roundPackCost (s.regs 5) (s.regs 1))
-    else if j = e + 279 then some (fun _ s => packCost (s.regs 1))
-    else if j = e + 319 then some (fun _ _ => 0)
+    else if j = e + 278 then some (fun _ s => packCost (s.regs 1))
+    else if j = e + 318 then some (fun _ _ => 0)
     else none
 
 /-- `vcgen_exec` with this file's spec, annotation and invariants, the `clz64` folds, and
@@ -268,12 +272,13 @@ scoped syntax "add_exec_entry" : tactic
 
 macro_rules
   | `(tactic| add_exec) => `(tactic| vcgen_exec [adddf3ImplSpec, ann, I17, I22, I87, I142, I150,
-      I165, I196, I252, I279, fold_smearStep, fold_smear, fold_pcPairs, fold_pcNibbles, fold_pcBytes,
+      I165, I196, I252, I278, fold_smearStep, fold_smear, fold_pcPairs, fold_pcNibbles, fold_pcBytes,
       fold_popcount, fold_clz64, -Sbpf.toNat_add', -Sbpf.toNat_sub', -Sbpf.toNat_mul',
       -BitVec.toNat_shiftLeft, -BitVec.toNat_ushiftRight, -BitVec.shiftLeft_add_distrib,
-      -BitVec.toNat_and, shamt11, add_m8, add_m1, zext32_mod64, shamt_den, and63_mod64])
+      -BitVec.toNat_and, -BitVec.toNat_neg, shamt11, add_m8, add_m1, zext32_mod64, shamt_den,
+      and63_mod64, neg_mod64])
   | `(tactic| add_exec_entry) => `(tactic| vcgen_exec_entry [adddf3ImplSpec, ann, I17, I22,
-      I87, I142, I150, I165, I196, I252, I279])
+      I87, I142, I150, I165, I196, I252, I278])
 
 open Lean Elab Tactic Meta in
 /-- `regs_subst`'s first pass: rewrite with every invariant clause `s.regs k = e` whose `e` is
@@ -417,7 +422,7 @@ macro_rules
         | safe (simp_all [BitVec.xor_comm, BitVec.and_assoc, absMask, signBit, sigMask, shl3_and7]; done)
         | bv_omega))
 
-/-- The entry's CU obligation on the path to `e + 17`, `14 + finiteCost a b ≤ 237`: closed
+/-- The entry's CU obligation on the path to `e + 17`, `14 + finiteCost a b ≤ 236`: closed
 by `finiteCost_le` (`Builtins/Float/Adddf3/CostBound.lean`), in `Special.lean`. -/
 scoped syntax "entry_cost" : tactic
 

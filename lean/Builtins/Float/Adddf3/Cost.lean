@@ -15,9 +15,9 @@ and the unreachable zero significand in `normalize_f64`, which are not `if`s of 
 transcription), so the costs are upper bounds that are exact up to 1 or 2 CUs on those
 paths.
 
-* `packCost` (from `e + 279`): 12 CUs when rounding up, 15 on an exact tie (`result & 1`
+* `packCost` (from `e + 278`): 12 CUs when rounding up, 15 on an exact tie (`result & 1`
   is computed and added), 13 otherwise.
-* `roundPackCost` (from `e + 252`): 8 to the `exit` of an overflow, 20 more (the shift
+* `roundPackCost` (from `e + 252`): 8 to the `exit` of an overflow, 19 more (the shift
   with a sticky bit) when the result is subnormal, 7 otherwise.
 * `subCost` (from `e + 196`): 4 on a zero difference, 51 with the renormalization
   (`leading_zeros`), 6 otherwise.
@@ -29,13 +29,13 @@ paths.
 * `orderedCost` (from `e + 22`): 58 to normalize a subnormal `a`, 11 otherwise.
 * `finiteCost` (from `e + 17`): 5 for the swap.
 
-`Builtins/Float/Adddf3/CostBound.lean` bounds `finiteCost` by 223 on finite nonzero
-operands, so that the whole function takes at most `14 + 223 = 237` CUs.
+`Builtins/Float/Adddf3/CostBound.lean` bounds `finiteCost` by 222 on finite nonzero
+operands, so that the whole function takes at most `14 + 222 = 236` CUs.
 -/
 
 namespace Builtins.Float.Adddf3
 
-/-- The CUs of `pack` (from `e + 279`). -/
+/-- The CUs of `pack` (from `e + 278`). -/
 def packCost (aSig : BitVec 64) : Nat :=
   let roundGuardSticky := aSig &&& 7#64
   if 4#64 < roundGuardSticky then 12
@@ -48,7 +48,7 @@ def roundPackCost (aExp aSig : BitVec 64) : Nat :=
   else if aExp.slt 1#64 then
     let shift := 1#64 - aExp
     let sticky : BitVec 64 := if aSig <<< ((64#64 - shift).toNat % 64) ≠ 0 then 1 else 0
-    20 + packCost ((aSig >>> (shift.toNat % 64)) ||| sticky)
+    19 + packCost ((aSig >>> (shift.toNat % 64)) ||| sticky)
   else 7 + packCost aSig
 
 /-- The CUs of `addAligned`'s difference (from `e + 196`). -/

@@ -31,21 +31,21 @@ memory of its own, but its `pre` gives what the nested call needs (`Sbpf/Triple.
 when the frame is pushed.
 
 Proof: `subdf3_impl` runs the four instructions with `vcgen_tac`, the nested call
-summarized by `Adddf3.adddf3_impl` (`__adddf3` returns `adddf3Impl r1 r2` within 237 CUs,
+summarized by `Adddf3.adddf3_impl` (`__adddf3` returns `adddf3Impl r1 r2` within 236 CUs,
 `Builtins/Float/Adddf3/Layer1.lean`) through the annotation's `calls` (`Satisfies.call`):
-the result is `adddf3Impl a (b ^ SIGN_BIT)`, within `3 + 237 + 1 = 241` CUs. Then
+the result is `adddf3Impl a (b ^ SIGN_BIT)`, within `3 + 236 + 1 = 240` CUs. Then
 `Adddf3.adddf3Impl_agrees` (`Builtins/Float/Adddf3/Math.lean`) with `b ^ SIGN_BIT =
 neg b` and `sub a b = add a (neg b)` (the model's definition) gives the contract.
 `subdf3_verified` combines them with `Satisfies.mono`.
 
 No vacuity (semantic, `Sbpf/NoVacuity.lean`): `subdf3_not_wrong_post` refutes the
 post with the result plus one (on `1.0 - 2.0`, result `0xbff0000000000000`).
-The bound 241 is `4 +` `__adddf3`'s tight 237 (see `Builtins/Float/Adddf3.lean`), and is
+The bound 240 is `4 +` `__adddf3`'s tight 236 (see `Builtins/Float/Adddf3.lean`), and is
 tight too: `a = 0x0008000000000001`, `b = 0x0004000000000000` (both subnormal; `-b` is
-`__adddf3`'s worst case), given 240 CUs, runs out before it returns (`Subdf3.Worst.faults`,
-run in the kernel, `Builtins/Float/Subdf3/Worst.lean`), so `subdf3_not_cu240` refutes every
-bound below 241. (The longest syntactic path,
-`4 + 251 = 255`, is not feasible.)
+`__adddf3`'s worst case), given 239 CUs, runs out before it returns (`Subdf3.Worst.faults`,
+run in the kernel, `Builtins/Float/Subdf3/Worst.lean`), so `subdf3_not_cu239` refutes every
+bound below 240. (The longest syntactic path,
+`4 + 250 = 254`, is not feasible.)
 -/
 
 namespace Builtins.Float
@@ -67,7 +67,7 @@ def subdf3Annot : Annot Generated.program where
   calls j := if j = subdf3Entry + 3 then
     some ⟨adddf3Entry, Adddf3.adddf3ImplSpec, Adddf3.adddf3_impl⟩ else none
 
-/-- `__subdf3` returns `adddf3Impl a (b ^ SIGN_BIT)` within 241 CUs. -/
+/-- `__subdf3` returns `adddf3Impl a (b ^ SIGN_BIT)` within 240 CUs. -/
 theorem subdf3_impl : Satisfies Generated.program subdf3Entry subdf3ImplSpec := by
   vcgen_tac (a := subdf3Annot) [subdf3ImplSpec, subdf3Spec, subdf3Annot, subdf3Entry,
     adddf3Entry, Adddf3.adddf3ImplSpec]
@@ -97,7 +97,7 @@ theorem subdf3_correct : Correct Generated.program subdf3Entry subdf3Sem :=
 
 /-- `1.0 - 2.0` (`0x3ff0000000000000 - 0x4000000000000000 = 0xbff0000000000000`). -/
 def subdf3Witness : State :=
-  argState subdf3Entry 241 0x3ff0000000000000#64 0x4000000000000000#64 0 0
+  argState subdf3Entry 240 0x3ff0000000000000#64 0x4000000000000000#64 0 0
 
 /-- The result plus one. -/
 def subdf3PostPlusOne (s s' : State) : Prop :=
@@ -118,11 +118,11 @@ theorem subdf3_not_wrong_post :
       rw [h2] at h1
       revert h1; decide
 
-/-- No spec bound below 241 holds: the worst feasible input runs out of 240 CUs, so the
+/-- No spec bound below 240 holds: the worst feasible input runs out of 239 CUs, so the
 spec's bound is tight. -/
-theorem subdf3_not_cu240 :
-    ¬ Satisfies Generated.program subdf3Entry { subdf3Spec with cuBound := fun _ => 240 } :=
-  Satisfies.refute_fault (Subdf3.Worst.witness 240) ⟨by decide, by decide, (callEntry_frameOk (argState_callEntry Generated.program _ _ _ _ _ _))⟩ rfl
+theorem subdf3_not_cu239 :
+    ¬ Satisfies Generated.program subdf3Entry { subdf3Spec with cuBound := fun _ => 239 } :=
+  Satisfies.refute_fault (Subdf3.Worst.witness 239) ⟨by decide, by decide, (callEntry_frameOk (argState_callEntry Generated.program _ _ _ _ _ _))⟩ rfl
     (argState_frames _ _ _ _ _ _) (Nat.le_refl _) Subdf3.Worst.faults
 
 end Builtins.Float

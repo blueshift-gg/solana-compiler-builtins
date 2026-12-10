@@ -8,6 +8,11 @@ import Builtins.Float.Floatundidf.Spec
 import Builtins.Float.Fixunsdfdi.Spec
 import Builtins.Float.Gedf2.Spec
 import Builtins.Float.Gtdf2.Spec
+import Builtins.Float.Ledf2.Spec
+import Builtins.Float.Ltdf2.Spec
+import Builtins.Float.Eqdf2.Spec
+import Builtins.Float.Nedf2.Spec
+import Builtins.Float.Unorddf2.Spec
 import Builtins.Float.Negdf2.Spec
 import Builtins.Multi3.Spec
 import Builtins.Udivti3.Annot
@@ -23,10 +28,11 @@ import Builtins.Example.Program
 # `lake exe spec-check`: every builtin's bytecode against its spec
 
 A test, not a proof, and the first thing to run after changing a builtin (after `make
-program-test` and `make extract`, before `make lean`). It covers all 17 builtins:
+program-test` and `make extract`, before `make lean`). It covers all 22 builtins:
 `__multi3`, `__udivti3`, `__umodti3`, `memcpy`, `memmove`, `memset`, `memcmp`, `bcmp`,
-`__negdf2` and the eight float builtins (`__adddf3`, `__subdf3`, `__muldf3`, `__divdf3`,
-`__floatundidf`, `__fixunsdfdi`, `__gedf2`, `__gtdf2`).
+`__negdf2` and the thirteen float builtins (`__adddf3`, `__subdf3`, `__muldf3`, `__divdf3`,
+`__floatundidf`, `__fixunsdfdi`, `__gedf2`, `__gtdf2`, `__ledf2`, `__ltdf2`, `__eqdf2`,
+`__nedf2`, `__unorddf2`).
 
 It imports the specs and no proof: each builtin's spec lives in a module of its own
 (`Builtins/Float/<Name>/Spec.lean`, `Builtins/Multi3/Spec.lean`,
@@ -760,6 +766,11 @@ def targets : List Target :=
     floats "fixunsdfdi" (target! "fixunsdfdi" fixunsdfdiSpec) specialArgs (do return (← fixArg, 0)),
     floats "gedf2" (target! "gedf2" gedf2Spec) specialPairs pair,
     floats "gtdf2" (target! "gtdf2" gtdf2Spec) specialPairs pair,
+    floats "ledf2" (target! "ledf2" ledf2Spec) specialPairs pair,
+    floats "ltdf2" (target! "ltdf2" ltdf2Spec) specialPairs pair,
+    floats "eqdf2" (target! "eqdf2" eqdf2Spec) specialPairs pair,
+    floats "nedf2" (target! "nedf2" nedf2Spec) specialPairs pair,
+    floats "unorddf2" (target! "unorddf2" unorddf2Spec) specialPairs pair,
     { floats "negdf2" (target! "negdf2" negdf2Spec) specialArgs (do return (← f64, 0)) with
       tight := .exact },
     { target! "multi3" Builtins.multi3Spec with

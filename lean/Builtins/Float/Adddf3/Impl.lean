@@ -8,7 +8,7 @@ import Builtins.Generated.Entries
 `adddf3Impl a b` is `__adddf3` on the bit patterns `a`, `b`, written in `BitVec 64` after
 the Rust source (`src/float/adddf3.rs`, `normalize_f64` of `src/float/common.rs`), one
 helper per stage; `adddf3ImplSpec` is the spec "`r0 = adddf3Impl r1 r2`, no memory writes,
-at most 237 CUs". `Builtins/Float/Adddf3/Layer1.lean` proves that the bytecode meets it
+at most 236 CUs". `Builtins/Float/Adddf3/Layer1.lean` proves that the bytecode meets it
 (`adddf3_impl`); relating `adddf3Impl` to `Ieee754.Binary64.add` is a separate step.
 
 Each stage is a function of the values live at its start that returns the final result
@@ -231,11 +231,11 @@ def adddf3Impl (a b : BitVec 64) : BitVec 64 :=
 #guard clz64 1#64 == 63#64 && clz64 0x8000000000000000#64 == 0#64 && clz64 0#64 == 64#64
 
 /-- The transcription spec of `__adddf3`: `r0 = adddf3Impl r1 r2`, no memory writes, at
-most 237 CUs (the bound of `adddf3Spec`, the most expensive feasible path, tight). -/
+most 236 CUs (the bound of `adddf3Spec`, the most expensive feasible path, tight). -/
 def adddf3ImplSpec : Spec where
   pre _ := True
   post s s' := s'.regs 0 = adddf3Impl (s.regs 1) (s.regs 2)
   writes _ _ := False
-  cuBound _ := 237
+  cuBound _ := 236
 
 end Builtins.Float.Adddf3

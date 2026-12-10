@@ -44,3 +44,9 @@ name = "spec-print"
 root = "SpecPrint"
 # Loads the CuBound environment at run time (lean/specs.txt; see SpecPrint.lean).
 supportInterpreter = true
+
+[[lean_lib]]
+name = "ProveSo"
+# Proofs of another program's libcall copies, written by `xtask prove-so`
+# (lean/ProveSo/<Ns>/, not committed); not a default target.
+globs = ["ProveSo.+"]

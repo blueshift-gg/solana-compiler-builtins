@@ -10,7 +10,8 @@ the host's IEEE-754 double (`Float`, the C `double` operations):
   needs a NaN on the other side (`AgreesNaN`, the builtin contract);
 * `toNat64Sat`: equal to `Float.toUInt64`, which saturates like Rust's `as u64`
   (NaN and negatives to 0, `≥ 2^64` to `u64::MAX`);
-* `ge`, `gt` (and `le`, `lt`): equal to the host's `≥`, `>`, `≤`, `<`.
+* `ge`, `gt` (and `le`, `lt`, `eq`): equal to the host's `≥`, `>`, `≤`, `<`, `==`;
+  `unord`: either is NaN on the host.
 
 Our builtins match the host bit for bit (`program-test`), so the host is the oracle.
 Operands are biased toward specials, subnormals, binade edges, sparse significands
@@ -87,7 +88,8 @@ def checks (n : Nat) : List (Gen Tally) :=
   [binOp "add" add (· + ·) n, binOp "sub" sub (· - ·) n, binOp "mul" mul (· * ·) n,
    binOp "div" div (· / ·) n, ofNatOp n, toNatOp n,
    cmpOp "ge" ge (fun x y => decide (x ≥ y)) n, cmpOp "gt" gt (fun x y => decide (x > y)) n,
-   cmpOp "le" le (fun x y => decide (x ≤ y)) n, cmpOp "lt" lt (fun x y => decide (x < y)) n]
+   cmpOp "le" le (fun x y => decide (x ≤ y)) n, cmpOp "lt" lt (fun x y => decide (x < y)) n,
+   cmpOp "eq" eq (fun x y => x == y) n, cmpOp "unord" unord (fun x y => x.isNaN || y.isNaN) n]
 
 end IeeeCheck
 

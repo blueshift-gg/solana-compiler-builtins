@@ -231,6 +231,12 @@ jobs:
           make verify-so SO=program-test/target/bpfel-unknown-none/release/libprogram_test.so ARGS=--all
           make program-test-weak
           make verify-so SO=program-test/target/bpfel-unknown-none/release/libprogram_test.so ARGS=--all
+      # verify-so/prove-so by name, from the listing scripts/sbpf-linker-asm.sh
+      # writes, on a small program (verify-so-fixture/): its libcalls proved, the
+      # weak-linkage build's upstream copies reported, another build's listing
+      # rejected (Makefile, verify-so-fixture).
+      - name: Libcalls by name on a fixture program (linker listing)
+        run: make verify-so-fixture
 
   xtask:
     name: xtask tests

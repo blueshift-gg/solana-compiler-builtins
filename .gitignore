@@ -8,7 +8,9 @@ deploy
 .npmrc
 program-test/target
 libcall-probe/target
+verify-so-fixture/target
 !libcall-probe/Cargo.lock
+!verify-so-fixture/Cargo.lock
 !program-test/Cargo.lock
 !xtask/Cargo.lock
 xtask/target
@@ -17,3 +19,4 @@ program-test/fingerprint.txt.new
 program-test/fingerprint.txt
 lean/.lake
 lean/CheckAxioms.lean
+lean/ProveSo

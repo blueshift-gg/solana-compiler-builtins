@@ -4,7 +4,7 @@ import Builtins.Float.Adddf3.CostBound
 /-! # `__adddf3`: the special cases, the operand order and `a`'s normalization
 
 Obligations of `Adddf3.ann` (`Builtins/Float/Adddf3/Annot.lean`), one theorem each,
-assembled in `Builtins/Float/Adddf3/Layer1.lean`. The entry obligation (to `e + 17` or `e + 165`), the special cases `e + 165`, `e + 17 → e + 22 → e + 87`, and the vacuous `e + 319`.
+assembled in `Builtins/Float/Adddf3/Layer1.lean`. The entry obligation (to `e + 17` or `e + 165`), the special cases `e + 165`, `e + 17 → e + 22 → e + 87`, and the vacuous `e + 318`.
 
 The entry's CU obligation on the path to `e + 17` is `14 + finiteCost a b ≤ 237`, closed by
 `finiteCost_le` (`Builtins/Float/Adddf3/CostBound.lean`) with the entry test's path
@@ -53,8 +53,8 @@ theorem vc_22 : CutVC Builtins.Generated.program e₀ adddf3ImplSpec (ann e₀) 
   add_exec
   add_close [addOrdered, normalizeExp, normalizeSig, orderedCost]
 
-/-- `e + 319`, past the end of the function: invariant `False`. -/
-theorem vc_319 : CutVC Builtins.Generated.program e₀ adddf3ImplSpec (ann e₀) (e₀ + 319) := by
+/-- `e + 318`, past the end of the function: invariant `False`. -/
+theorem vc_318 : CutVC Builtins.Generated.program e₀ adddf3ImplSpec (ann e₀) (e₀ + 318) := by
   vc_goal [adddf3ImplSpec, ann]
   add_exec
   all_goals simp_all

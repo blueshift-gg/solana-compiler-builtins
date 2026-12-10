@@ -2,16 +2,16 @@ import Builtins.Float.Adddf3.Cost
 import Builtins.Float.Adddf3.Math
 
 /-!
-# `__adddf3`: the CU bound 237 (proved)
+# `__adddf3`: the CU bound 236 (proved)
 
-`finiteCost_le`: on finite nonzero operands, `finiteCost a b ≤ 223`, so that the layer-1
+`finiteCost_le`: on finite nonzero operands, `finiteCost a b ≤ 222`, so that the layer-1
 annotation (`Builtins/Float/Adddf3/Annot.lean`), whose variants are the cost functions of
-`Builtins/Float/Adddf3/Cost.lean`, comes out at `14 + 223 = 237` CUs.
+`Builtins/Float/Adddf3/Cost.lean`, comes out at `14 + 222 = 236` CUs.
 
 The cost functions are bounded stage by stage: `packCost ≤ 15` (an exact tie),
-`roundPackCost ≤ 35`, `subCost ≤ 86`, `alignedCost ≤ 89`, `normalizedCost ≤ 112`, so
-`orderedCost ≤ 58 + 50 + 112 = 220` with both operands subnormal, at most
-`58 + 2 + 112` or `11 + 50 + 112` otherwise. Only the first exceeds 218, and only by the
+`roundPackCost ≤ 34`, `subCost ≤ 85`, `alignedCost ≤ 88`, `normalizedCost ≤ 111`, so
+`orderedCost ≤ 58 + 50 + 111 = 219` with both operands subnormal, at most
+`58 + 2 + 111` or `11 + 50 + 111` otherwise. Only the first exceeds 217, and only by the
 tie's 2 CUs, so the one fact needed is that **two subnormal operands never round a
 tie** on that path:
 
@@ -25,8 +25,8 @@ tie** on that path:
   `1 - X` (`jam`) then drops nothing and leaves the 3 guard bits `0`
   (`roundPackCost_exact`), so `packCost = 13` (`subCost_exact`).
 
-A sum (`alignedCost false ≤ 13 + 35`) or a difference that needs no renormalization
-(`6 + 35`) is far below the bound anyway, and so is a result with exponent at least 1
+A sum (`alignedCost false ≤ 13 + 34`) or a difference that needs no renormalization
+(`6 + 34`) is far below the bound anyway, and so is a result with exponent at least 1
 (`7 + 15`).
 -/
 
@@ -40,16 +40,16 @@ theorem packCost_le (x : BitVec 64) : packCost x ≤ 15 := by
   unfold packCost; simp only; repeat' split
   all_goals omega
 
-theorem roundPackCost_le (e x : BitVec 64) : roundPackCost e x ≤ 35 := by
+theorem roundPackCost_le (e x : BitVec 64) : roundPackCost e x ≤ 34 := by
   unfold roundPackCost
   simp only
   split
   · omega
   · split
-    · exact Nat.le_trans (Nat.add_le_add_left (packCost_le _) 20) (by omega)
+    · exact Nat.le_trans (Nat.add_le_add_left (packCost_le _) 19) (by omega)
     · exact Nat.le_trans (Nat.add_le_add_left (packCost_le _) 7) (by omega)
 
-theorem subCost_le (e A B : BitVec 64) : subCost e A B ≤ 86 := by
+theorem subCost_le (e A B : BitVec 64) : subCost e A B ≤ 85 := by
   unfold subCost
   simp only
   split
@@ -60,14 +60,14 @@ theorem subCost_le (e A B : BitVec 64) : subCost e A B ≤ 86 := by
       omega
     · have := roundPackCost_le e (A - B); omega
 
-theorem alignedCost_false_le (e A B : BitVec 64) : alignedCost false e A B ≤ 48 := by
+theorem alignedCost_false_le (e A B : BitVec 64) : alignedCost false e A B ≤ 47 := by
   unfold alignedCost
   simp only [Bool.false_eq_true, ↓reduceIte]
   split
   · have := roundPackCost_le (e + 1#64) ((A + B) >>> 1 ||| (A + B) &&& 1#64); omega
   · have := roundPackCost_le e (A + B); omega
 
-theorem alignedCost_le (sub : Bool) (e A B : BitVec 64) : alignedCost sub e A B ≤ 89 := by
+theorem alignedCost_le (sub : Bool) (e A B : BitVec 64) : alignedCost sub e A B ≤ 88 := by
   cases sub
   · have := alignedCost_false_le e A B; omega
   · unfold alignedCost; have := subCost_le e A B; simp only [↓reduceIte]; omega
@@ -77,7 +77,7 @@ theorem alignCost_le (x : BitVec 64) : alignCost x ≤ 23 := by
   all_goals omega
 
 theorem normalizedCost_le (sub : Bool) (aExp aSig bExp bSig : BitVec 64) :
-    normalizedCost sub aExp aSig bExp bSig ≤ 112 := by
+    normalizedCost sub aExp aSig bExp bSig ≤ 111 := by
   unfold normalizedCost
   have := alignCost_le (aExp - bExp)
   have := alignedCost_le sub aExp ((aSig ||| implicitBit) <<< 3)
@@ -96,7 +96,7 @@ theorem orderedCost_eq (x y : BitVec 64) :
 nothing and leaves the guard bits `0`, so no tie. -/
 theorem roundPackCost_exact {X x : BitVec 64} {XI : Int} (hX : X.toInt = XI)
     (h1 : -62 ≤ XI) (h2 : XI ≤ 0) (hx : 2 ^ (4 - XI).toNat ∣ x.toNat) :
-    roundPackCost X x ≤ 33 := by
+    roundPackCost X x ≤ 32 := by
   have hn := Divdf3.toNat_of_toInt hX
   have hl := X.isLt
   unfold roundPackCost
@@ -131,7 +131,7 @@ the result a multiple of `2^(4 - X)` at its exponent `X`. -/
 theorem subCost_exact {aExp A B : BitVec 64} {XaI : Int} (hXa : aExp.toInt = XaI)
     (h1 : -51 ≤ XaI) (h2 : XaI ≤ 0) (hB : B.toNat ≤ A.toNat)
     (hdv : 2 ^ (4 - XaI).toNat ∣ A.toNat - B.toNat) :
-    subCost aExp A B ≤ 84 := by
+    subCost aExp A B ≤ 83 := by
   unfold subCost
   simp only
   have hDt : (A - B).toNat = A.toNat - B.toNat := BitVec.toNat_sub_of_le (BitVec.le_def.2 hB)
@@ -207,7 +207,7 @@ theorem sub_dvd {Ma Mb k : Nat} {XaI XbI : Int} (hk : k = (XaI - XbI).toNat)
     show 8 * 2 ^ m * b' = 2 ^ 3 * 2 ^ m * b' by rfl, ← Nat.mul_sub]
   exact Nat.dvd_mul_right _ _
 
-/-- **The difference of two subnormal operands** costs at most 110 CUs from `e + 142`
+/-- **The difference of two subnormal operands** costs at most 109 CUs from `e + 142`
 (no tie). -/
 theorem normalizedCost_exact {aExp aSig bExp bSig : BitVec 64} {Ma Mb : Nat}
     {XaI XbI : Int}
@@ -216,7 +216,7 @@ theorem normalizedCost_exact {aExp aSig bExp bSig : BitVec 64} {Ma Mb : Nat}
     (hXa : aExp.toInt = XaI) (hXb : bExp.toInt = XbI) (hab : XbI ≤ XaI)
     (hab2 : XaI = XbI → Mb ≤ Ma) (hXb1 : -51 ≤ XbI) (hXa2 : XaI ≤ 0)
     (hga : 2 ^ (1 - XaI).toNat ∣ Ma) (hgb : 2 ^ (1 - XbI).toNat ∣ Mb) :
-    normalizedCost true aExp aSig bExp bSig ≤ 110 := by
+    normalizedCost true aExp aSig bExp bSig ≤ 109 := by
   unfold normalizedCost
   simp only
   have := alignCost_le (aExp - bExp)
@@ -250,12 +250,12 @@ theorem normalizedCost_exact {aExp aSig bExp bSig : BitVec 64} {Ma Mb : Nat}
 
 /-! ## The bound -/
 
-/-- Two finite nonzero operands, `|y| ≤ |x|`: at most 218 CUs from `e + 22`. -/
+/-- Two finite nonzero operands, `|y| ≤ |x|`: at most 217 CUs from `e + 22`. -/
 theorem orderedCost_le {x y : BitVec 64} {mx my : Nat} {ex ey : Int}
     (hdx : decode x = .finite (Ieee754.Binary64.sign x) mx ex)
     (hdy : decode y = .finite (Ieee754.Binary64.sign y) my ey)
     (hxy : y.toNat % 2 ^ 63 ≤ x.toNat % 2 ^ 63) :
-    orderedCost x y ≤ 218 := by
+    orderedCost x y ≤ 217 := by
   rw [orderedCost_eq]
   have hn := normalizedCost_le ((x ^^^ y) &&& signBit != 0) (nExp x) (nSig x) (nExp y) (nSig y)
   by_cases hEx : expF x = 0
@@ -290,12 +290,12 @@ theorem orderedCost_le {x y : BitVec 64} {mx my : Nat} {ex ey : Int}
     · simp only [hEx, hEy, ↓reduceIte]; omega
   · simp only [hEx, ↓reduceIte]; split <;> omega
 
-/-- **On finite nonzero operands, at most 223 CUs from `e + 17`** (the entry test: neither
+/-- **On finite nonzero operands, at most 222 CUs from `e + 17`** (the entry test: neither
 magnitude is `0` nor at least `inf_rep`). -/
 theorem finiteCost_le (a b : BitVec 64)
     (ha : ¬ infRep - 1#64 ≤ (a &&& absMask) - 1#64)
     (hb : ¬ infRep - 1#64 ≤ (b &&& absMask) - 1#64) :
-    finiteCost a b ≤ 223 := by
+    finiteCost a b ≤ 222 := by
   rw [special_test] at ha hb
   rcases Divdf3.decode_cases a with ⟨-, hA⟩ | ⟨-, hA⟩ | ⟨-, hA⟩ | ⟨ma, ea, hda, -, -⟩
   · omega

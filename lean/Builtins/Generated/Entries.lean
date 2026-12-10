@@ -8,27 +8,32 @@ namespace Builtins.Generated
 of the one `call`/`callx` in the timed window of its harness wrapper. See
 xtask/src/extract.rs for how it is found and checked. -/
 def entry : String → Option Nat
-  | "adddf3" => some 18691  -- call at slot 42
-  | "bcmp" => some 20832  -- callx at slot 2715
-  | "divdf3" => some 19010  -- call at slot 115
-  | "fixunsdfdi" => some 19260  -- callx at slot 183
-  | "floatundidf" => some 19284  -- callx at slot 242
-  | "gedf2" => some 19347  -- callx at slot 325
-  | "gtdf2" => some 19375  -- callx at slot 401
-  | "memcmp" => some 20915  -- callx at slot 535
-  | "memcpy" => some 20998  -- callx at slot 943
-  | "memmove" => some 21011  -- callx at slot 1410
-  | "memset" => some 21033  -- callx at slot 1854
-  | "muldf3" => some 19403  -- call at slot 2123
-  | "multi3" => some 19681  -- call at slot 2206
-  | "negdf2" => some 19717  -- callx at slot 2272
-  | "subdf3" => some 19722  -- call at slot 2345
-  | "udivti3" => some 19727  -- call at slot 2436
-  | "umodti3" => some 20282  -- call at slot 2543
+  | "adddf3" => some 19091  -- call at slot 42
+  | "bcmp" => some 21357  -- callx at slot 3075
+  | "divdf3" => some 19409  -- call at slot 115
+  | "eqdf2" => some 19659  -- callx at slot 196
+  | "fixunsdfdi" => some 19687  -- callx at slot 255
+  | "floatundidf" => some 19711  -- callx at slot 314
+  | "gedf2" => some 19774  -- callx at slot 397
+  | "gtdf2" => some 19802  -- callx at slot 473
+  | "ledf2" => some 19830  -- callx at slot 552
+  | "ltdf2" => some 19858  -- callx at slot 624
+  | "memcmp" => some 21440  -- callx at slot 751
+  | "memcpy" => some 21523  -- callx at slot 1159
+  | "memmove" => some 21536  -- callx at slot 1626
+  | "memset" => some 21558  -- callx at slot 2070
+  | "muldf3" => some 19886  -- call at slot 2339
+  | "multi3" => some 20164  -- call at slot 2422
+  | "nedf2" => some 20200  -- callx at slot 2501
+  | "negdf2" => some 20228  -- callx at slot 2560
+  | "subdf3" => some 20233  -- call at slot 2633
+  | "udivti3" => some 20238  -- call at slot 2724
+  | "umodti3" => some 20793  -- call at slot 2831
+  | "unorddf2" => some 21343  -- callx at slot 2928
   | _ => none
 
 /-- The builtins `entry` knows, in registry order. -/
 def builtins : List String :=
-  ["adddf3", "bcmp", "divdf3", "fixunsdfdi", "floatundidf", "gedf2", "gtdf2", "memcmp", "memcpy", "memmove", "memset", "muldf3", "multi3", "negdf2", "subdf3", "udivti3", "umodti3"]
+  ["adddf3", "bcmp", "divdf3", "eqdf2", "fixunsdfdi", "floatundidf", "gedf2", "gtdf2", "ledf2", "ltdf2", "memcmp", "memcpy", "memmove", "memset", "muldf3", "multi3", "nedf2", "negdf2", "subdf3", "udivti3", "umodti3", "unorddf2"]
 
 end Builtins.Generated

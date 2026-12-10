@@ -2,7 +2,10 @@
 
 Every libcall a Rust program built for sBPF v3 can call with the canonical toolchain
 (`nightly-2026-11-24`, LLVM 23.1.6; `sbpf-linker` 0.2.8; target `bpfel-unknown-none`,
-`--bpf-allows-libcalls`, fat LTO, `codegen-units = 1`, overflow checks on). The list
+`--bpf-allows-libcalls`, `codegen-units = 1`, overflow checks on). The probe is a
+`cdylib` built with `lto = "fat"`; the list is the same with `lto = "off"`, which is
+what the harness gets (`program-test` is also a `lib`, so rustc does not apply its
+`lto = "fat"`; see the README). The list
 is checked in CI: `make libcall-probe` builds [`libcall-probe/`](../libcall-probe/src/lib.rs),
 a crate of about 1300 functions, one per primitive integer, float and memory
 operation, collects every libcall it calls, and fails unless that set is exactly this
@@ -14,9 +17,12 @@ libcall-probe`).
 A checked box is a libcall this crate exports and proves: `make libcall-check` fails
 unless the checked boxes are exactly the functions `src/` exports, each with a `Verified`
 theorem at its extracted entry listed in `lean/proved.txt`. An unchecked box is to do.
-A codegen libcall that no crate in the link defines fails to link (`Symbol X is
-missing`): fat LTO drops the upstream `compiler_builtins` definitions before the
-linker sees the call, so the unchecked codegen libcalls are not available at all today.
+A codegen libcall that this crate does not define has only upstream `compiler_builtins`'
+definition. With rustc's LTO (`lto = "fat"` or `"thin"` in a `cdylib`) that definition is
+gone before codegen emits the call, so the program fails to link (`Symbol X is missing`);
+without it (`lto = "off"`, or a crate that is also a `lib`, like the harness) the call
+links to that unverified code. So the unchecked codegen libcalls are unavailable or
+unverified today.
 The ones called directly in IR (`memcmp`, `cbrt`, `cbrtf`, `fdim`, `fdimf`) resolve
 from unverified upstream code when no strong definition is linked.
 
@@ -66,11 +72,11 @@ not a libcall.
 
 - [x] `__gedf2`: `>=`, `partial_cmp`, saturating float-to-int `as`
 - [x] `__gtdf2`: `>`, `clamp`, saturating float-to-int `as`
-- [ ] `__ltdf2`: `<`, `clamp`
-- [ ] `__ledf2`: `<=`, `partial_cmp`
-- [ ] `__eqdf2`: `==`
-- [ ] `__nedf2`: `!=`
-- [ ] `__unorddf2`: `is_nan`, `clamp`, float-to-signed-int `as`
+- [x] `__ltdf2`: `<`, `clamp`
+- [x] `__ledf2`: `<=`, `partial_cmp`
+- [x] `__eqdf2`: `==`
+- [x] `__nedf2`: `!=`
+- [x] `__unorddf2`: `is_nan`, `clamp`, float-to-signed-int `as`
 
 ## f64 conversion
 

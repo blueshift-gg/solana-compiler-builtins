@@ -30,8 +30,8 @@ def adddf3Spec : Spec where
   writes _ _ := False
   -- The most expensive feasible path through the body, which is loop-free (every jump
   -- is forward), counting 1 CU per executed instruction (`lddw` is one): 14 below the
-  -- longest syntactic path (251), which no input takes. Proved tight by
-  -- `adddf3_not_cu236`, witnessed in `Adddf3/Worst.lean`.
-  cuBound _ := 237
+  -- longest syntactic path (250), which no input takes. Proved tight by
+  -- `adddf3_not_cu235`, witnessed in `Adddf3/Worst.lean`.
+  cuBound _ := 236
 
 end Builtins.Float

@@ -42,10 +42,13 @@
 pub mod adddf3;
 pub mod bcmp;
 pub mod divdf3;
+pub mod eqdf2;
 pub mod fixunsdfdi;
 pub mod floatundidf;
 pub mod gedf2;
 pub mod gtdf2;
+pub mod ledf2;
+pub mod ltdf2;
 pub mod mem;
 pub mod memcmp;
 pub mod memcpy;
@@ -53,10 +56,12 @@ pub mod memmove;
 pub mod memset;
 pub mod muldf3;
 pub mod multi3;
+pub mod nedf2;
 pub mod negdf2;
 pub mod subdf3;
 pub mod udivti3;
 pub mod umodti3;
+pub mod unorddf2;
 
 /// murmur3-32 of the syscall names (sBPF v3 static syscalls).
 #[cfg(target_arch = "bpf")]

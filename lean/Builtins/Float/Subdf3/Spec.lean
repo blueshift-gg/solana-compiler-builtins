@@ -30,8 +30,8 @@ def subdf3Spec : Spec where
   post s s' := AgreesNaN (sub (s.regs 1) (s.regs 2)) (s'.regs 0)
   writes _ _ := False
   -- The most expensive feasible path: `lddw`, `xor64`, `call` and `exit` (4 CUs) plus
-  -- the nested `__adddf3` (237, its tight bound; the longest syntactic path is 255).
-  -- Proved tight by `subdf3_not_cu240`, witnessed in `Subdf3/Worst.lean`.
-  cuBound _ := 241
+  -- the nested `__adddf3` (236, its tight bound; the longest syntactic path is 254).
+  -- Proved tight by `subdf3_not_cu239`, witnessed in `Subdf3/Worst.lean`.
+  cuBound _ := 240
 
 end Builtins.Float

@@ -24,8 +24,9 @@ operation is "compute the exact result, then round once":
 * `ofNat64`: `u64 → f64` (`__floatundidf`), round to nearest even.
 * `toNat64Sat`: `f64 → u64` (`__fixunsdfdi`), Rust's saturating `as u64`: truncation
   toward zero, NaN and negatives to 0, `≥ 2^64` (and `+∞`) to `u64::MAX`.
-* `le`, `lt`, `ge`, `gt`: the IEEE ordered comparisons (false on any NaN operand,
-  `-0 = +0`), via `scaled`, an exact integer image of every non-NaN value.
+* `le`, `lt`, `ge`, `gt`, `eq`: the IEEE ordered comparisons (false on any NaN operand,
+  `-0 = +0`), via `scaled`, an exact integer image of every non-NaN value; `unord`:
+  either operand is NaN.
 
 `lake exe ieee-check` (`IeeeCheck.lean`) compares every operation with the host's
 `Float` on random, special-biased bit patterns.
@@ -224,6 +225,15 @@ def lt (a b : Bits) : Bool :=
   match scaled (decode a), scaled (decode b) with
   | some x, some y => decide (x < y)
   | _, _ => false
+
+/-- `a = b` (false if either is NaN; `-0 = +0`). -/
+def eq (a b : Bits) : Bool :=
+  match scaled (decode a), scaled (decode b) with
+  | some x, some y => decide (x = y)
+  | _, _ => false
+
+/-- `a` and `b` are unordered: either is NaN. -/
+def unord (a b : Bits) : Bool := isNaN a || isNaN b
 
 /-- `a ≥ b` (false if either is NaN). -/
 def ge (a b : Bits) : Bool := le b a

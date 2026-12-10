@@ -18,6 +18,11 @@ import Builtins.Float.Floatundidf
 import Builtins.Float.Fixunsdfdi
 import Builtins.Float.Gedf2
 import Builtins.Float.Gtdf2
+import Builtins.Float.Ledf2
+import Builtins.Float.Ltdf2
+import Builtins.Float.Eqdf2
+import Builtins.Float.Nedf2
+import Builtins.Float.Unorddf2
 
 /-! `cu-bound`: `sbpf-check` plus each builtin's spec CU bound (see `Sbpf/Check.lean`).
 Used by `scripts/cu-bounds.sh` (`xtask cu-bounds`). Whether a spec is proved is
@@ -57,6 +62,11 @@ def specOf : (name : String) → Option (SpecOf name)
   | "fixunsdfdi" => some ⟨_, _, Float.fixunsdfdi_verified, Float.fixunsdfdi_correct⟩
   | "gedf2" => some ⟨_, _, Float.gedf2_verified, Float.gedf2_correct⟩
   | "gtdf2" => some ⟨_, _, Float.gtdf2_verified, Float.gtdf2_correct⟩
+  | "ledf2" => some ⟨_, _, Float.ledf2_verified, Float.ledf2_correct⟩
+  | "ltdf2" => some ⟨_, _, Float.ltdf2_verified, Float.ltdf2_correct⟩
+  | "eqdf2" => some ⟨_, _, Float.eqdf2_verified, Float.eqdf2_correct⟩
+  | "nedf2" => some ⟨_, _, Float.nedf2_verified, Float.nedf2_correct⟩
+  | "unorddf2" => some ⟨_, _, Float.unorddf2_verified, Float.unorddf2_correct⟩
   | _ => none
 
 def main (args : List String) : IO UInt32 := do

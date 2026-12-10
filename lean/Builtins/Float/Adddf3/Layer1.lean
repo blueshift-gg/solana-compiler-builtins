@@ -8,8 +8,8 @@ import Builtins.Float.Adddf3.Sum
 `adddf3_impl`: the shipped bytecode of `__adddf3` meets `adddf3ImplSpec`, i.e. returns
 `adddf3Impl a b` (`Builtins/Float/Adddf3/Impl.lean`, the transcription of
 `src/float/adddf3.rs`) for the bit patterns `a = r1`, `b = r2`, writes no memory, and
-takes at most 237 CUs (the bound of `adddf3Spec`: the most expensive feasible path, 14
-below the longest syntactic one, and tight by `adddf3_not_cu236`). The variants are the
+takes at most 236 CUs (the bound of `adddf3Spec`: the most expensive feasible path, 14
+below the longest syntactic one, and tight by `adddf3_not_cu235`). The variants are the
 cost functions of `Builtins/Float/Adddf3/Cost.lean`; the entry obligation bounds them by
 `finiteCost_le` (`Builtins/Float/Adddf3/CostBound.lean`).
 
@@ -32,11 +32,11 @@ namespace Builtins.Float.Adddf3
 #guard (Builtins.Generated.entry "adddf3").isSome
 
 /-- `__adddf3` computes `adddf3Impl r1 r2` into `r0`, writes no memory, and takes at most
-237 CUs. -/
+236 CUs. -/
 theorem adddf3_impl :
     Satisfies Builtins.Generated.program ((Builtins.Generated.entry "adddf3").getD 0)
       adddf3ImplSpec :=
   vcgen_sound_split (by simp only [Sbpf.CutsAnnotated, ann]; decide) @vc_entry
-    ⟨@vc_17, @vc_22, @vc_87, @vc_142, @vc_150, @vc_165, @vc_196, @vc_252, @vc_279, @vc_319⟩
+    ⟨@vc_17, @vc_22, @vc_87, @vc_142, @vc_150, @vc_165, @vc_196, @vc_252, @vc_278, @vc_318⟩
 
 end Builtins.Float.Adddf3

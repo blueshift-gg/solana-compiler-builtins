@@ -1,6 +1,6 @@
 NIGHTLY_TOOLCHAIN := nightly-2026-11-24
 
-.PHONY: nightly-version format clippy program-test cu-bless fuzz float-model cu-diff cu-check proved-check spec-diff specs libcall-check libcall-probe xtask-test program-test-weak fingerprint fingerprint-check lean difftest extract extract-verify cu-bounds proof-aid verify-so
+.PHONY: nightly-version format clippy program-test cu-bless fuzz float-model cu-diff cu-check proved-check spec-diff specs libcall-check libcall-probe xtask-test program-test-weak fingerprint fingerprint-check lean difftest extract extract-verify cu-bounds proof-aid verify-so prove-so verify-so-fixture
 
 nightly-version:
 	@echo $(NIGHTLY_TOOLCHAIN)
@@ -26,6 +26,7 @@ format:
 	@cd program-test && cargo +$(NIGHTLY_TOOLCHAIN) fmt -- --check
 	@cd xtask && cargo +$(NIGHTLY_TOOLCHAIN) fmt -- --check
 	@cd libcall-probe && cargo +$(NIGHTLY_TOOLCHAIN) fmt -- --check
+	@cd verify-so-fixture && cargo +$(NIGHTLY_TOOLCHAIN) fmt -- --check
 
 clippy:
 	@cargo +$(NIGHTLY_TOOLCHAIN) clippy --all --all-features --all-targets -- -D warnings
@@ -110,10 +111,47 @@ program-test-weak:
 
 # Whether each libcall in an sBPF v3 program is the proved bytecode
 # (lean/Builtins/Generated): proved, absent, or DIFFERENT (fails); see
-# xtask/src/verify_so.rs. make verify-so SO=<program.so> [ARGS=--all]
+# xtask/src/verify_so.rs. make verify-so SO=<program.so> [ASM=<program.so.s>] [ARGS=--all]
+# ASM, the linker's listing (scripts/sbpf-linker-asm.sh), makes it exact.
 verify-so:
-	@test -n "$(SO)" || { echo "usage: make verify-so SO=<program.so> [ARGS=--all]" >&2; exit 2; }
-	@cd xtask && cargo run --locked --release -q -- verify-so $(ARGS) $(abspath $(SO))
+	@test -n "$(SO)" || { echo "usage: make verify-so SO=<program.so> [ASM=<program.so.s>] [ARGS=--all]" >&2; exit 2; }
+	@cd xtask && cargo run --locked --release -q -- verify-so $(if $(ASM),--asm $(abspath $(ASM))) $(ARGS) $(abspath $(SO))
+
+# Prove a program's own copies of the libcalls that differ from the proved bodies
+# (Correct <program> <slot> <name>Sem), writing lean/ProveSo/<NAME>/ and building
+# each proof with Lake; see xtask/src/prove_so.rs and CONTRIBUTING.md, "Verifying a
+# program's libcalls". make prove-so SO=<program.so> [ASM=<program.so.s>] [ARGS="--name N --only memset,..."]
+prove-so:
+	@test -n "$(SO)" || { echo "usage: make prove-so SO=<program.so> [ASM=<program.so.s>] [ARGS=...]" >&2; exit 2; }
+	@cd xtask && cargo run --locked --release -q -- prove-so $(if $(ASM),--asm $(abspath $(ASM))) $(ARGS) $(abspath $(SO))
+
+# The listing linker (scripts/sbpf-linker-asm.sh) and the exact checks, end to end:
+# build verify-so-fixture/ at the harness's flags and require `verify-so --asm` to
+# pass (its three libcalls are the proved bytes); build it with weak-linkage, whose
+# libcalls are upstream compiler_builtins' under fat LTO (README, "Overriding a
+# builtin"), and require `verify-so --asm` to fail on them (exit 1) and `prove-so
+# --asm` to find the three copies; and require a listing of one build to be
+# rejected for the other's .so (exit 2).
+FIXTURE_DIR := verify-so-fixture/target
+# $(call fixture_build,<name>,<cargo flags>): a build in its own target dir (so its
+# listing is the only one there), its .so and listing kept as <name>.so{,.s}.
+fixture_build = cd verify-so-fixture && cargo +$(NIGHTLY_TOOLCHAIN) build-bpf --locked --target-dir target/$(1) $(2) \
+	&& cp target/$(1)/bpfel-unknown-none/release/libverify_so_fixture.so target/$(1).so \
+	&& cp "$$(find target/$(1) -name 'libverify_so_fixture.so.s')" target/$(1).so.s
+XTASK_RUN := cd xtask && cargo run --locked --release -q --
+verify-so-fixture:
+	$(call check_linker,warn)
+	@$(call fixture_build,strong,)
+	@$(call fixture_build,weak,--features weak-linkage)
+	@$(XTASK_RUN) verify-so --asm $(abspath $(FIXTURE_DIR))/strong.so.s $(abspath $(FIXTURE_DIR))/strong.so
+	@$(XTASK_RUN) verify-so --asm $(abspath $(FIXTURE_DIR))/weak.so.s $(abspath $(FIXTURE_DIR))/weak.so; \
+		test $$? -eq 1 || { echo "verify-so --asm must fail on the weak-linkage build's upstream libcalls" >&2; exit 1; }
+	@$(XTASK_RUN) prove-so --asm $(abspath $(FIXTURE_DIR))/weak.so.s --no-lake --name FixtureWeak $(abspath $(FIXTURE_DIR))/weak.so \
+		| tee $(abspath $(FIXTURE_DIR))/prove-so.txt; grep -q ': 3 libcall copies differ' $(abspath $(FIXTURE_DIR))/prove-so.txt \
+		|| { echo "prove-so --asm must find the weak-linkage build's three copies" >&2; exit 1; }
+	@$(XTASK_RUN) verify-so --asm $(abspath $(FIXTURE_DIR))/strong.so.s $(abspath $(FIXTURE_DIR))/weak.so; \
+		test $$? -eq 2 || { echo "verify-so --asm must reject another build's listing" >&2; exit 1; }
+	@echo "verify-so-fixture: ok"
 
 PROGRAM_SO := program-test/target/bpfel-unknown-none/release/libprogram_test.so
 FINGERPRINT := program-test/fingerprint.txt

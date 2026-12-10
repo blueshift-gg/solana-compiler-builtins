@@ -4,7 +4,8 @@
 //! `difftest`: the generic modes (regressions, generated cases and their
 //! coverage gate) are `sbpf_lean_conformance` (the sbpf-lean dependency),
 //! `--builtins` is `difftest.rs`; `extract` and `cu-bounds`: see `extract.rs`;
-//! `proof-aid`: see `proof_aid.rs`; `verify-so`: see `verify_so.rs`.
+//! `proof-aid`: see `proof_aid.rs`; `verify-so`: see `verify_so.rs`;
+//! `prove-so`: see `prove_so.rs`.
 //! `libcall-probe`: see `libcall_probe.rs`.
 
 mod cu;
@@ -13,7 +14,9 @@ mod extract;
 mod git;
 mod libcall_probe;
 mod libcalls;
+mod listing;
 mod proof_aid;
+mod prove_so;
 mod proved;
 mod specs;
 mod verify_so;
@@ -31,7 +34,8 @@ const USAGE: &str = "usage: xtask cu-check <base-ref>
        xtask extract [--verify] [--so PATH] [--out DIR] [--sbpf-check PATH]
        xtask cu-bounds [--cu-bound PATH]
        xtask proof-aid <cfg|worst> ...
-       xtask verify-so [--all] [--proved DIR] [--lean FILE [--namespace NS]] <program.so>
+       xtask verify-so [--asm FILE] [--all] [--proved DIR] [--lean FILE [--namespace NS]] <program.so>
+       xtask prove-so [--asm FILE] [--name NAME] [--only a,b] [--no-lake] [--proved DIR] <program.so>
 
 cu-check: fail if a CU baseline (program-test/cu/*.txt) of the working tree is worse
   than at <base-ref>: a scenario's CU rose, a scenario is missing (renamed or removed),
@@ -94,14 +98,33 @@ proof-aid: build and run `lake exe proof-aid` (lean/ProofAid.lean) from the repo
 
 verify-so: find each libcall's proved body (lean/Builtins/Generated) in an sBPF v3
   program and report it as proved (a function there is the proved bytes, its calls
-  landing on the proved callees), absent, or DIFFERENT (a function resembles it but
-  is not it: fails); warns on a memory syscall outside every proved body (see
-  verify_so.rs for the matching and its limits)
+  landing on the proved callees), absent, or DIFFERENT (unproved: fails); warns on a
+  memory syscall outside every libcall (see verify_so.rs for the matching and its limits)
+  --asm FILE      the program's assembly listing (sbpf-linker --emit asm, as
+                  scripts/sbpf-linker-asm.sh writes it to <program.so>.s): exact, each
+                  libcall by name (the listing is checked against the .so first); a
+                  copy is proved (the same bytes and callees) or DIFFERENT, and absent
+                  only if no function has its name. Without it the check is best
+                  effort: by likeness, and absent may be a copy it missed
   --all           also fail if a libcall is absent (a build that exports them all)
   --proved DIR    the proved text and entries (default lean/Builtins/Generated)
   --lean FILE     also write the program's text as a Lean `program` (as in
                   Builtins/Generated/Program.lean) to FILE, in namespace NS (default
-                  Builtins.Example), to test or prove its own copies of the libcalls";
+                  Builtins.Example), to test or prove its own copies of the libcalls
+
+prove-so: prove the program's own copies of the libcalls that differ from the proved
+  bodies (those verify-so reports DIFFERENT; without --asm also every function calling
+  a memory syscall): write the program and one proof per copy to lean/ProveSo/NAME/, stating
+  `Correct program slot <name>Sem`, and build each with Lake; reports each copy as
+  PROVED, FAILED (with Lean's first error) or unsupported (a loop, internal calls,
+  or a libcall without a generated proof); fails unless every copy is proved
+  (see prove_so.rs)
+  --asm FILE      as for verify-so: the copies by name (exact); without it, best effort
+  --name NAME     the Lean namespace ProveSo.NAME and directory (default: from the
+                  file name, e.g. libfoo_bar.so -> LibfooBar)
+  --only a,b      only these libcalls (registry names: memset, adddf3, ...)
+  --no-lake       write the files, do not build them
+  --proved DIR    as for verify-so";
 
 fn usage_exit(msg: &str) -> ! {
     eprintln!("{msg}\n{USAGE}");
@@ -125,6 +148,7 @@ fn main() {
         Some("extract") => extract_main(&root, &args[1..]),
         Some("cu-bounds") => cu_bounds_main(&root, &args[1..]),
         Some("verify-so") => verify_so_main(&root, &args[1..]),
+        Some("prove-so") => prove_so_main(&root, &args[1..]),
         Some("proof-aid") => match proof_aid::run(&root, &args[1..]) {
             Ok(code) => std::process::exit(code),
             Err(e) => {
@@ -230,10 +254,17 @@ fn verify_so_main(root: &Path, args: &[String]) {
     let mut so = None;
     let mut lean = None;
     let mut ns = String::from("Builtins.Example");
+    let mut asm = None;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
             "--all" => all = true,
+            "--asm" => {
+                asm = Some(PathBuf::from(
+                    it.next()
+                        .unwrap_or_else(|| usage_exit("--asm needs a value")),
+                ))
+            }
             "--lean" => {
                 lean = Some(PathBuf::from(
                     it.next()
@@ -258,11 +289,56 @@ fn verify_so_main(root: &Path, args: &[String]) {
         }
     }
     let so = so.unwrap_or_else(|| usage_exit("verify-so needs a .so"));
-    match verify_so::main(&so, &proved, all, lean.as_deref().map(|f| (f, ns.as_str()))) {
+    match verify_so::main(
+        &so,
+        asm.as_deref(),
+        &proved,
+        all,
+        lean.as_deref().map(|f| (f, ns.as_str())),
+    ) {
         Ok(true) => {}
         Ok(false) => std::process::exit(1),
         Err(e) => {
             eprintln!("verify-so: {e}");
+            std::process::exit(2)
+        }
+    }
+}
+
+fn prove_so_main(root: &Path, args: &[String]) {
+    let mut o = prove_so::Options {
+        so: PathBuf::new(),
+        proved: root.join("lean/Builtins/Generated"),
+        name: None,
+        only: None,
+        lake: true,
+        asm: None,
+    };
+    let mut so = None;
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        let mut val = |f: &str| {
+            it.next()
+                .unwrap_or_else(|| usage_exit(&format!("{f} needs a value")))
+                .clone()
+        };
+        match a.as_str() {
+            "--name" => o.name = Some(val("--name")),
+            "--asm" => o.asm = Some(PathBuf::from(val("--asm"))),
+            "--only" => o.only = Some(val("--only").split(',').map(String::from).collect()),
+            "--proved" => o.proved = PathBuf::from(val("--proved")),
+            "--no-lake" => o.lake = false,
+            _ if a.starts_with('-') => usage_exit(&format!("unknown argument {a}")),
+            _ if so.is_none() => so = Some(PathBuf::from(a)),
+            _ => usage_exit("prove-so takes one .so"),
+        }
+    }
+    o.so = so.unwrap_or_else(|| usage_exit("prove-so needs a .so"));
+    match prove_so::main(root, &o) {
+        Ok(true) => {}
+        Ok(false) => std::process::exit(1),
+        Err(e) => {
+            eprintln!("prove-so: {e}");
             std::process::exit(2)
         }
     }

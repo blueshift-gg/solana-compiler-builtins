@@ -872,6 +872,9 @@ fn call_of(name: &str, data: &[u8]) -> Result<Option<Call>, String> {
         "negdf2" | "fixunsdfdi" | "floatundidf" => scalar(vec![w(0)], exact(w(1))?),
         "gedf2" => scalar(vec![w(0), w(1)], Expect::Ge(w(2) == 1)),
         "gtdf2" => scalar(vec![w(0), w(1)], Expect::Gt(w(2) == 1)),
+        "eqdf2" | "ledf2" | "ltdf2" | "nedf2" | "unorddf2" => {
+            scalar(vec![w(0), w(1)], exact(w(2))?)
+        }
         "multi3" | "udivti3" | "umodti3" => {
             mem_mode()?;
             scalar(vec![w(0), w(1), w(2), w(3)], Expect::Pair(w(4), w(5)))

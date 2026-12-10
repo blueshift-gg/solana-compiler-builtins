@@ -84,8 +84,8 @@ pub extern "C" fn __adddf3(a: f64, b: f64) -> f64 {
     let align: u64 = a_exponent.wrapping_sub(b_exponent) as u64;
     if align != 0 {
         if align < bits {
-            let sticky = ((b_significand << (bits - align) as u32) != 0) as u64;
-            b_significand = (b_significand >> align as u32) | sticky;
+            let sticky = (b_significand.wrapping_shl(bits.wrapping_sub(align) as u32) != 0) as u64;
+            b_significand = b_significand.wrapping_shr(align as u32) | sticky;
         } else {
             b_significand = one;
         }
@@ -96,17 +96,17 @@ pub extern "C" fn __adddf3(a: f64, b: f64) -> f64 {
             return f64::from_bits(0);
         }
         if a_significand < implicit_bit << 3 {
-            let shift =
-                a_significand.leading_zeros() as i32 - (implicit_bit << 3).leading_zeros() as i32;
-            a_significand <<= shift;
-            a_exponent -= shift;
+            let shift = (a_significand.leading_zeros() as i32)
+                .wrapping_sub((implicit_bit << 3).leading_zeros() as i32);
+            a_significand = a_significand.wrapping_shl(shift as u32);
+            a_exponent = a_exponent.wrapping_sub(shift);
         }
     } else {
-        a_significand += b_significand;
+        a_significand = a_significand.wrapping_add(b_significand);
         if a_significand & (implicit_bit << 4) != 0 {
             let sticky = (a_significand & one != 0) as u64;
             a_significand = (a_significand >> 1) | sticky;
-            a_exponent += 1;
+            a_exponent = a_exponent.wrapping_add(1);
         }
     }
 
@@ -115,9 +115,9 @@ pub extern "C" fn __adddf3(a: f64, b: f64) -> f64 {
     }
 
     if a_exponent <= 0 {
-        let shift = (1 - a_exponent) as u64;
-        let sticky = ((a_significand << (bits - shift) as u32) != 0) as u64;
-        a_significand = (a_significand >> shift as u32) | sticky;
+        let shift = 1i32.wrapping_sub(a_exponent) as u64;
+        let sticky = (a_significand.wrapping_shl(bits.wrapping_sub(shift) as u32) != 0) as u64;
+        a_significand = a_significand.wrapping_shr(shift as u32) | sticky;
         a_exponent = 0;
     }
 
@@ -126,11 +126,13 @@ pub extern "C" fn __adddf3(a: f64, b: f64) -> f64 {
     result |= (a_exponent as u64) << significand_bits;
     result |= result_sign;
 
+    // One return per rounding branch: assigning `result` in each lets LLVM merge them into a
+    // longer select chain.
     if round_guard_sticky > 0x4 {
-        result += one;
+        return f64::from_bits(result.wrapping_add(one));
     }
     if round_guard_sticky == 0x4 {
-        result += result & one;
+        return f64::from_bits(result.wrapping_add(result & one));
     }
 
     f64::from_bits(result)

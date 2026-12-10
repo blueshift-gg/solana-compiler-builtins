@@ -11,14 +11,14 @@ pub extern "C" fn __floatundidf(i: u64) -> f64 {
     }
 
     let n = i.leading_zeros();
-    let i_m = i << n;
+    let i_m = i.wrapping_shl(n);
     let m_base = i_m >> exponent_bits;
     let dropped = i_m << (significand_bits + 1);
 
     let adj = dropped.wrapping_sub((dropped >> (bits - 1)) & !m_base) >> (bits - 1);
     let m = m_base.wrapping_add(adj);
 
-    let e = 1085u64 - n as u64;
+    let e = 1085u64.wrapping_sub(n as u64);
 
     f64::from_bits((e << significand_bits).wrapping_add(m))
 }

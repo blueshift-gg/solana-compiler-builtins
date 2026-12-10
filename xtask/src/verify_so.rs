@@ -16,6 +16,14 @@
 //!   [`SIMILAR`]): most likely the libcall compiled differently, whose bytes no
 //!   theorem covers.
 //!
+//! That is the best-effort mode, for a bare `.so`. With the program's assembly
+//! listing (`--asm`, [`crate::listing`]), [`check_named`] looks each libcall up
+//! by name instead: every function named by its symbol (or an alias, or a clone
+//! such as `memcpy.specialized.1`) is proved or different, whatever it looks
+//! like, with the non-libcall functions it calls named; absent means no
+//! function has the name. The rest of this comment is about matching a body,
+//! which both modes share, and the best-effort search.
+//!
 //! # Matching
 //!
 //! The `.so`s `sbpf-linker` 0.2.8 writes have no section headers, so no
@@ -62,8 +70,9 @@
 //!   libcall changed beyond it, or one of fewer than [`MIN_SIMILAR_LEN`] slots,
 //!   shows as absent. A program's own function can, in principle, resemble a
 //!   libcall.
-//! - Identical bodies (`__gedf2` and `__gtdf2`, `memcmp` and `bcmp`) cannot be
-//!   told apart: one function matches both, and each theorem covers it.
+//! - Identical bodies (`__gedf2` and `__gtdf2`; `__ledf2`, `__ltdf2`, `__eqdf2`
+//!   and `__nedf2`; `memcmp` and `bcmp`) cannot be told apart: one function
+//!   matches all of them, and each theorem covers it.
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -72,7 +81,10 @@ use std::{
 
 use sbpf_lean_conformance::{difftest::hexser, elf, generate};
 
-use crate::extract::{self, body};
+use crate::{
+    extract::{self, body},
+    listing::{self, Layout, Listing},
+};
 
 /// A function that is not a proved body is reported as a different copy of a
 /// libcall when the longest common subsequence of their opcodes (in slot order)
@@ -436,6 +448,203 @@ pub fn check(p: &Proved, prog: &[u8], vaddr: u64, entry: u64) -> Report {
     }
 }
 
+/// One function of the program that is a libcall by its name in the listing:
+/// the libcall's symbol, an alias of it, or a clone LLVM made of it
+/// (`memcpy.specialized.1`).
+#[derive(Debug, PartialEq)]
+pub struct NamedCopy {
+    pub function: String,
+    pub at: u64,
+    /// Why it is not the proved body ([`Matcher::same`]), `None` if it is.
+    pub diff: Option<String>,
+    /// The functions its body calls that are not libcalls (outlined helpers,
+    /// a shared comparison): named so a different copy says what it runs.
+    pub helpers: Vec<String>,
+}
+
+/// What became of one libcall, by name (`--asm`).
+#[derive(Debug, PartialEq)]
+pub enum Named {
+    /// Every copy is the proved body (callees included).
+    Proved(Vec<NamedCopy>),
+    /// Some copy is not (a failure); all copies, proved ones included.
+    Different(Vec<NamedCopy>),
+    /// No function of the `.so` has the name; `true` if the listing defines it
+    /// but the entry does not reach it (`sbpf-linker` dropped it).
+    Absent(bool),
+}
+
+pub struct NamedReport {
+    pub rows: Vec<(String, Named)>,
+    /// Memory syscalls outside every libcall copy: (slot, syscall, function).
+    pub stray_syscalls: Vec<(u64, &'static str, String)>,
+    pub functions: usize,
+}
+
+/// Whether listing function `f` is a copy of the libcall with symbol `sym`.
+pub fn names_libcall(f: &str, sym: &str) -> bool {
+    f == sym || f.strip_prefix(sym).is_some_and(|r| r.starts_with('.'))
+}
+
+/// The internal call targets of the body at `s`.
+fn callees(text: &[u8], s: u64) -> BTreeSet<u64> {
+    body(text, s)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|&pc| is_internal_call(slot(text, pc)))
+        .filter_map(|pc| call_target(text, pc))
+        .collect()
+}
+
+/// Check the program text `prog` against `p`, naming functions by the listing
+/// `l` placed by `lay` ([`listing::layout`], which checked it against `prog`).
+/// Exact: each libcall is looked up by name, so a copy is proved or different
+/// whatever it looks like, and absent only when no function has its name.
+pub fn check_named(p: &Proved, prog: &[u8], l: &Listing, lay: &Layout) -> NamedReport {
+    let syms: BTreeSet<String> = p.entries.iter().map(|(n, _)| symbol(n)).collect();
+    let mut covered = BTreeSet::new();
+    let mut rows = Vec::new();
+    for (n, e) in &p.entries {
+        let sym = symbol(n);
+        let mut copies = Vec::new();
+        for (f, &at) in &lay.start {
+            if !names_libcall(f, &sym) {
+                continue;
+            }
+            let diff = Matcher::new(&p.text, prog).same(*e, at).err();
+            let helpers = callees(prog, at)
+                .into_iter()
+                .map(|c| lay.name_at(l, c).unwrap_or("?").to_string())
+                .filter(|c| !syms.iter().any(|s| names_libcall(c, s)))
+                .collect();
+            cover(prog, at, &mut covered);
+            copies.push(NamedCopy {
+                function: f.clone(),
+                at,
+                diff,
+                helpers,
+            });
+        }
+        let st = if copies.is_empty() {
+            Named::Absent(lay.dropped.iter().any(|f| names_libcall(f, &sym)))
+        } else if copies.iter().all(|c| c.diff.is_none()) {
+            Named::Proved(copies)
+        } else {
+            Named::Different(copies)
+        };
+        rows.push((n.clone(), st));
+    }
+    let tails = extract::lddw_tails(prog);
+    let stray_syscalls = (0..tails.len() as u64)
+        .filter(|&pc| !tails[pc as usize] && !covered.contains(&pc))
+        .filter_map(|pc| {
+            let i = slot(prog, pc);
+            let name = MEM_SYSCALLS
+                .iter()
+                .find(|(h, _)| is_syscall(i) && imm(i) as u32 == *h)?
+                .1;
+            let f = lay
+                .placed
+                .iter()
+                .filter(|q| q.1 <= pc)
+                .max_by_key(|q| q.1)
+                .map_or("?".to_string(), |q| l.funcs[q.0].names[0].clone());
+            Some((pc, name, f))
+        })
+        .collect();
+    NamedReport {
+        rows,
+        stray_syscalls,
+        functions: lay.placed.len(),
+    }
+}
+
+/// Read the listing at `asm` and place it in the program ([`listing::layout`]).
+pub fn load_listing(
+    asm: &Path,
+    text: &[u8],
+    vaddr: u64,
+    entry: u64,
+) -> Result<(Listing, Layout), String> {
+    let src = std::fs::read_to_string(asm).map_err(|e| format!("{}: {e}", asm.display()))?;
+    let l = listing::parse(&src).map_err(|e| format!("{}: {e}", asm.display()))?;
+    let lay =
+        listing::layout(&l, text, vaddr, entry).map_err(|e| format!("{}: {e}", asm.display()))?;
+    Ok((l, lay))
+}
+
+/// Print the exact report; whether it passed.
+fn print_named(p: &Proved, r: &NamedReport, require_all: bool) -> bool {
+    let entry_of: BTreeMap<&str, u64> = p.entries.iter().map(|(n, e)| (n.as_str(), *e)).collect();
+    let mut ok = true;
+    for (n, st) in &r.rows {
+        let len = body(&p.text, entry_of[n.as_str()]).map_or(0, |b| b.len());
+        let sym = symbol(n);
+        match st {
+            Named::Proved(cs) => {
+                let at: Vec<String> = cs
+                    .iter()
+                    .map(|c| {
+                        if c.function == sym {
+                            format!("{}", c.at)
+                        } else {
+                            format!("{} ({})", c.at, c.function)
+                        }
+                    })
+                    .collect();
+                println!(
+                    "  {sym:<14} proved     at slot {} ({len} slots)",
+                    at.join(", ")
+                )
+            }
+            Named::Absent(dropped) => {
+                let why = if *dropped {
+                    "     (defined, not reached from the entry: not in the .so)"
+                } else {
+                    ""
+                };
+                if require_all {
+                    ok = false;
+                    println!("  {sym:<14} ABSENT     (every libcall is required here){why}")
+                } else {
+                    println!("  {sym:<14} absent{why}")
+                }
+            }
+            Named::Different(cs) => {
+                ok = false;
+                println!("  {sym:<14} DIFFERENT  not the proved body ({len} slots): unproved");
+                for c in cs {
+                    let h = if c.helpers.is_empty() {
+                        String::new()
+                    } else {
+                        format!("; calls {}", c.helpers.join(", "))
+                    };
+                    match &c.diff {
+                        None => println!("    {} at slot {}: proved{h}", c.function, c.at),
+                        Some(d) => println!(
+                            "    {} at slot {}: first difference {d}{h}",
+                            c.function, c.at
+                        ),
+                    }
+                }
+            }
+        }
+    }
+    for (pc, name, f) in &r.stray_syscalls {
+        println!(
+            "warning: {name} at slot {pc} in {f}, outside every libcall: an inlined (unproved) copy of a memory libcall, or the program's own syscall"
+        );
+    }
+    let count = |f: fn(&Named) -> bool| r.rows.iter().filter(|(_, s)| f(s)).count();
+    println!(
+        "exact (by name): {} proved, {} absent, {} different",
+        count(|s| matches!(s, Named::Proved(_))),
+        count(|s| matches!(s, Named::Absent(_))),
+        count(|s| matches!(s, Named::Different(_)))
+    );
+    ok
+}
+
 /// Add the body of the function at `s` and of its callees to `out`.
 fn cover(text: &[u8], s: u64, out: &mut BTreeSet<u64>) {
     let mut todo = vec![s];
@@ -460,6 +669,7 @@ fn cover(text: &[u8], s: u64, out: &mut BTreeSet<u64>) {
 /// program's own copies of the libcalls (`lake exe spec-check --program`).
 pub fn main(
     so: &Path,
+    asm: Option<&Path>,
     proved_dir: &Path,
     require_all: bool,
     lean: Option<(&Path, &str)>,
@@ -481,6 +691,24 @@ pub fn main(
         let src = extract::program_lean_in(&bytes, &elf.text, elf.vaddr, &header, ns);
         std::fs::write(file, src).map_err(|e| format!("{}: {e}", file.display()))?;
     }
+    if let Some(asm) = asm {
+        let (l, lay) = load_listing(asm, &elf.text, elf.vaddr, elf.entry)?;
+        let r = check_named(&p, &elf.text, &l, &lay);
+        println!(
+            "{}: text {} slots at {:#x}, {} functions named by {} (checked against the .so)",
+            so.display(),
+            elf.text.len() / 8,
+            elf.vaddr,
+            r.functions,
+            asm.display()
+        );
+        println!(
+            "proved bodies: {} (harness .so sha256 {})",
+            proved_dir.display(),
+            p.so_sha256
+        );
+        return Ok(print_named(&p, &r, require_all));
+    }
     let r = check(&p, &elf.text, elf.vaddr, elf.entry);
     println!(
         "{}: text {} slots at {:#x}, {} functions (entry, call and lddw targets)",
@@ -493,6 +721,10 @@ pub fn main(
         "proved bodies: {} (harness .so sha256 {})",
         proved_dir.display(),
         p.so_sha256
+    );
+    println!(
+        "BEST EFFORT (no --asm): libcalls found by likeness to the proved bodies; \"absent\" may be a \
+         copy changed beyond recognition. Pass the linker's listing (--asm) for an exact check."
     );
     let entry_of: BTreeMap<&str, u64> = p.entries.iter().map(|(n, e)| (n.as_str(), *e)).collect();
     let mut ok = true;
@@ -538,7 +770,7 @@ pub fn main(
     }
     let count = |f: fn(&Status) -> bool| r.rows.iter().filter(|(_, s)| f(s)).count();
     println!(
-        "{} proved, {} absent, {} different",
+        "best effort: {} proved, {} absent (or missed), {} different",
         count(|s| matches!(s, Status::Proved(_))),
         count(|s| matches!(s, Status::Absent)),
         count(|s| matches!(s, Status::Different(..)))
@@ -687,6 +919,133 @@ mod tests {
         let t = text(&[ins(0x85, 0, 0, generate::SYS_MEMCPY as i32), EXIT]);
         let r = check(&p, &t, 0x1_0000_0000, 0);
         assert_eq!(r.stray_syscalls, [(0, "sol_memcpy_")]);
+    }
+
+    /// The program of `named_listing`: entrypoint calls __f (slot 4), which
+    /// calls __g (slot 2), which returns `ret`.
+    fn named_prog(ret: i32) -> Vec<u8> {
+        text(&[
+            ins(0x85, 0x10, 0, 3), // 0: call __f
+            EXIT,
+            ins(0xb7, 0, 0, ret), // 2: __g
+            EXIT,
+            ins(0x85, 0x10, 0, -3), // 4: __f: call (slot 2)
+            EXIT,
+        ])
+    }
+
+    fn named(asm: &str, prog: &[u8]) -> NamedReport {
+        let l = listing::parse(asm).unwrap();
+        let lay = listing::layout(&l, prog, 0x1_0000_0000, 0).unwrap();
+        check_named(&proved(), prog, &l, &lay)
+    }
+
+    const NAMED: &str = "\t.text\nentrypoint:\n\tcall __f\n\texit\n__g:\n\tr0 = 7\n\texit\n__f:\n\tcall __g\n\texit\n";
+
+    /// A row as (status, [(function, slot, proved, helpers)]): the diff
+    /// messages are long, so only whether each copy differs.
+    type Verdict = (&'static str, Vec<(String, u64, bool, Vec<String>)>);
+
+    fn verdict(st: &Named) -> Verdict {
+        let cs = |cs: &Vec<NamedCopy>| {
+            cs.iter()
+                .map(|c| {
+                    (
+                        c.function.clone(),
+                        c.at,
+                        c.diff.is_none(),
+                        c.helpers.clone(),
+                    )
+                })
+                .collect()
+        };
+        match st {
+            Named::Proved(c) => ("proved", cs(c)),
+            Named::Different(c) => ("different", cs(c)),
+            Named::Absent(false) => ("absent", vec![]),
+            Named::Absent(true) => ("dropped", vec![]),
+        }
+    }
+
+    fn row(st: &str, f: &str, at: u64, proved: bool, helpers: &[&str]) -> Verdict {
+        let st: &'static str = match st {
+            "proved" => "proved",
+            _ => "different",
+        };
+        (
+            st,
+            vec![(
+                f.into(),
+                at,
+                proved,
+                helpers.iter().map(|h| h.to_string()).collect(),
+            )],
+        )
+    }
+
+    #[test]
+    fn named_proved_and_different() {
+        let r = named(NAMED, &named_prog(7));
+        assert_eq!(verdict(&r.rows[0].1), row("proved", "__f", 4, true, &[]));
+        assert_eq!(verdict(&r.rows[1].1), row("proved", "__g", 2, true, &[]));
+        // __g returns 8: both differ (__f by its callee), whatever they look like.
+        let r = named(&NAMED.replace("r0 = 7", "r0 = 8"), &named_prog(8));
+        assert_eq!(
+            verdict(&r.rows[0].1),
+            row("different", "__f", 4, false, &[])
+        );
+        assert_eq!(
+            verdict(&r.rows[1].1),
+            row("different", "__g", 2, false, &[])
+        );
+    }
+
+    #[test]
+    fn named_helpers_clones_and_absent() {
+        // __f calls an outlined helper (returning 8) instead of __g, which is
+        // not in the listing at all.
+        let asm = NAMED
+            .replace("__g", "OUTLINED_FUNCTION_0")
+            .replace("r0 = 7", "r0 = 8");
+        let r = named(&asm, &named_prog(8));
+        assert_eq!(
+            verdict(&r.rows[0].1),
+            row("different", "__f", 4, false, &["OUTLINED_FUNCTION_0"])
+        );
+        assert_eq!(r.rows[1].1, Named::Absent(false));
+        // A clone of __g (`__g.specialized.1`) is a copy of __g.
+        let r = named(&NAMED.replace("__g", "__g.specialized.1"), &named_prog(7));
+        assert_eq!(
+            verdict(&r.rows[1].1),
+            row("proved", "__g.specialized.1", 2, true, &[])
+        );
+        // Defined but not reached from the entry: dropped from the .so, absent.
+        let asm = NAMED.replace("__g", "k") + "__g:\n\texit\n";
+        let r = named(&asm, &named_prog(7));
+        assert_eq!(r.rows[1].1, Named::Absent(true));
+        assert!(names_libcall("memcpy.llvm.42", "memcpy"));
+        assert!(!names_libcall("memcpy2", "memcpy") && !names_libcall("__f", "__ff"));
+    }
+
+    #[test]
+    fn named_stray_syscall_names_its_function() {
+        let asm = "\t.text\nentrypoint:\n\tcall sol_memcpy_\n\texit\n";
+        let prog = text(&[ins(0x85, 0, 0, generate::SYS_MEMCPY as i32), EXIT]);
+        let r = named(asm, &prog);
+        assert_eq!(
+            r.stray_syscalls,
+            [(0, "sol_memcpy_", "entrypoint".to_string())]
+        );
+        assert!(r.rows.iter().all(|(_, s)| *s == Named::Absent(false)));
+        // Inside a libcall (even an unproved copy), it is that libcall's.
+        let asm = "\t.text\nentrypoint:\n\tcall __g\n\texit\n__g:\n\tcall sol_memcpy_\n\texit\n";
+        let prog = text(&[
+            ins(0x85, 0x10, 0, 1),
+            EXIT,
+            ins(0x85, 0, 0, generate::SYS_MEMCPY as i32),
+            EXIT,
+        ]);
+        assert!(named(asm, &prog).stray_syscalls.is_empty());
     }
 
     #[test]

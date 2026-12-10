@@ -3,7 +3,7 @@ import Builtins.Float.Adddf3.Annot
 /-! # `__adddf3`: the sum or difference, rounding and packing
 
 Obligations of `Adddf3.ann` (`Builtins/Float/Adddf3/Annot.lean`), one theorem each,
-assembled in `Builtins/Float/Adddf3/Layer1.lean`. `e + 150 → e + 252 | e + 196`, `e + 196 → e + 252`, `e + 252 → e + 279` and `e + 279` to the `exit`. -/
+assembled in `Builtins/Float/Adddf3/Layer1.lean`. `e + 150 → e + 252 | e + 196`, `e + 196 → e + 252`, `e + 252 → e + 278` and `e + 278` to the `exit`. -/
 
 open Sbpf
 set_option linter.unusedSimpArgs false
@@ -27,14 +27,14 @@ theorem vc_196 : CutVC Builtins.Generated.program e₀ adddf3ImplSpec (ann e₀)
   add_exec
   add_close [addAligned, subCost]
 
-/-- `e + 252 → e + 279`: overflow to infinity (an `exit`) or the subnormal shift. -/
+/-- `e + 252 → e + 278`: overflow to infinity (an `exit`) or the subnormal shift. -/
 theorem vc_252 : CutVC Builtins.Generated.program e₀ adddf3ImplSpec (ann e₀) (e₀ + 252) := by
   vc_goal [adddf3ImplSpec, ann]
   add_exec
   add_close [roundPack, roundPackCost]
 
-/-- `e + 279` to the `exit`: packing and rounding. -/
-theorem vc_279 : CutVC Builtins.Generated.program e₀ adddf3ImplSpec (ann e₀) (e₀ + 279) := by
+/-- `e + 278` to the `exit`: packing and rounding. -/
+theorem vc_278 : CutVC Builtins.Generated.program e₀ adddf3ImplSpec (ann e₀) (e₀ + 278) := by
   vc_goal [adddf3ImplSpec, ann]
   add_exec
   add_close [pack, packCost]
