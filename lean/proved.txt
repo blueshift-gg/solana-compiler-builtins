@@ -225,3 +225,15 @@ Builtins.Float.Subdf3 Builtins.Float.subdf3_verified
 Builtins.Float.Subdf3 Builtins.Float.subdf3_correct
 Builtins.Float.Subdf3 Builtins.Float.subdf3_not_wrong_post
 Builtins.Float.Subdf3 Builtins.Float.subdf3_not_cu240
+
+# a second build: another program's copy of memcmp/bcmp (lean/Builtins/Example/) meets the
+# same semantics as the harness build, within its own bound; the harness bound and a pre
+# without OffScratch are false for it.
+Builtins.Example.Memcmp Builtins.Example.memcmp_verified
+Builtins.Example.Memcmp Builtins.Example.memcmp_correct
+Builtins.Example.Memcmp Builtins.Example.bcmp_verified
+Builtins.Example.Memcmp Builtins.Example.bcmp_correct
+Builtins.Example.Refute Builtins.Example.memcmp_cu_false
+Builtins.Example.Refute Builtins.Example.bcmp_cu_false
+Builtins.Example.Refute Builtins.Example.memcmp_noScratch_false
+Builtins.Example.Refute Builtins.Example.spillAlias_not_pre

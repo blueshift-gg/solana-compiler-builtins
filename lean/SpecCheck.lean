@@ -133,7 +133,7 @@ quantifiers (`Nat.decidableBallLT`) and comparisons that core decides.
 
 The memory builtins' pre keeps every pointer argument off the stack scratch (`OffScratch`,
 `Builtins/Correct.lean`): the callee's own frame `[r10 - 4096, r10)` and the frames above,
-where another build of the same function may spill (`r10 - 16`, the spike in
+where another build of the same function may spill (`r10 - 16`, the example program in
 `Builtins/Example/`) and where a helper it calls would have its frame. `scratchInputs`
 are call entries with one pointer argument there (`r10 - 16`, `r10 - 4`, the frame's
 first byte, a range across the top of the caller's frame, and the frame above), and
