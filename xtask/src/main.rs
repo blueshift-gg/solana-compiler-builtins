@@ -31,7 +31,7 @@ const USAGE: &str = "usage: xtask cu-check <base-ref>
        xtask extract [--verify] [--so PATH] [--out DIR] [--sbpf-check PATH]
        xtask cu-bounds [--cu-bound PATH]
        xtask proof-aid <cfg|worst> ...
-       xtask verify-so [--all] [--proved DIR] <program.so>
+       xtask verify-so [--all] [--proved DIR] [--lean FILE [--namespace NS]] <program.so>
 
 cu-check: fail if a CU baseline (program-test/cu/*.txt) of the working tree is worse
   than at <base-ref>: a scenario's CU rose, a scenario is missing (renamed or removed),
@@ -97,7 +97,10 @@ verify-so: find each libcall's proved body (lean/Builtins/Generated) in an sBPF 
   is not it: fails); warns on a memory syscall outside every proved body (see
   verify_so.rs for the matching and its limits)
   --all           also fail if a libcall is absent (a build that exports them all)
-  --proved DIR    the proved text and entries (default lean/Builtins/Generated)";
+  --proved DIR    the proved text and entries (default lean/Builtins/Generated)
+  --lean FILE     also write the program's text as a Lean `program` (as in
+                  Builtins/Generated/Program.lean) to FILE, in namespace NS (default
+                  Builtins.Example), to test or prove its own copies of the libcalls";
 
 fn usage_exit(msg: &str) -> ! {
     eprintln!("{msg}\n{USAGE}");
@@ -224,10 +227,24 @@ fn verify_so_main(root: &Path, args: &[String]) {
     let mut all = false;
     let mut proved = root.join("lean/Builtins/Generated");
     let mut so = None;
+    let mut lean = None;
+    let mut ns = String::from("Builtins.Example");
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
             "--all" => all = true,
+            "--lean" => {
+                lean = Some(PathBuf::from(
+                    it.next()
+                        .unwrap_or_else(|| usage_exit("--lean needs a value")),
+                ))
+            }
+            "--namespace" => {
+                ns = it
+                    .next()
+                    .unwrap_or_else(|| usage_exit("--namespace needs a value"))
+                    .clone()
+            }
             "--proved" => {
                 proved = PathBuf::from(
                     it.next()
@@ -240,7 +257,7 @@ fn verify_so_main(root: &Path, args: &[String]) {
         }
     }
     let so = so.unwrap_or_else(|| usage_exit("verify-so needs a .so"));
-    match verify_so::main(&so, &proved, all) {
+    match verify_so::main(&so, &proved, all, lean.as_deref().map(|f| (f, ns.as_str()))) {
         Ok(true) => {}
         Ok(false) => std::process::exit(1),
         Err(e) => {

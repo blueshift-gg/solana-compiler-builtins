@@ -578,10 +578,16 @@ pub fn program_lean(h: &Harness) -> String {
 
 /// [`program_lean`] of a `.so`'s bytes, text and text vaddr.
 pub fn program_lean_of(bytes: &[u8], text: &[u8], vaddr: u64) -> String {
+    program_lean_in(bytes, text, vaddr, HEADER, "Builtins.Generated")
+}
+
+/// [`program_lean_of`] with another module doc and namespace (`xtask verify-so --lean`:
+/// any program's text, to run or prove its copies of the libcalls).
+pub fn program_lean_in(bytes: &[u8], text: &[u8], vaddr: u64, header: &str, ns: &str) -> String {
     let mut s = String::new();
     s.push_str("import Sbpf.Chunks\nimport Sbpf.State\n\n");
-    s.push_str(HEADER);
-    s.push_str("\n\nnamespace Builtins.Generated\n\n");
+    s.push_str(header);
+    s.push_str(&format!("\n\nnamespace {ns}\n\n"));
     s.push_str(&format!(
         "/-- SHA-256 of the `.so` this file was extracted from. -/\ndef soSha256 : String :=\n  \"{}\"\n\n",
         sha256_hex(bytes)
@@ -611,10 +617,15 @@ pub fn program_lean_of(bytes: &[u8], text: &[u8], vaddr: u64) -> String {
     s.push_str(&format!(
         "/-- The text segment. -/\ndef text : ByteArray := Sbpf.ofChunks chunks {CHUNK} textSize\n\n"
     ));
-    s.push_str(
-        "/-- The harness program as the model runs it. -/\ndef program : Sbpf.Program := { text, vaddr }\n\n",
-    );
-    s.push_str("end Builtins.Generated\n");
+    let what = if header == HEADER {
+        "harness program"
+    } else {
+        "program"
+    };
+    s.push_str(&format!(
+        "/-- The {what} as the model runs it. -/\ndef program : Sbpf.Program := {{ text, vaddr }}\n\n"
+    ));
+    s.push_str(&format!("end {ns}\n"));
     s
 }
 
