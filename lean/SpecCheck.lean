@@ -17,6 +17,7 @@ import Builtins.Mem.Memmove.Spec
 import Builtins.Mem.Memset.Spec
 import Builtins.Mem.Memcmp.Worst
 import Builtins.Mem.Bcmp.Spec
+import Builtins.Example.Program
 
 /-!
 # `lake exe spec-check`: every builtin's bytecode against its spec
@@ -329,8 +330,8 @@ partial def longest (p : Program) (sys : Nat) (stack : List Nat) (pc : Nat) : M 
   modify (·.insert pc v)
   return v
 
-def longestPath (pc sys : Nat) : Except String Nat :=
-  (longest Builtins.Generated.program sys [] pc).run' {}
+def longestPath (p : Program) (pc sys : Nat) : Except String Nat :=
+  (longest p sys [] pc).run' {}
 
 /-! ## Entry states -/
 
@@ -420,6 +421,12 @@ structure Target where
   sysCost : State → Nat := fun _ => 0
   /-- How many random draws (the first ones) get the full memory scan. -/
   fullDraws : Nat := 20
+  /-- The program the builtin runs in: the harness, or another program's copy of the
+  builtin (`--program`, `retarget`). -/
+  prog : Program := Builtins.Generated.program
+  /-- `prog` is the harness: the entry is `Builtins.Generated.entry`, and the bound must
+  be reached (in another program a cheaper copy meets the spec too). -/
+  harness : Bool := true
 
 /-- Decide a spec component by unfolding the spec (and the specs it is built from). -/
 macro "spec_dec" sp:ident* : term =>
@@ -668,6 +675,11 @@ def cmpFixed (pc : Nat) : List Input :=
     [memInput pc s!"n={n} a = b" n (fillMem 3) [H heapBase, H heapBase, H n],
      memInput pc s!"n={n} a = b + 1" n (fillMem 3) [H (heapBase + 1), H heapBase, H n]] ++
     (if 1 ≤ n ∧ n ≤ 32 then [cmpWorst pc n] else [])) ++
+  -- A range at the top of the callee's own frame, below the result slot (`SlotFree`
+  -- admits it): a copy that spills a register there reads its spill, not the input.
+  ([1, 8, 9].flatMap fun n => [("a", calleeFrame 4080, heapBase), ("b", heapBase, calleeFrame 4080)].map
+    fun (w, a, b) => memInput pc s!"n={n} {w} at r10 - 16 eq" n (copyWith 11 b a n 0 0)
+      [H a, H b, H n] (full := true)) ++
   [memInput pc s!"n={big} eq" big
       (copyWith 5 (inputBase + big + 8) inputBase big 0 0)
       [H inputBase, H (inputBase + big + 8), H big] (full := true),
@@ -745,6 +757,22 @@ def targets : List Target :=
       fixed := cmpFixed (entryOf "bcmp"), gen := cmpGen (entryOf "bcmp"), draws := 500,
       tight := .perLen, loops := true, sysCost := memSys } ]
 
+/-- `t` run on the copy of its builtin at slot `e` of another program `p` (a program built
+against this crate, `xtask verify-so --lean`): the same spec and inputs, each entry state
+moved to `pc = e` (every input fixes only its `pc` from the entry). -/
+def retarget (t : Target) (p : Program) (e : Nat) : Target :=
+  let mv (i : Input) : Input := { i with s := { i.s with pc := e } }
+  { t with
+    prog := p
+    entry := e
+    harness := false
+    fixed := t.fixed.map mv
+    gen := Functor.map mv t.gen }
+
+/-- The programs `--program` knows besides the harness. -/
+def programs : List (String × Program) :=
+  [("example", Builtins.Example.program)]
+
 /-! ## Running -/
 
 /-- The result of one run. -/
@@ -760,12 +788,12 @@ structure Outcome where
 def runOne (t : Target) (i : Input) (random full : Bool) : Outcome :=
   let s := i.s
   let bound := t.spec.cuBound s
-  if !(decide (CallEntry Builtins.Generated.program s)) || s.pc != t.entry then
+  if !(decide (CallEntry t.prog s)) || s.pc != t.entry then
     { err := some "not a call entry at the builtin's entry" } else
   if !(@decide _ (t.decPre s)) then
     if random then { rejected := true } else { err := some "pre does not hold" } else
   if s.cu < bound then { err := some "entry CU below the bound" } else
-  match runRet Builtins.Generated.program 1000000 s with
+  match runRet t.prog 1000000 s with
   | .exit s' =>
     let used := s.cu - s'.cu
     let o : Outcome := { used, bound }
@@ -785,11 +813,11 @@ def runOne (t : Target) (i : Input) (random full : Bool) : Outcome :=
 
 /-- Run one target: its fixed inputs and `n` random draws from `g`. Returns the failure
 count and the next generator state. -/
-def check (t : Target) (n : Nat) (g : Rng) : IO (Nat × Rng) := do
+def check (t : Target) (n : Nat) (g : Rng) (maxFails : Nat := 10) : IO (Nat × Rng) := do
   let t0 ← IO.monoMsNow
   let mut bad := 0
   let say (m : String) : IO Unit := IO.println s!"  {t.name}: {m}"
-  if (Builtins.Generated.entry t.name).isNone then
+  if t.harness && (Builtins.Generated.entry t.name).isNone then
     say "no entry in Builtins.Generated.entry"; return (1, g)
   let (rand, g') := (List.range n).mapM (fun _ => t.gen) |>.run g
   let inputs := t.fixed.map (·, false) ++ rand.map (·, true)
@@ -822,18 +850,18 @@ def check (t : Target) (n : Nat) (g : Rng) : IO (Nat × Rng) := do
     let sc := t.sysCost i.s
     sysSeen := sysSeen.insert sc (max o.bound (sysSeen.getD sc 0))
     if let some m := o.err then
-      if fails < 10 then say s!"{i.label}: {m}"
+      if fails < maxFails then say s!"{i.label}: {m}"
       fails := fails + 1
   bad := bad + fails
   -- longest path
   let mut lp := ""
   if t.loops then
-    match longestPath t.entry 0 with
+    match longestPath t.prog t.entry 0 with
     | .error e => lp := s!"no longest path ({e})"
     | .ok l => say s!"expected a loop, but the longest path is {l}"; bad := bad + 1
   else
     for (sc, b) in sysSeen.toList do
-      match longestPath t.entry sc with
+      match longestPath t.prog t.entry sc with
       | .error e => say s!"longest path: {e}"; bad := bad + 1
       | .ok l =>
         unless b ≤ l do say s!"cuBound {b} > longest path {l} (syscall cost {sc})"; bad := bad + 1
@@ -847,8 +875,9 @@ def check (t : Target) (n : Nat) (g : Rng) : IO (Nat × Rng) := do
         say s!"no input uses exactly cuBound (max {maxCu})"; bad := bad + 1; pure "cuBound not reached"
     | .perLen => do
       let miss := perLen.toList.filter fun (_, (b, u)) => u != b
-      for (len, (b, u)) in miss.take 5 do say s!"n = {len}: no input uses cuBound {b} (max {u})"
-      bad := bad + miss.length
+      for (len, (b, u)) in miss.take (if !t.harness then miss.length else 5) do
+        say s!"n = {len}: no input uses cuBound {b} (max {u}){if !t.harness then " (not a failure here)" else ""}"
+      if t.harness then bad := bad + miss.length
       pure s!"cuBound reached at {perLen.size - miss.length}/{perLen.size} lengths"
   let bounds := perLen.toList.map (·.2.1)
   let bmax := bounds.foldl max 0
@@ -862,9 +891,24 @@ end SpecCheck
 
 open SpecCheck in
 def main (args : List String) : IO UInt32 := do
-  let (only, rest) := match args with
-    | "--only" :: names :: rest => (some (names.splitOn ","), rest)
-    | _ => (none, args)
+  -- `--program NAME:SLOT`: run the targets (`--only`) on the copy at SLOT of program NAME
+  -- (`programs`) instead of the harness; `--fails N`: print up to N failures per target.
+  let mut args := args
+  let mut only : Option (List String) := none
+  let mut at? : Option (Program × Nat) := none
+  let mut maxFails := 10
+  repeat
+    match args with
+    | "--only" :: names :: rest => only := some (names.splitOn ","); args := rest
+    | "--fails" :: k :: rest => maxFails := k.toNat!; args := rest
+    | "--program" :: ps :: rest =>
+      let some (_, p) := programs.find? (·.1 == (ps.splitOn ":")[0]!)
+        | IO.eprintln s!"spec-check: unknown program {ps}"; return 2
+      let some e := (ps.splitOn ":")[1]? >>= String.toNat?
+        | IO.eprintln s!"spec-check: --program NAME:SLOT"; return 2
+      at? := some (p, e); args := rest
+    | _ => break
+  let rest := args
   -- Every builtin the extraction knows must have a target here (as in lean/CuBound.lean).
   for b in Builtins.Generated.builtins do
     unless targets.any (·.name == b) do
@@ -877,7 +921,10 @@ def main (args : List String) : IO UInt32 := do
   for t in targets do
     if let some ns := only then
       unless ns.contains t.name do continue
-    let (b, g') ← check t (n?.getD t.draws) g
+    let t := match at? with
+      | some (p, e) => retarget t p e
+      | none => t
+    let (b, g') ← check t (n?.getD t.draws) g maxFails
     g := g'
     bad := bad + b
   if bad = 0 then
