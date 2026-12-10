@@ -6,11 +6,14 @@
 //! 1. every exported function (`no_mangle` in `src/`, `__` stripped) is a
 //!    `program-test` registry builtin, and every builtin is an export. `make extract`
 //!    (fresh in CI) then gives each builtin its entry slot in the harness `.so`;
-//! 2. every builtin has a `specOf` arm in `lean/CuBound.lean`, whose `SpecOf name`
-//!    type makes the theorem a `Verified` at `Builtins.Generated.entry name`.
-//!    `cu-bound` itself fails on a builtin of the extraction without an arm;
-//! 3. that theorem is listed in `lean/proved.txt`, so `scripts/lean-check.sh` rejects
-//!    a `sorry` in it or an axiom beyond propext, Classical.choice and Quot.sound.
+//! 2. every builtin has a `specOf` arm in `lean/CuBound.lean`,
+//!    `| "x" => some ⟨_, _, x_verified, x_correct⟩`, whose `SpecOf name` type makes the
+//!    first theorem a `Verified` at `Builtins.Generated.entry name` for the semantics at
+//!    the harness bound, and the second the `Correct` (build-independent) statement of
+//!    the same semantics (`lean/Builtins/Correct.lean`). `cu-bound` itself fails on a
+//!    builtin of the extraction without an arm;
+//! 3. both theorems are listed in `lean/proved.txt`, so `scripts/lean-check.sh` rejects
+//!    a `sorry` in them or an axiom beyond propext, Classical.choice and Quot.sound.
 //!    Unlisted theorems may use `sorry`, so without this link a new libcall would
 //!    pass CI with an unproved spec.
 //!
@@ -118,25 +121,33 @@ pub fn exports(src: &str) -> Vec<(String, bool)> {
     out
 }
 
-/// The `| "name" => some ⟨_, theorem⟩` arms of `specOf`, with the theorem qualified
-/// by `Builtins.` (CuBound.lean opens `Builtins`).
-pub fn spec_of(text: &str) -> BTreeMap<String, String> {
+/// The `| "name" => some ⟨_, _, verified, correct⟩` arms of `specOf`: the theorems
+/// (every component of the tuple that is not `_`), each qualified by `Builtins.`
+/// (CuBound.lean opens `Builtins`). An arm has two: the harness `Verified` and the
+/// build-independent `Correct`.
+pub fn spec_of(text: &str) -> BTreeMap<String, Vec<String>> {
     text.lines()
         .filter_map(|l| {
             let rest = l.trim_start().strip_prefix("| \"")?;
             let (name, rest) = rest.split_once('"')?;
-            let thm = rest.split_once("⟨_,")?.1.split('⟩').next()?.trim();
-            Some((name.to_string(), format!("Builtins.{thm}")))
+            let tuple = rest.split_once('⟨')?.1.split('⟩').next()?;
+            let thms = tuple
+                .split(',')
+                .map(str::trim)
+                .filter(|t| !t.is_empty() && *t != "_")
+                .map(|t| format!("Builtins.{t}"))
+                .collect();
+            Some((name.to_string(), thms))
         })
         .collect()
 }
 
-/// The problems found, one line each, and the builtins whose theorem is not listed
-/// in `proved.txt` (pending specs), one line each.
+/// The problems found, one line each, and the builtins with a theorem not listed in
+/// `proved.txt` (pending specs), one line each.
 pub fn problems(
     exported: &BTreeSet<String>,
     registry: &BTreeSet<String>,
-    spec_of: &BTreeMap<String, String>,
+    spec_of: &BTreeMap<String, Vec<String>>,
     proved: &BTreeSet<String>,
 ) -> (Vec<String>, Vec<String>) {
     let mut p = Vec::new();
@@ -154,10 +165,16 @@ pub fn problems(
     for n in registry {
         match spec_of.get(n) {
             None => p.push(format!("{n}: no specOf arm in {CU_BOUND}")),
-            Some(t) if !proved.contains(t) => {
-                pending.push(format!("{n}: {t} is not listed in {}", proved::FILE))
+            Some(ts) if ts.len() != 2 => p.push(format!(
+                "{n}: the specOf arm in {CU_BOUND} must name two theorems \
+                 (⟨_, _, {n}_verified, {n}_correct⟩), found {}",
+                ts.len()
+            )),
+            Some(ts) => {
+                for t in ts.iter().filter(|t| !proved.contains(*t)) {
+                    pending.push(format!("{n}: {t} is not listed in {}", proved::FILE))
+                }
             }
-            Some(_) => {}
         }
     }
     (p, pending)
@@ -226,9 +243,14 @@ pub fn check_main(root: &Path) -> Result<bool, String> {
     }
     if p.is_empty() && (pending.is_empty() || !strict) {
         println!(
-            "{} libcalls: exported, registered, Verified at their entry, {} listed as proved; {} to do in {LIST}",
+            "{} libcalls: exported, registered, Verified and Correct at their entry, {} listed as proved; {} to do in {LIST}",
             registry.len(),
-            registry.len() - pending.len(),
+            registry.len()
+                - pending
+                    .iter()
+                    .filter_map(|l| l.split(':').next())
+                    .collect::<BTreeSet<_>>()
+                    .len(),
             todo.iter().filter(|e| !e.1).count()
         );
         return Ok(true);
@@ -275,19 +297,34 @@ mod tests {
 
     #[test]
     fn spec_of_arms() {
-        let t = "  | \"multi3\" => some ⟨_, multi3_verified⟩\n  | \"memcpy\" => some ⟨_, Mem.memcpy_verified⟩\n  | _ => none\n";
+        let t = "  | \"multi3\" => some ⟨_, _, multi3_verified, multi3_correct⟩\n  \
+                 | \"memcpy\" => some ⟨_, _, Mem.memcpy_verified, Mem.memcpy_correct⟩\n  | _ => none\n";
         let m = spec_of(t);
-        assert_eq!(m["multi3"], "Builtins.multi3_verified");
-        assert_eq!(m["memcpy"], "Builtins.Mem.memcpy_verified");
+        assert_eq!(
+            m["multi3"],
+            ["Builtins.multi3_verified", "Builtins.multi3_correct"]
+        );
+        assert_eq!(
+            m["memcpy"],
+            [
+                "Builtins.Mem.memcpy_verified",
+                "Builtins.Mem.memcpy_correct"
+            ]
+        );
         assert_eq!(m.len(), 2);
     }
 
     #[test]
     fn every_link_is_required() {
-        let spec: BTreeMap<_, _> = [("a".to_string(), "Builtins.a_verified".to_string())].into();
-        let proved = set(&["Builtins.a_verified"]);
+        let thms = |ts: &[&str]| ts.iter().map(|t| t.to_string()).collect::<Vec<_>>();
+        let spec: BTreeMap<_, _> = [(
+            "a".to_string(),
+            thms(&["Builtins.a_verified", "Builtins.a_correct"]),
+        )]
+        .into();
+        let proved = set(&["Builtins.a_verified", "Builtins.a_correct"]);
         let count =
-            |e: &[&str], r: &[&str], s: &BTreeMap<String, String>, pr: &BTreeSet<String>| {
+            |e: &[&str], r: &[&str], s: &BTreeMap<String, Vec<String>>, pr: &BTreeSet<String>| {
                 let (p, pending) = problems(&set(e), &set(r), s, pr);
                 (p.len(), pending.len())
             };
@@ -297,7 +334,15 @@ mod tests {
         assert_eq!(count(&[], &["a"], &spec, &proved), (1, 0));
         // no spec; a spec not listed as proved is pending
         assert_eq!(count(&["a"], &["a"], &BTreeMap::new(), &proved), (1, 0));
-        assert_eq!(count(&["a"], &["a"], &spec, &set(&[])), (0, 1));
+        assert_eq!(count(&["a"], &["a"], &spec, &set(&[])), (0, 2));
+        // the Correct theorem is required as well as the Verified one
+        assert_eq!(
+            count(&["a"], &["a"], &spec, &set(&["Builtins.a_verified"])),
+            (0, 1)
+        );
+        // an arm without the Correct theorem
+        let old: BTreeMap<_, _> = [("a".to_string(), thms(&["Builtins.a_verified"]))].into();
+        assert_eq!(count(&["a"], &["a"], &old, &proved), (1, 0));
     }
 
     #[test]

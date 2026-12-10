@@ -8,6 +8,7 @@ import Builtins.Float.Adddf3.Math
 import Builtins.Float.Adddf3.Worst
 import Builtins.NoVacuity
 import Builtins.Float.Adddf3.Spec
+import Builtins.Correct
 
 /-!
 # `__adddf3`: f64 addition (proved)
@@ -67,8 +68,13 @@ open Sbpf Ieee754.Binary64
 theorem adddf3Spec_feasible : adddf3Spec.Feasible Generated.program adddf3Entry :=
   feasible_of_entryState (cu := 1000) trivial (by decide)
 
+/-- The semantics of `__adddf3`, the same for every build: `adddf3Spec` without its bound
+(`Builtins/Correct.lean`). -/
+def adddf3Sem : SemSpec := adddf3Spec.sem
+
 /-- `__adddf3` meets `adddf3Spec`. -/
-theorem adddf3_verified : Verified Generated.program adddf3Entry adddf3Spec where
+theorem adddf3_verified : Verified Generated.program adddf3Entry (adddf3Sem.withBound adddf3Spec.cuBound) :=
+  show Verified Generated.program adddf3Entry adddf3Spec from {
   sat := Adddf3.adddf3_impl.mono (fun _ h => h)
     (fun s s' _ h => by
       show AgreesNaN (add (s.regs 1) (s.regs 2)) (s'.regs 0)
@@ -76,7 +82,11 @@ theorem adddf3_verified : Verified Generated.program adddf3Entry adddf3Spec wher
       exact Adddf3.adddf3Impl_agrees _ _)
     (fun _ _ _ h => h) (fun _ _ => Nat.le_refl _)
   feasible := adddf3Spec_feasible
-  cuIndep := fun _ _ => rfl
+  cuIndep := fun _ _ => rfl }
+
+/-- Every build of `__adddf3` must meet `adddf3Sem`: this one does (within the harness bound). -/
+theorem adddf3_correct : Correct Generated.program adddf3Entry adddf3Sem :=
+  adddf3_verified.correct
 
 /-! ## No vacuity -/
 
@@ -90,9 +100,10 @@ def adddf3PostPlusOne (s s' : State) : Prop :=
 
 /-- The post with the result plus one fails on `1.0 + 2.0` (the result is not a NaN). -/
 theorem adddf3_not_wrong_post :
-    ¬ Satisfies Generated.program adddf3Entry { adddf3Spec with post := adddf3PostPlusOne } :=
-  adddf3_verified.sat.refute_post adddf3Witness trivial rfl (argState_frames _ _ _ _ _ _)
-    (by decide) fun s' h h' => by
+    ¬ Correct Generated.program adddf3Entry { adddf3Sem with post := adddf3PostPlusOne } :=
+  Correct.refute_post (sp := adddf3Spec) adddf3_verified.sat adddf3_verified.cuIndep adddf3Witness
+    (fun _ => trivial) (fun _ => trivial) rfl (argState_frames _ _ _ _ _ _) fun _ s' h h' => by
+      dsimp only [adddf3Spec] at h
       have hv : add 0x3ff0000000000000#64 0x4000000000000000#64 = 0x4008000000000000#64 := by
         decide
       have h1 : AgreesNaN (add 0x3ff0000000000000#64 0x4000000000000000#64) (s'.regs 0) := h

@@ -1,6 +1,7 @@
 import Builtins.Mem.Common
 import Builtins.NoVacuity
 import Builtins.Mem.Memcpy.Spec
+import Builtins.Correct
 
 /-!
 # `memcpy` (`src/mem/memcpy.rs`)
@@ -40,12 +41,21 @@ open Sbpf
 -- `getD` default).
 #guard (Builtins.Generated.entry "memcpy").isSome
 
+/-- The semantics of `memcpy`, the same for every build: `memcpySpec` without its bound
+(`Builtins/Correct.lean`). -/
+def memcpySem : SemSpec := memcpySpec.sem
+
 theorem memcpy_verified :
-    Verified Builtins.Generated.program ((Builtins.Generated.entry "memcpy").getD 0) memcpySpec :=
+    Verified Builtins.Generated.program ((Builtins.Generated.entry "memcpy").getD 0) (memcpySem.withBound memcpySpec.cuBound) :=
+  show Verified _ _ memcpySpec from
   ⟨by mem_vcgen [memcpySpec, memcpyCost, V3, Writable, Readable, Disjoint, Copied, writeLE, copyMem, readLE_one, add_sub_cancel_left'],
    feasible_of_memEntry (cu := 11) (r1 := 0x300000000) (r2 := 0x300000010) (r3 := 2) (r4 := 0)
      (by mem_feasible [memcpySpec, V3, Disjoint]) (by mem_feasible [memcpySpec, memcpyCost]),
    fun _ _ => rfl⟩
+
+/-- Every build of `memcpy` must meet `memcpySem`: this one does (within the harness bound). -/
+theorem memcpy_correct : Correct Builtins.Generated.program ((Builtins.Generated.entry "memcpy").getD 0) memcpySem :=
+  memcpy_verified.correct
 
 /-! ## No vacuity
 
@@ -73,8 +83,8 @@ def memcpySpecTightSame : Spec :=
 def memcpySpecOverlap : Spec :=
   { memcpySpec with pre := fun s => V3 s ∧ Writable s (s.regs 1) (s.regs 3).toNat ∧ Readable s (s.regs 2) (s.regs 3).toNat }
 
-def memcpySpecWrongByte : Spec :=
-  { memcpySpec with post := fun s s' => (∀ k, k < (s.regs 3).toNat →
+def memcpySemWrongByte : SemSpec :=
+  { memcpySem with post := fun s s' => (∀ k, k < (s.regs 3).toNat →
       s'.mem (s.regs 1 + BitVec.ofNat 64 k) = s.mem (s.regs 2 + BitVec.ofNat 64 k) + 1) }
 
 /-- Every run of `memcpy` takes exactly `memcpySpec.cuBound` CUs (`memcpyCost` is exact per
@@ -92,12 +102,12 @@ abbrev memcpyWitness (dst n : BitVec 64) : State :=
   memEntry ((Builtins.Generated.entry "memcpy").getD 0) (2 ^ 64) dst 0x300000010 n 0
 
 theorem memcpy_not_wrong_byte :
-    ¬ Satisfies Builtins.Generated.program ((Builtins.Generated.entry "memcpy").getD 0) memcpySpecWrongByte :=
-  memcpy_verified.sat.refute_post (memcpyWitness 0x300000000 2)
-    (by mem_feasible [memcpySpec, V3, Disjoint]) rfl (by simp [memEntry])
-    (by mem_feasible [memcpySpec, memcpyCost]) fun s' h h' => by
-      have := h.2 0 (by decide)
-      have := h' 0 (by decide)
+    ¬ Correct Builtins.Generated.program ((Builtins.Generated.entry "memcpy").getD 0) memcpySemWrongByte :=
+  have hp : memcpySpec.pre (memcpyWitness 0x300000000 2) := by mem_feasible [memcpySpec, V3, Disjoint]
+  Correct.refute_post (sp := memcpySpec) memcpy_verified.sat memcpy_verified.cuIndep
+    (memcpyWitness 0x300000000 2) (fun _ => hp) (fun _ => hp) rfl (by simp [memEntry]) fun _ s' h h' => by
+      have := h.2 0 (by mem_feasible [])
+      have := h' 0 (by mem_feasible [])
       simp_all
 
 /-- `n = 2`, disjoint: 11 CUs. -/

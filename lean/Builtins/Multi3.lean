@@ -5,6 +5,7 @@ import Builtins.Float.Entry
 import Builtins.Lemmas.Mul64
 import Builtins.NoVacuity
 import Builtins.Multi3.Spec
+import Builtins.Correct
 
 /-!
 # `__multi3`: 128-bit multiplication (proved)
@@ -155,9 +156,18 @@ theorem multi3_satisfies : Satisfies Generated.program multi3Entry multi3Spec :=
   simp only [← BitVec.shiftLeft_add_distrib]
   with_reducible exact multi3_core _ _ _ _
 
-theorem multi3_verified : Verified Generated.program multi3Entry multi3Spec :=
+/-- The semantics of `__multi3`, the same for every build: `multi3Spec` without its bound
+(`Builtins/Correct.lean`). -/
+def multi3Sem : SemSpec := multi3Spec.sem
+
+theorem multi3_verified :
+    Verified Generated.program multi3Entry (multi3Sem.withBound multi3Spec.cuBound) :=
   ⟨multi3_satisfies, Float.feasible_of_entryState (cu := 36) trivial (Nat.le_refl _),
     fun _ _ => rfl⟩
+
+/-- Every build of `__multi3` must meet `multi3Sem`: this one does (within the harness bound). -/
+theorem multi3_correct : Correct Generated.program multi3Entry multi3Sem :=
+  multi3_verified.correct
 
 /-! ## No vacuity
 
@@ -201,9 +211,9 @@ def multi3PostPlusOne (s s' : State) : Prop :=
   s'.regs 2 ++ s'.regs 0 = (s.regs 2 ++ s.regs 1) * (s.regs 4 ++ s.regs 3) + 1#128
 
 theorem multi3_not_wrong_post :
-    ¬ Satisfies Generated.program multi3Entry { multi3Spec with post := multi3PostPlusOne } :=
-  multi3_verified.sat.refute_post multi3Witness trivial rfl (argState_frames _ _ _ _ _ _)
-    (by decide) fun s' h h' => by
+    ¬ Correct Generated.program multi3Entry { multi3Sem with post := multi3PostPlusOne } :=
+  Correct.refute_post (sp := multi3Spec) multi3_verified.sat multi3_verified.cuIndep multi3Witness
+    (fun _ => trivial) (fun _ => trivial) rfl (argState_frames _ _ _ _ _ _) fun _ s' h h' => by
       simp only [multi3Spec, multi3PostPlusOne] at h h'
       rw [h] at h'
       simp at h'

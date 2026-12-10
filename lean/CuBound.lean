@@ -25,32 +25,38 @@ Used by `scripts/cu-bounds.sh` (`xtask cu-bounds`). Whether a spec is proved is
 
 open Sbpf Builtins
 
-/-- A builtin's spec together with its `Verified` theorem at the builtin's extracted entry.
-The entry is computed from the registry name, so pairing a name with another builtin's
-spec or theorem does not type-check (the two entries differ). -/
+/-- A builtin's semantics (`SemSpec`, `Builtins/Correct.lean`) and harness bound, with its
+`Verified` theorem at the builtin's extracted entry for the semantics at that bound, and its
+`Correct` theorem (the build-independent statement every build must meet). The entry is
+computed from the registry name, so pairing a name with another builtin's spec or theorem
+does not type-check (the two entries differ). `xtask libcall-check` requires both theorems
+in `lean/proved.txt`. -/
 structure SpecOf (name : String) where
-  spec : Spec
-  verified : Verified Builtins.Generated.program ((Builtins.Generated.entry name).getD 0) spec
+  sem : SemSpec
+  bound : State → Nat
+  verified : Verified Builtins.Generated.program ((Builtins.Generated.entry name).getD 0)
+    (sem.withBound bound)
+  correct : Correct Builtins.Generated.program ((Builtins.Generated.entry name).getD 0) sem
 
 /-- The spec of every builtin, by `program-test` registry name. -/
 def specOf : (name : String) → Option (SpecOf name)
-  | "multi3" => some ⟨_, multi3_verified⟩
-  | "udivti3" => some ⟨_, udivti3_verified⟩
-  | "umodti3" => some ⟨_, umodti3_verified⟩
-  | "memcpy" => some ⟨_, Mem.memcpy_verified⟩
-  | "memmove" => some ⟨_, Mem.memmove_verified⟩
-  | "memset" => some ⟨_, Mem.memset_verified⟩
-  | "memcmp" => some ⟨_, Mem.memcmp_verified⟩
-  | "bcmp" => some ⟨_, Mem.bcmp_verified⟩
-  | "negdf2" => some ⟨_, Float.negdf2_verified⟩
-  | "adddf3" => some ⟨_, Float.adddf3_verified⟩
-  | "subdf3" => some ⟨_, Float.subdf3_verified⟩
-  | "muldf3" => some ⟨_, Float.muldf3_verified⟩
-  | "divdf3" => some ⟨_, Float.divdf3_verified⟩
-  | "floatundidf" => some ⟨_, Float.floatundidf_verified⟩
-  | "fixunsdfdi" => some ⟨_, Float.fixunsdfdi_verified⟩
-  | "gedf2" => some ⟨_, Float.gedf2_verified⟩
-  | "gtdf2" => some ⟨_, Float.gtdf2_verified⟩
+  | "multi3" => some ⟨_, _, multi3_verified, multi3_correct⟩
+  | "udivti3" => some ⟨_, _, udivti3_verified, udivti3_correct⟩
+  | "umodti3" => some ⟨_, _, umodti3_verified, umodti3_correct⟩
+  | "memcpy" => some ⟨_, _, Mem.memcpy_verified, Mem.memcpy_correct⟩
+  | "memmove" => some ⟨_, _, Mem.memmove_verified, Mem.memmove_correct⟩
+  | "memset" => some ⟨_, _, Mem.memset_verified, Mem.memset_correct⟩
+  | "memcmp" => some ⟨_, _, Mem.memcmp_verified, Mem.memcmp_correct⟩
+  | "bcmp" => some ⟨_, _, Mem.bcmp_verified, Mem.bcmp_correct⟩
+  | "negdf2" => some ⟨_, _, Float.negdf2_verified, Float.negdf2_correct⟩
+  | "adddf3" => some ⟨_, _, Float.adddf3_verified, Float.adddf3_correct⟩
+  | "subdf3" => some ⟨_, _, Float.subdf3_verified, Float.subdf3_correct⟩
+  | "muldf3" => some ⟨_, _, Float.muldf3_verified, Float.muldf3_correct⟩
+  | "divdf3" => some ⟨_, _, Float.divdf3_verified, Float.divdf3_correct⟩
+  | "floatundidf" => some ⟨_, _, Float.floatundidf_verified, Float.floatundidf_correct⟩
+  | "fixunsdfdi" => some ⟨_, _, Float.fixunsdfdi_verified, Float.fixunsdfdi_correct⟩
+  | "gedf2" => some ⟨_, _, Float.gedf2_verified, Float.gedf2_correct⟩
+  | "gtdf2" => some ⟨_, _, Float.gtdf2_verified, Float.gtdf2_correct⟩
   | _ => none
 
 def main (args : List String) : IO UInt32 := do
@@ -62,5 +68,5 @@ def main (args : List String) : IO UInt32 := do
   Sbpf.Check.main
     { program := Builtins.Generated.program, entry := Builtins.Generated.entry,
       builtins := Builtins.Generated.builtins, soSha256 := Builtins.Generated.soSha256,
-      bound := fun n => (specOf n).map (·.spec.cuBound) }
+      bound := fun n => (specOf n).map (·.bound) }
     args

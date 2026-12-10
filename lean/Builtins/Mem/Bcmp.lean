@@ -5,6 +5,7 @@ import Builtins.Mem.Bcmp.WorstByte
 import Builtins.Mem.Bcmp.WorstWord
 import Builtins.Mem.Bcmp.WorstWord4
 import Builtins.Mem.Bcmp.Spec
+import Builtins.Correct
 
 /-!
 # `bcmp` (`src/mem/bcmp.rs`)
@@ -60,8 +61,14 @@ theorem bcmp_sat_memcmp :
   vcgen_sound_split (by simp only [CutsAnnotated, memcmpAnnot]; decide) @bcmp_vc_entry
     ⟨@CutVC.of_cases _ _ _ _ _ WordsEq @bcmp_vc_word_eq @bcmp_vc_word_ne, @bcmp_vc_byte⟩
 
+/-- The semantics of `bcmp`, the same for every build: `bcmpSpec` without its bound
+(`Builtins/Correct.lean`). -/
+def bcmpSem : SemSpec := bcmpSpec.sem
+
 theorem bcmp_verified :
-    Verified Builtins.Generated.program ((Builtins.Generated.entry "bcmp").getD 0) bcmpSpec := by
+    Verified Builtins.Generated.program ((Builtins.Generated.entry "bcmp").getD 0)
+      (bcmpSem.withBound bcmpSpec.cuBound) := by
+  show Verified _ _ bcmpSpec
   refine ⟨?_, memcmp_feasible _, fun _ _ => rfl⟩
   refine bcmp_sat_memcmp.mono (fun _ h => h) ?_ (fun _ _ _ h => h) (fun _ _ => Nat.le_refl _)
   intro s s' _ h
@@ -73,6 +80,10 @@ theorem bcmp_verified :
   · intro h0
     rw [h0] at ht
     exact BitVec.eq_of_toInt_eq (by simpa using ht)
+
+/-- Every build of `bcmp` must meet `bcmpSem`: this one does (within the harness bound). -/
+theorem bcmp_correct : Correct Builtins.Generated.program ((Builtins.Generated.entry "bcmp").getD 0) bcmpSem :=
+  bcmp_verified.correct
 
 /-! ## No vacuity
 
@@ -94,11 +105,12 @@ theorem bcmp_cu_byte1 :
   memcmp_cu1_tac
 
 theorem bcmp_not_wrong_post :
-    ¬ Satisfies Builtins.Generated.program ((Builtins.Generated.entry "bcmp").getD 0)
-      { bcmpSpec with post := fun s s' => memcmpPostPlusOne s s' ∧
+    ¬ Correct Builtins.Generated.program ((Builtins.Generated.entry "bcmp").getD 0)
+      { bcmpSem with post := fun s s' => memcmpPostPlusOne s s' ∧
         ((s'.regs 0).setWidth 32 = 0 ↔ PrefixEq s.mem (s.regs 1) (s.regs 2) (s.regs 3).toNat) } :=
-  bcmp_verified.sat.refute_post (memcmpWitness _ 2 0) (by mem_feasible [bcmpSpec, memcmpSpec, V3, StackOk, SlotFree]) rfl
-    (by simp [memEntry]) (by mem_feasible [bcmpSpec, memcmpSpec, memcmpCost]) fun s' h h' => by
+  have hp : bcmpSpec.pre (memcmpWitness ((Builtins.Generated.entry "bcmp").getD 0) 2 0) := by mem_feasible [bcmpSpec, memcmpSpec, V3, StackOk, SlotFree]
+  Correct.refute_post (sp := bcmpSpec) bcmp_verified.sat bcmp_verified.cuIndep (memcmpWitness _ 2 0)
+    (fun _ => hp) (fun _ => hp) rfl (by simp [memEntry]) fun _ s' h h' => by
       simp only [bcmpSpec, memcmpSpec, memcmpPostPlusOne] at h h'
       exact ofInt32_ne_succ _ (h.1.symm.trans h'.1)
 

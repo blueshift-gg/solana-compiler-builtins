@@ -8,6 +8,7 @@ import Builtins.Float.Subdf3.Worst
 import Builtins.NoVacuity
 import Sbpf.VcgenTac
 import Builtins.Float.Subdf3.Spec
+import Builtins.Correct
 
 /-!
 # `__subdf3`: f64 subtraction (proved)
@@ -71,8 +72,13 @@ theorem subdf3_impl : Satisfies Generated.program subdf3Entry subdf3ImplSpec := 
   vcgen_tac (a := subdf3Annot) [subdf3ImplSpec, subdf3Spec, subdf3Annot, subdf3Entry,
     adddf3Entry, Adddf3.adddf3ImplSpec]
 
+/-- The semantics of `__subdf3`, the same for every build: `subdf3Spec` without its bound
+(`Builtins/Correct.lean`). -/
+def subdf3Sem : SemSpec := subdf3Spec.sem
+
 /-- `__subdf3` meets `subdf3Spec`. -/
-theorem subdf3_verified : Verified Generated.program subdf3Entry subdf3Spec where
+theorem subdf3_verified : Verified Generated.program subdf3Entry (subdf3Sem.withBound subdf3Spec.cuBound) :=
+  show Verified Generated.program subdf3Entry subdf3Spec from {
   sat := subdf3_impl.mono (fun _ h => h)
     (fun s s' _ h => by
       show AgreesNaN (sub (s.regs 1) (s.regs 2)) (s'.regs 0)
@@ -81,7 +87,11 @@ theorem subdf3_verified : Verified Generated.program subdf3Entry subdf3Spec wher
       exact Adddf3.adddf3Impl_agrees _ _)
     (fun _ _ _ h => h) (fun _ _ => Nat.le_refl _)
   feasible := subdf3Spec_feasible
-  cuIndep := fun _ _ => rfl
+  cuIndep := fun _ _ => rfl }
+
+/-- Every build of `__subdf3` must meet `subdf3Sem`: this one does (within the harness bound). -/
+theorem subdf3_correct : Correct Generated.program subdf3Entry subdf3Sem :=
+  subdf3_verified.correct
 
 /-! ## No vacuity -/
 
@@ -95,9 +105,11 @@ def subdf3PostPlusOne (s s' : State) : Prop :=
 
 /-- The post with the result plus one fails on `1.0 - 2.0` (the result is not a NaN). -/
 theorem subdf3_not_wrong_post :
-    ¬ Satisfies Generated.program subdf3Entry { subdf3Spec with post := subdf3PostPlusOne } :=
-  subdf3_verified.sat.refute_post subdf3Witness ⟨by decide, by decide⟩ rfl
-    (argState_frames _ _ _ _ _ _) (by decide) fun s' h h' => by
+    ¬ Correct Generated.program subdf3Entry { subdf3Sem with post := subdf3PostPlusOne } :=
+  have hp : subdf3Spec.pre subdf3Witness := ⟨by decide, by decide⟩
+  Correct.refute_post (sp := subdf3Spec) subdf3_verified.sat subdf3_verified.cuIndep subdf3Witness
+    (fun _ => hp) (fun _ => hp) rfl (argState_frames _ _ _ _ _ _) fun _ s' h h' => by
+      dsimp only [subdf3Spec] at h
       have hv : sub 0x3ff0000000000000#64 0x4000000000000000#64 = 0xbff0000000000000#64 := by
         decide
       have h1 : AgreesNaN (sub 0x3ff0000000000000#64 0x4000000000000000#64) (s'.regs 0) := h

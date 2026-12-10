@@ -6,6 +6,7 @@ import Builtins.Float.Entry
 import Builtins.Float.FixunsdfdiMath
 import Builtins.NoVacuity
 import Builtins.Float.Fixunsdfdi.Spec
+import Builtins.Correct
 
 /-!
 # `__fixunsdfdi`: f64 to u64 (proved)
@@ -83,13 +84,22 @@ def fixunsdfdiImplSpec : Spec :=
 theorem fixunsdfdi_impl : Satisfies Generated.program fixunsdfdiEntry fixunsdfdiImplSpec := by
   vcgen_tac [fixunsdfdiImplSpec, fixunsdfdiSpec, fixunsdfdiEntry, fixImpl]
 
+/-- The semantics of `__fixunsdfdi`, the same for every build: `fixunsdfdiSpec` without its bound
+(`Builtins/Correct.lean`). -/
+def fixunsdfdiSem : SemSpec := fixunsdfdiSpec.sem
+
 /-- `__fixunsdfdi` meets `fixunsdfdiSpec`: `fixunsdfdi_impl` and `fixImpl_eq`. -/
-theorem fixunsdfdi_verified : Verified Generated.program fixunsdfdiEntry fixunsdfdiSpec where
+theorem fixunsdfdi_verified : Verified Generated.program fixunsdfdiEntry (fixunsdfdiSem.withBound fixunsdfdiSpec.cuBound) :=
+  show Verified Generated.program fixunsdfdiEntry fixunsdfdiSpec from {
   sat := fixunsdfdi_impl.mono (fun _ h => h)
     (fun s s' _ h => by simp only [fixunsdfdiImplSpec, fixunsdfdiSpec] at h ⊢; rw [h, fixImpl_eq])
     (fun _ _ _ h => h) (fun _ _ => Nat.le_refl _)
   feasible := fixunsdfdiSpec_feasible
-  cuIndep := fun _ _ => rfl
+  cuIndep := fun _ _ => rfl }
+
+/-- Every build of `__fixunsdfdi` must meet `fixunsdfdiSem`: this one does (within the harness bound). -/
+theorem fixunsdfdi_correct : Correct Generated.program fixunsdfdiEntry fixunsdfdiSem :=
+  fixunsdfdi_verified.correct
 
 /-! ## No vacuity -/
 
@@ -111,10 +121,10 @@ def fixunsdfdiWitness : State := argState fixunsdfdiEntry 15 0x3ff0000000000000#
 def fixunsdfdiPostPlusOne (s s' : State) : Prop := s'.regs 0 = toNat64Sat (s.regs 1) + 1
 
 theorem fixunsdfdi_not_wrong_post :
-    ¬ Satisfies Generated.program fixunsdfdiEntry
-      { fixunsdfdiSpec with post := fixunsdfdiPostPlusOne } :=
-  fixunsdfdi_verified.sat.refute_post fixunsdfdiWitness trivial rfl
-    (argState_frames _ _ _ _ _ _) (by decide) fun s' h h' => by
+    ¬ Correct Generated.program fixunsdfdiEntry
+      { fixunsdfdiSem with post := fixunsdfdiPostPlusOne } :=
+  Correct.refute_post (sp := fixunsdfdiSpec) fixunsdfdi_verified.sat fixunsdfdi_verified.cuIndep fixunsdfdiWitness
+    (fun _ => trivial) (fun _ => trivial) rfl (argState_frames _ _ _ _ _ _) fun _ s' h h' => by
       simp only [fixunsdfdiSpec, fixunsdfdiPostPlusOne] at h h'
       rw [h] at h'
       simp at h'

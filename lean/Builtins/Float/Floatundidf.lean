@@ -6,6 +6,7 @@ import Builtins.Float.Entry
 import Builtins.Float.FloatundidfMath
 import Builtins.NoVacuity
 import Builtins.Float.Floatundidf.Spec
+import Builtins.Correct
 
 /-!
 # `__floatundidf`: u64 to f64 (proved)
@@ -68,8 +69,13 @@ def floatundidfImplSpec : Spec :=
 theorem floatundidf_impl : Satisfies Generated.program floatundidfEntry floatundidfImplSpec := by
   vcgen_tac [floatundidfImplSpec, floatundidfSpec, floatundidfEntry, undidfCore, clzSmear, clzPopc]
 
+/-- The semantics of `__floatundidf`, the same for every build: `floatundidfSpec` without its bound
+(`Builtins/Correct.lean`). -/
+def floatundidfSem : SemSpec := floatundidfSpec.sem
+
 /-- `__floatundidf` meets `floatundidfSpec`. -/
-theorem floatundidf_verified : Verified Generated.program floatundidfEntry floatundidfSpec where
+theorem floatundidf_verified : Verified Generated.program floatundidfEntry (floatundidfSem.withBound floatundidfSpec.cuBound) :=
+  show Verified Generated.program floatundidfEntry floatundidfSpec from {
   sat := floatundidf_impl.mono (fun _ h => h)
     (fun s s' _ ⟨h0, h1⟩ => by
       show s'.regs 0 = ofNat64 (s.regs 1)
@@ -78,7 +84,11 @@ theorem floatundidf_verified : Verified Generated.program floatundidfEntry float
       · rw [h1 hx, undidfCore_eq _ hx])
     (fun _ _ _ h => h) (fun _ _ => Nat.le_refl _)
   feasible := floatundidfSpec_feasible
-  cuIndep := fun _ _ => rfl
+  cuIndep := fun _ _ => rfl }
+
+/-- Every build of `__floatundidf` must meet `floatundidfSem`: this one does (within the harness bound). -/
+theorem floatundidf_correct : Correct Generated.program floatundidfEntry floatundidfSem :=
+  floatundidf_verified.correct
 
 /-! ## No vacuity -/
 
@@ -101,10 +111,10 @@ def floatundidfPostPlusOne (s s' : State) : Prop := s'.regs 0 = ofNat64 (s.regs 
 
 /-- The post with the result plus one fails on the input `1`. -/
 theorem floatundidf_not_wrong_post :
-    ¬ Satisfies Generated.program floatundidfEntry
-      { floatundidfSpec with post := floatundidfPostPlusOne } :=
-  floatundidf_verified.sat.refute_post floatundidfWitness trivial rfl
-    (argState_frames _ _ _ _ _ _) (by decide) fun s' h h' => by
+    ¬ Correct Generated.program floatundidfEntry
+      { floatundidfSem with post := floatundidfPostPlusOne } :=
+  Correct.refute_post (sp := floatundidfSpec) floatundidf_verified.sat floatundidf_verified.cuIndep floatundidfWitness
+    (fun _ => trivial) (fun _ => trivial) rfl (argState_frames _ _ _ _ _ _) fun _ s' h h' => by
       simp only [floatundidfSpec, floatundidfPostPlusOne] at h h'
       rw [h] at h'
       simp at h'

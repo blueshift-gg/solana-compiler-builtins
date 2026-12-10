@@ -6,6 +6,7 @@ import Builtins.Float.Entry
 import Builtins.Float.Cmp
 import Builtins.NoVacuity
 import Builtins.Float.Gtdf2.Spec
+import Builtins.Correct
 
 /-!
 # `__gtdf2`: f64 comparison, `a > b` (proved)
@@ -65,9 +66,14 @@ def gtdf2ImplSpec : Spec :=
 theorem gtdf2_impl : Satisfies Generated.program gtdf2Entry gtdf2ImplSpec := by
   vcgen_tac [gtdf2ImplSpec, gtdf2Spec, gtdf2Entry, cmpGtGe]
 
+/-- The semantics of `__gtdf2`, the same for every build: `gtdf2Spec` without its bound
+(`Builtins/Correct.lean`). -/
+def gtdf2Sem : SemSpec := gtdf2Spec.sem
+
 /-- `__gtdf2` meets `gtdf2Spec`: layer 1 (`gtdf2_impl`) and layer 2
 (`cmpGtGe_range`, `cmpGtGe_gt`). -/
-theorem gtdf2_verified : Verified Generated.program gtdf2Entry gtdf2Spec where
+theorem gtdf2_verified : Verified Generated.program gtdf2Entry (gtdf2Sem.withBound gtdf2Spec.cuBound) :=
+  show Verified Generated.program gtdf2Entry gtdf2Spec from {
   sat := gtdf2_impl.mono (fun _ h => h)
     (fun s s' _ h => by
       simp only [gtdf2ImplSpec] at h
@@ -75,7 +81,11 @@ theorem gtdf2_verified : Verified Generated.program gtdf2Entry gtdf2Spec where
       exact ⟨cmpGtGe_range _ _, cmpGtGe_gt _ _⟩)
     (fun _ _ _ h => h) (fun _ _ => Nat.le_refl _)
   feasible := gtdf2Spec_feasible
-  cuIndep := fun _ _ => rfl
+  cuIndep := fun _ _ => rfl }
+
+/-- Every build of `__gtdf2` must meet `gtdf2Sem`: this one does (within the harness bound). -/
+theorem gtdf2_correct : Correct Generated.program gtdf2Entry gtdf2Sem :=
+  gtdf2_verified.correct
 
 /-! ## No vacuity -/
 
@@ -98,9 +108,9 @@ def gtdf2PostPlusOne (s s' : State) : Prop :=
   s'.regs 0 = cmpGtGe (s.regs 1) (s.regs 2) + 1
 
 theorem gtdf2_not_wrong_post :
-    ¬ Satisfies Generated.program gtdf2Entry { gtdf2Spec with post := gtdf2PostPlusOne } :=
-  gtdf2_impl.refute_post gtdf2Witness trivial rfl (argState_frames _ _ _ _ _ _)
-    (by decide) fun s' h h' => by
+    ¬ Correct Generated.program gtdf2Entry { gtdf2Sem with post := gtdf2PostPlusOne } :=
+  Correct.refute_post (sem := gtdf2Sem) gtdf2_impl (fun _ _ => rfl) gtdf2Witness
+    (fun _ => trivial) (fun _ => trivial) rfl (argState_frames _ _ _ _ _ _) fun _ s' h h' => by
       simp only [gtdf2ImplSpec, gtdf2PostPlusOne] at h h'
       rw [h] at h'
       simp at h'

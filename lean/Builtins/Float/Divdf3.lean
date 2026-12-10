@@ -8,6 +8,7 @@ import Builtins.Float.Divdf3.Math
 import Builtins.Float.Divdf3.Worst
 import Builtins.NoVacuity
 import Builtins.Float.Divdf3.Spec
+import Builtins.Correct
 
 /-!
 # `__divdf3`: f64 division (proved)
@@ -63,8 +64,13 @@ open Sbpf Ieee754.Binary64
 theorem divdf3Spec_feasible : divdf3Spec.Feasible Generated.program divdf3Entry :=
   feasible_of_entryState (cu := 1000) trivial (by decide)
 
+/-- The semantics of `__divdf3`, the same for every build: `divdf3Spec` without its bound
+(`Builtins/Correct.lean`). -/
+def divdf3Sem : SemSpec := divdf3Spec.sem
+
 /-- `__divdf3` meets `divdf3Spec`. -/
-theorem divdf3_verified : Verified Generated.program divdf3Entry divdf3Spec where
+theorem divdf3_verified : Verified Generated.program divdf3Entry (divdf3Sem.withBound divdf3Spec.cuBound) :=
+  show Verified Generated.program divdf3Entry divdf3Spec from {
   sat := Divdf3.divdf3_impl.mono (fun _ h => h)
     (fun s s' _ h => by
       show AgreesNaN (div (s.regs 1) (s.regs 2)) (s'.regs 0)
@@ -72,7 +78,11 @@ theorem divdf3_verified : Verified Generated.program divdf3Entry divdf3Spec wher
       exact Divdf3.divdf3Impl_agrees _ _)
     (fun _ _ _ h => h) (fun _ _ => Nat.le_refl _)
   feasible := divdf3Spec_feasible
-  cuIndep := fun _ _ => rfl
+  cuIndep := fun _ _ => rfl }
+
+/-- Every build of `__divdf3` must meet `divdf3Sem`: this one does (within the harness bound). -/
+theorem divdf3_correct : Correct Generated.program divdf3Entry divdf3Sem :=
+  divdf3_verified.correct
 
 /-! ## No vacuity -/
 
@@ -86,9 +96,10 @@ def divdf3PostPlusOne (s s' : State) : Prop :=
 
 /-- The post with the result plus one fails on `1.0 / 3.0` (the result is not a NaN). -/
 theorem divdf3_not_wrong_post :
-    ¬ Satisfies Generated.program divdf3Entry { divdf3Spec with post := divdf3PostPlusOne } :=
-  divdf3_verified.sat.refute_post divdf3Witness trivial rfl (argState_frames _ _ _ _ _ _)
-    (by decide) fun s' h h' => by
+    ¬ Correct Generated.program divdf3Entry { divdf3Sem with post := divdf3PostPlusOne } :=
+  Correct.refute_post (sp := divdf3Spec) divdf3_verified.sat divdf3_verified.cuIndep divdf3Witness
+    (fun _ => trivial) (fun _ => trivial) rfl (argState_frames _ _ _ _ _ _) fun _ s' h h' => by
+      dsimp only [divdf3Spec] at h
       have hv : div 0x3ff0000000000000#64 0x4008000000000000#64 = 0x3fd5555555555555#64 := by
         decide
       have h1 : AgreesNaN (div 0x3ff0000000000000#64 0x4008000000000000#64) (s'.regs 0) := h

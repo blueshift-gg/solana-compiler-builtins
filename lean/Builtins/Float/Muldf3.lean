@@ -8,6 +8,7 @@ import Builtins.Float.Muldf3.Math
 import Builtins.Float.Muldf3.Worst
 import Builtins.NoVacuity
 import Builtins.Float.Muldf3.Spec
+import Builtins.Correct
 
 /-!
 # `__muldf3`: f64 multiplication (proved)
@@ -58,8 +59,13 @@ open Sbpf Ieee754.Binary64
 theorem muldf3Spec_feasible : muldf3Spec.Feasible Generated.program muldf3Entry :=
   feasible_of_entryState (cu := 1000) trivial (by decide)
 
+/-- The semantics of `__muldf3`, the same for every build: `muldf3Spec` without its bound
+(`Builtins/Correct.lean`). -/
+def muldf3Sem : SemSpec := muldf3Spec.sem
+
 /-- `__muldf3` meets `muldf3Spec`. -/
-theorem muldf3_verified : Verified Generated.program muldf3Entry muldf3Spec where
+theorem muldf3_verified : Verified Generated.program muldf3Entry (muldf3Sem.withBound muldf3Spec.cuBound) :=
+  show Verified Generated.program muldf3Entry muldf3Spec from {
   sat := Muldf3.muldf3_impl.mono (fun _ h => h)
     (fun s s' _ h => by
       show AgreesNaN (mul (s.regs 1) (s.regs 2)) (s'.regs 0)
@@ -67,7 +73,11 @@ theorem muldf3_verified : Verified Generated.program muldf3Entry muldf3Spec wher
       exact Muldf3.muldf3Impl_agrees _ _)
     (fun _ _ _ h => h) (fun _ _ => Nat.le_refl _)
   feasible := muldf3Spec_feasible
-  cuIndep := fun _ _ => rfl
+  cuIndep := fun _ _ => rfl }
+
+/-- Every build of `__muldf3` must meet `muldf3Sem`: this one does (within the harness bound). -/
+theorem muldf3_correct : Correct Generated.program muldf3Entry muldf3Sem :=
+  muldf3_verified.correct
 
 /-! ## No vacuity -/
 
@@ -96,9 +106,9 @@ set_option linter.constructorNameAsVariable false in
 /-- The post with the result plus one fails on `0x1 · 0x1` (result `+0`, so `+1` is the
 subnormal `0x1`, not a NaN). -/
 theorem muldf3_not_wrong_post :
-    ¬ Satisfies Generated.program muldf3Entry { muldf3Spec with post := muldf3PostPlusOne } :=
-  muldf3_verified.sat.refute_post (Muldf3.Worst.witness 195) trivial rfl
-    (argState_frames _ _ _ _ _ _) (by decide) fun s' h h' => by
+    ¬ Correct Generated.program muldf3Entry { muldf3Sem with post := muldf3PostPlusOne } :=
+  Correct.refute_post (sp := muldf3Spec) muldf3_verified.sat muldf3_verified.cuIndep (Muldf3.Worst.witness 195)
+    (fun _ => trivial) (fun _ => trivial) rfl (argState_frames _ _ _ _ _ _) fun _ s' h h' => by
       have hv := mul_witness (a := (Muldf3.Worst.witness 195).regs 1)
         (b := (Muldf3.Worst.witness 195).regs 2) rfl rfl
       -- (`dsimp`, not a type ascription: unifying the posts would unfold `mul`)

@@ -47,10 +47,11 @@ def umodti3PostPlusOne (s s' : State) : Prop :=
   s'.regs 2 ++ s'.regs 0 = (s.regs 2 ++ s.regs 1) % (s.regs 4 ++ s.regs 3) + 1#128
 
 theorem umodti3_not_wrong_post :
-    ¬ Satisfies Builtins.Generated.program ((Builtins.Generated.entry "umodti3").getD 0)
-      { Umodti3.spec with post := umodti3PostPlusOne } :=
-  umodti3_verified.sat.refute_post (witness 253) ⟨⟨48, rfl⟩, by decide, by decide⟩ rfl
-    (argState_frames _ _ _ _ _ _) (by decide) fun s' h h' => by
+    ¬ Correct Builtins.Generated.program ((Builtins.Generated.entry "umodti3").getD 0)
+      { umodti3Sem with post := umodti3PostPlusOne } :=
+  have hp : DivPre (witness 253) := ⟨⟨48, rfl⟩, by decide, by decide⟩
+  Correct.refute_post (sp := Umodti3.spec) umodti3_verified.sat umodti3_verified.cuIndep (witness 253)
+    (fun _ => hp) (fun _ => hp) rfl (argState_frames _ _ _ _ _ _) fun _ s' h h' => by
       simp only [Umodti3.spec, umodti3PostPlusOne] at h h'
       rw [h] at h'
       simp at h'

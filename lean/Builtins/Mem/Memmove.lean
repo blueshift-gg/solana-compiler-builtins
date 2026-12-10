@@ -1,6 +1,7 @@
 import Builtins.Mem.Common
 import Builtins.NoVacuity
 import Builtins.Mem.Memmove.Spec
+import Builtins.Correct
 
 /-!
 # `memmove` (`src/mem/memmove.rs`)
@@ -43,12 +44,21 @@ open Sbpf
 -- `getD` default).
 #guard (Builtins.Generated.entry "memmove").isSome
 
+/-- The semantics of `memmove`, the same for every build: `memmoveSpec` without its bound
+(`Builtins/Correct.lean`). -/
+def memmoveSem : SemSpec := memmoveSpec.sem
+
 theorem memmove_verified :
-    Verified Builtins.Generated.program ((Builtins.Generated.entry "memmove").getD 0) memmoveSpec :=
+    Verified Builtins.Generated.program ((Builtins.Generated.entry "memmove").getD 0) (memmoveSem.withBound memmoveSpec.cuBound) :=
+  show Verified _ _ memmoveSpec from
   ⟨by mem_vcgen [memmoveSpec, V3, Writable, Readable, Copied, writeLE, copyMem, readLE_one, add_sub_cancel_left'],
    feasible_of_memEntry (cu := 21) (r1 := 0x300000001) (r2 := 0x300000000) (r3 := 2) (r4 := 0)
      (by mem_feasible [memmoveSpec, V3]) (by mem_feasible [memmoveSpec]),
    fun _ _ => rfl⟩
+
+/-- Every build of `memmove` must meet `memmoveSem`: this one does (within the harness bound). -/
+theorem memmove_correct : Correct Builtins.Generated.program ((Builtins.Generated.entry "memmove").getD 0) memmoveSem :=
+  memmove_verified.correct
 
 /-! ## No vacuity
 
@@ -64,8 +74,8 @@ def memmoveSpecTightSys : Spec :=
   { memmoveSpec with cuBound := fun s =>
       let n := (s.regs 3).toNat
       if 2 < n then 5 + memOpCost n else if n = 0 then 6 else if n = 1 then 10 else 21 }
-def memmoveSpecWrongByte : Spec :=
-  { memmoveSpec with post := fun s s' => (∀ k, k < (s.regs 3).toNat →
+def memmoveSemWrongByte : SemSpec :=
+  { memmoveSem with post := fun s s' => (∀ k, k < (s.regs 3).toNat →
       s'.mem (s.regs 1 + BitVec.ofNat 64 k) = s.mem (s.regs 2 + BitVec.ofNat 64 k) + 1) }
 
 /-- The exact cost of `memmove`: the bound, except that the forward inline paths
@@ -92,11 +102,12 @@ abbrev memmoveWitness (n : BitVec 64) : State :=
   memEntry ((Builtins.Generated.entry "memmove").getD 0) (2 ^ 64) 0x300000001 0x300000000 n 0
 
 theorem memmove_not_wrong_byte :
-    ¬ Satisfies Builtins.Generated.program ((Builtins.Generated.entry "memmove").getD 0) memmoveSpecWrongByte :=
-  memmove_verified.sat.refute_post (memmoveWitness 2) (by mem_feasible [memmoveSpec, V3]) rfl
-    (by simp [memEntry]) (by mem_feasible [memmoveSpec]) fun s' h h' => by
-      have := h.2 0 (by decide)
-      have := h' 0 (by decide)
+    ¬ Correct Builtins.Generated.program ((Builtins.Generated.entry "memmove").getD 0) memmoveSemWrongByte :=
+  have hp : memmoveSpec.pre (memmoveWitness 2) := by mem_feasible [memmoveSpec, V3]
+  Correct.refute_post (sp := memmoveSpec) memmove_verified.sat memmove_verified.cuIndep (memmoveWitness 2)
+    (fun _ => hp) (fun _ => hp) rfl (by simp [memEntry]) fun _ s' h h' => by
+      have := h.2 0 (by mem_feasible [])
+      have := h' 0 (by mem_feasible [])
       simp_all
 
 /-- `n = 2`, backward: 21 CUs. -/

@@ -8,10 +8,13 @@ committed file is stale). `xtask spec-diff <base-ref>` compares that file at the
 with the working tree, so that a spec cannot be weakened under the same theorem name
 (`proved-check` compares names only).
 
-For each builtin of `Builtins.Generated.builtins`, the spec is the one `specOf` in
-`lean/CuBound.lean` pairs with its `Verified` theorem (`specOf name` is reduced to
-`some ⟨spec, _⟩`). The spec is unfolded to `Spec.mk pre post writes cuBound` (and a
-projection of another spec, as in `{ s with cuBound := … }`, to that spec's field). Then:
+For each builtin of `Builtins.Generated.builtins`, the semantics and the harness bound are
+the ones `specOf` in `lean/CuBound.lean` pairs with its `Verified` and `Correct` theorems
+(`specOf name` is reduced to `some ⟨sem, bound, _, _⟩`; `Builtins/Correct.lean`). The
+semantics is unfolded to `SemSpec.mk pre post writes` (and a projection of a spec, as in
+`xSpec.sem` or `{ s with cuBound := … }`, to that spec's field). The semantics is the
+statement every build must meet (`X_correct`), the bound the harness build's (`X_verified`),
+so the two get separate fingerprints:
 
 * `spec`: SHA-256 of `pre`, `post` and `writes` together with every constant they use,
   transitively, that this project defines (a module `Builtins.*` or `Ieee754.*`, but not
@@ -229,13 +232,18 @@ def fingerprint (fields : List (String × Expr)) (cache : IO.Ref (Std.HashMap Na
 
 /-! ## Specs -/
 
-/-- `e` as `Spec.mk pre post writes cuBound`, unfolding definitions. -/
+/-- `e` as `Spec.mk pre post writes cuBound` or `SemSpec.mk pre post writes`, unfolding
+definitions. -/
 def specFields? (e : Expr) : MetaM (Option (Array Expr)) := do
   let e ← withTransparency .all (whnf e)
-  if e.isAppOfArity `Sbpf.Spec.mk 4 then return some e.getAppArgs else return none
+  if e.isAppOfArity `Sbpf.Spec.mk 4 || e.isAppOfArity `Sbpf.SemSpec.mk 3 then
+    return some e.getAppArgs
+  else return none
 
 def projNames : Array Name := #[`Sbpf.Spec.pre, `Sbpf.Spec.post, `Sbpf.Spec.writes,
   `Sbpf.Spec.cuBound]
+
+def semProjNames : Array Name := #[`Sbpf.SemSpec.pre, `Sbpf.SemSpec.post, `Sbpf.SemSpec.writes]
 
 /-- `e` with each field projection of a spec (`sp.pre`, `{ sp with … }`) replaced by the
 field itself, then beta-reduced. -/
@@ -245,11 +253,12 @@ partial def inlineFields (e : Expr) : MetaM Expr := do
     let proj? : Option (Nat × Expr × Array Expr) :=
       match x with
       | .proj `Sbpf.Spec i s => some (i, s, #[])
+      | .proj `Sbpf.SemSpec i s => some (i, s, #[])
       | _ =>
         let args := x.getAppArgs
         match x.getAppFn with
         | .const n _ =>
-          match projNames.findIdx? (· == n) with
+          match projNames.findIdx? (· == n) <|> semProjNames.findIdx? (· == n) with
           | some i => if h : 0 < args.size then some (i, args[0], args.extract 1) else none
           | none => none
         | _ => none
@@ -261,15 +270,15 @@ partial def inlineFields (e : Expr) : MetaM Expr := do
     | none => return .done x)
   Core.betaReduce e
 
-/-- The spec `specOf name` holds (`lean/CuBound.lean`). -/
-def specOf (name : String) : MetaM Expr := do
+/-- The semantics and the harness bound `specOf name` holds (`lean/CuBound.lean`). -/
+def specOf (name : String) : MetaM (Expr × Expr) := do
   let e ← withTransparency .all <| whnf (mkApp (mkConst `specOf) (mkStrLit name))
   unless e.isAppOfArity ``Option.some 2 do
     throwError "specOf \"{name}\" does not reduce to `some _`: {e}"
   let p ← withTransparency .all <| whnf e.appArg!
-  unless p.isAppOfArity `SpecOf.mk 3 do
-    throwError "specOf \"{name}\" does not reduce to `some ⟨spec, _⟩`: {p}"
-  return p.getArg! 1
+  unless p.isAppOfArity `SpecOf.mk 5 do
+    throwError "specOf \"{name}\" does not reduce to `some ⟨sem, bound, _, _⟩`: {p}"
+  return (p.getArg! 1, p.getArg! 2)
 
 /-- The bound, when `cuBound` is `fun _ => n`. -/
 def constBound? (cu : Expr) : MetaM (Option Nat) := do
@@ -288,12 +297,13 @@ structure Line where
   text : String
 
 def specLine (name : String) (cache : IO.Ref (Std.HashMap Name String)) : MetaM Line := do
-  let sp ← specOf name
-  let some fs ← specFields? sp | throwError "the spec of {name} is not a `Spec.mk`: {sp}"
+  let (sem, bound) ← specOf name
+  let some fs ← specFields? sem | throwError "the semantics of {name} is not a `SemSpec.mk`: {sem}"
   let fs ← fs.mapM inlineFields
+  let bound ← inlineFields bound
   let (h, text, cl) ← fingerprint [("pre", fs[0]!), ("post", fs[1]!), ("writes", fs[2]!)] cache
-  let (hc, textc, clc) ← fingerprint [("cuBound", fs[3]!)] cache
-  let cu := match ← constBound? fs[3]! with
+  let (hc, textc, clc) ← fingerprint [("cuBound", bound)] cache
+  let cu := match ← constBound? bound with
     | some n => toString n
     | none => s!"var:{hc}"
   return { name, cu, spec := h, consts := cl ++ clc, text := text ++ textc }
@@ -328,8 +338,9 @@ unsafe def main (args : List String) : IO UInt32 := do
   | _ => IO.eprintln "usage: lake exe spec-print [--dump NAME]"; return 2
   IO.println "# Generated by `make specs` (`lake exe spec-print`, lean/SpecPrint.lean). Do not edit:"
   IO.println "# CI regenerates it and fails on any difference; `xtask spec-diff` compares it with"
-  IO.println "# the PR's base. `spec NAME CU HASH`: CU is the constant cuBound or var:<hash of"
-  IO.println "# cuBound>, HASH covers pre, post and writes; `const NAME HASH`: each project"
+  IO.println "# the PR's base. `spec NAME CU HASH`: HASH is the semantics every build must meet"
+  IO.println "# (X_correct: pre, post and writes), CU the harness build's bound (X_verified): the"
+  IO.println "# constant cuBound or var:<hash of cuBound>; `const NAME HASH`: each project"
   IO.println "# constant the specs reach, for the diff only."
   for l in lines.toArray.qsort (·.name < ·.name) do
     IO.println s!"spec {l.name} {l.cu} {l.spec}"

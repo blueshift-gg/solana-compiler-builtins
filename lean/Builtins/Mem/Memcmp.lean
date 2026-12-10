@@ -4,6 +4,7 @@ import Builtins.Mem.Memcmp.WordNe
 import Builtins.Mem.Memcmp.WorstByte
 import Builtins.Mem.Memcmp.WorstWord
 import Builtins.Mem.Memcmp.WorstWord4
+import Builtins.Correct
 
 /-!
 # `memcmp` (`src/mem/memcmp.rs`)
@@ -57,9 +58,18 @@ theorem memcmp_feasible (e : Nat) : memcmpSpec.Feasible Builtins.Generated.progr
   feasible_of_memEntry (cu := 28) (r1 := 0x300000000) (r2 := 0x300000010) (r3 := 2) (r4 := 0)
     (by mem_feasible [memcmpSpec, V3, StackOk, SlotFree]) (by mem_feasible [memcmpSpec, memcmpCost])
 
+/-- The semantics of `memcmp`, the same for every build: `memcmpSpec` without its bound
+(`Builtins/Correct.lean`). -/
+def memcmpSem : SemSpec := memcmpSpec.sem
+
 theorem memcmp_verified :
-    Verified Builtins.Generated.program ((Builtins.Generated.entry "memcmp").getD 0) memcmpSpec :=
+    Verified Builtins.Generated.program ((Builtins.Generated.entry "memcmp").getD 0)
+      (memcmpSem.withBound memcmpSpec.cuBound) :=
   ⟨memcmp_sat, memcmp_feasible _, fun _ _ => rfl⟩
+
+/-- Every build of `memcmp` must meet `memcmpSem`: this one does (within the harness bound). -/
+theorem memcmp_correct : Correct Builtins.Generated.program ((Builtins.Generated.entry "memcmp").getD 0) memcmpSem :=
+  memcmp_verified.correct
 
 /-! ## No vacuity
 
@@ -192,10 +202,11 @@ theorem ofInt32_ne_succ (r : Int) :
   omega
 
 theorem memcmp_not_wrong_post :
-    ¬ Satisfies Builtins.Generated.program ((Builtins.Generated.entry "memcmp").getD 0)
-      { memcmpSpec with post := memcmpPostPlusOne } :=
-  memcmp_verified.sat.refute_post (memcmpWitness _ 2 0) (by mem_feasible [memcmpSpec, V3, StackOk, SlotFree]) rfl
-    (by simp [memEntry]) (by mem_feasible [memcmpSpec, memcmpCost]) fun s' h h' => by
+    ¬ Correct Builtins.Generated.program ((Builtins.Generated.entry "memcmp").getD 0)
+      { memcmpSem with post := memcmpPostPlusOne } :=
+  have hp : memcmpSpec.pre (memcmpWitness ((Builtins.Generated.entry "memcmp").getD 0) 2 0) := by mem_feasible [memcmpSpec, V3, StackOk, SlotFree]
+  Correct.refute_post (sp := memcmpSpec) memcmp_verified.sat memcmp_verified.cuIndep (memcmpWitness _ 2 0)
+    (fun _ => hp) (fun _ => hp) rfl (by simp [memEntry]) fun _ s' h h' => by
       simp only [memcmpSpec, memcmpPostPlusOne] at h h'
       exact ofInt32_ne_succ _ (h.symm.trans h')
 

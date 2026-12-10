@@ -67,17 +67,26 @@ Builtins.Correct Sbpf.offScratch_of_caller
 
 # the first shipped builtins, against the extracted bytecode.
 Builtins.Multi3 Builtins.multi3_verified
+Builtins.Multi3 Builtins.multi3_correct
 Builtins.Float.Negdf2 Builtins.Float.negdf2_verified
+Builtins.Float.Negdf2 Builtins.Float.negdf2_correct
 
 # memory builtins (memcpy, memmove, memset, memcmp, bcmp).
 Builtins.Mem.Memset Builtins.Mem.memset_verified
+Builtins.Mem.Memset Builtins.Mem.memset_correct
 Builtins.Mem.Memcpy Builtins.Mem.memcpy_verified
+Builtins.Mem.Memcpy Builtins.Mem.memcpy_correct
 Builtins.Mem.Memmove Builtins.Mem.memmove_verified
+Builtins.Mem.Memmove Builtins.Mem.memmove_correct
 Builtins.Mem.Memcmp Builtins.Mem.memcmp_verified
+Builtins.Mem.Memcmp Builtins.Mem.memcmp_correct
 Builtins.Mem.Memcmp Builtins.Mem.memcmp_sign
 Builtins.Mem.Bcmp Builtins.Mem.bcmp_verified
+Builtins.Mem.Bcmp Builtins.Mem.bcmp_correct
 Builtins.Udivti3 Builtins.udivti3_verified
+Builtins.Udivti3 Builtins.udivti3_correct
 Builtins.Umodti3 Builtins.umodti3_verified
+Builtins.Umodti3 Builtins.umodti3_correct
 Builtins.Udivmod128 Builtins.Udivmod128.callEntry_divPre
 
 # Final wave: semantic no-vacuity checks (refuted from the run, Sbpf/NoVacuity.lean in sbpf-lean).
@@ -135,17 +144,20 @@ Builtins.Umodti3Worst Builtins.umodti3_not_wrong_post
 
 # float builtins.
 Builtins.Float.Fixunsdfdi Builtins.Float.fixunsdfdi_verified
+Builtins.Float.Fixunsdfdi Builtins.Float.fixunsdfdi_correct
 Builtins.Float.FixunsdfdiMath Builtins.Float.fixImpl_eq
 Builtins.Float.Fixunsdfdi Builtins.Float.fixunsdfdi_impl
 Builtins.Float.Fixunsdfdi Builtins.Float.fixunsdfdi_cu_conv
 Builtins.Float.Fixunsdfdi Builtins.Float.fixunsdfdi_not_wrong_post
 Builtins.Float.Fixunsdfdi Builtins.Float.fixunsdfdi_not_cu14
 Builtins.Float.Gedf2 Builtins.Float.gedf2_verified
+Builtins.Float.Gedf2 Builtins.Float.gedf2_correct
 Builtins.Float.Gedf2 Builtins.Float.gedf2_impl
 Builtins.Float.Gedf2 Builtins.Float.gedf2_cu_worst
 Builtins.Float.Gedf2 Builtins.Float.gedf2_not_wrong_post
 Builtins.Float.Gedf2 Builtins.Float.gedf2_not_cu21
 Builtins.Float.Gtdf2 Builtins.Float.gtdf2_verified
+Builtins.Float.Gtdf2 Builtins.Float.gtdf2_correct
 Builtins.Float.Gtdf2 Builtins.Float.gtdf2_impl
 Builtins.Float.Gtdf2 Builtins.Float.gtdf2_cu_worst
 Builtins.Float.Gtdf2 Builtins.Float.gtdf2_not_wrong_post
@@ -157,6 +169,7 @@ Builtins.Float.Cmp Builtins.Float.cmpGtGe_gt
 Builtins.Float.Cmp Builtins.Float.magScaled_lt
 Builtins.Float.Cmp Builtins.Float.scaled_decode
 Builtins.Float.Floatundidf Builtins.Float.floatundidf_verified
+Builtins.Float.Floatundidf Builtins.Float.floatundidf_correct
 Builtins.Float.Floatundidf Builtins.Float.floatundidf_impl
 Builtins.Float.Floatundidf Builtins.Float.floatundidf_cu_exact
 Builtins.Float.Floatundidf Builtins.Float.floatundidf_not_wrong_post
@@ -171,6 +184,7 @@ Builtins.Float.Round Ieee754.Binary64.shiftRightRNE_mul_pow
 Builtins.Float.Divdf3.Layer1 Builtins.Float.Divdf3.divdf3_impl
 Builtins.Float.Muldf3.Layer1 Builtins.Float.Muldf3.muldf3_impl
 Builtins.Float.Divdf3 Builtins.Float.divdf3_verified
+Builtins.Float.Divdf3 Builtins.Float.divdf3_correct
 Builtins.Float.Divdf3 Builtins.Float.divdf3_not_wrong_post
 Builtins.Float.Divdf3 Builtins.Float.divdf3_not_cu196
 Builtins.Float.Divdf3.Math Builtins.Float.Divdf3.divdf3Impl_agrees
@@ -185,6 +199,7 @@ Builtins.Float.Divdf3.Tight Builtins.Float.Divdf3.mod4_of_exact
 Builtins.Float.Adddf3.Layer1 Builtins.Float.Adddf3.adddf3_impl
 Builtins.Float.Adddf3.Annot Builtins.Float.Adddf3.clz64_zero
 Builtins.Float.Muldf3 Builtins.Float.muldf3_verified
+Builtins.Float.Muldf3 Builtins.Float.muldf3_correct
 Builtins.Float.Muldf3 Builtins.Float.muldf3_not_wrong_post
 Builtins.Float.Muldf3 Builtins.Float.muldf3_not_cu194
 Builtins.Float.Muldf3.Math Builtins.Float.Muldf3.muldf3Impl_agrees
@@ -195,6 +210,7 @@ Builtins.Float.Muldf3.Bits Builtins.Float.Muldf3.norm_sub
 Builtins.Float.Muldf3.Flush Builtins.Float.Muldf3.expOf_eq_zero_of_abs_lt
 Builtins.Float.Muldf3.Flush Builtins.Float.Muldf3.flush_of
 Builtins.Float.Adddf3 Builtins.Float.adddf3_verified
+Builtins.Float.Adddf3 Builtins.Float.adddf3_correct
 Builtins.Float.Adddf3 Builtins.Float.adddf3_not_wrong_post
 Builtins.Float.Adddf3 Builtins.Float.adddf3_not_cu236
 Builtins.Float.Adddf3.Math Builtins.Float.Adddf3.adddf3Impl_agrees
@@ -206,5 +222,6 @@ Builtins.Float.Adddf3.Jam Builtins.Float.Adddf3.roundExact_jam
 Builtins.Float.Adddf3.CostBound Builtins.Float.Adddf3.finiteCost_le
 Builtins.Float.Adddf3.CostBound Builtins.Float.Adddf3.normalizedCost_exact
 Builtins.Float.Subdf3 Builtins.Float.subdf3_verified
+Builtins.Float.Subdf3 Builtins.Float.subdf3_correct
 Builtins.Float.Subdf3 Builtins.Float.subdf3_not_wrong_post
 Builtins.Float.Subdf3 Builtins.Float.subdf3_not_cu240

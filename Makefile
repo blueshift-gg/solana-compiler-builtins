@@ -85,9 +85,10 @@ spec-diff:
 specs:
 	@cd lean && lake build cu-bound spec-print && lake exe spec-print > specs.txt.tmp && mv specs.txt.tmp specs.txt
 
-# Every libcall src/ exports is a registered builtin with a Verified theorem at its
-# extracted entry (lean/CuBound.lean) listed in lean/proved.txt (an unlisted one is a
-# pending spec: an error only with LEAN_REQUIRE_PROVED); see xtask/src/libcalls.rs.
+# Every libcall src/ exports is a registered builtin with a Verified (harness bound) and
+# a Correct (build-independent) theorem at its extracted entry (lean/CuBound.lean), both
+# listed in lean/proved.txt (an unlisted one is a pending spec: an error only with
+# LEAN_REQUIRE_PROVED); see xtask/src/libcalls.rs.
 libcall-check:
 	@cargo xtask libcall-check
 

@@ -47,10 +47,11 @@ def udivti3PostPlusOne (s s' : State) : Prop :=
   s'.regs 2 ++ s'.regs 0 = (s.regs 2 ++ s.regs 1) / (s.regs 4 ++ s.regs 3) + 1#128
 
 theorem udivti3_not_wrong_post :
-    ¬ Satisfies Builtins.Generated.program ((Builtins.Generated.entry "udivti3").getD 0)
-      { Udivti3.spec with post := udivti3PostPlusOne } :=
-  udivti3_verified.sat.refute_post (witness 244) ⟨⟨48, rfl⟩, by decide, by decide⟩ rfl
-    (argState_frames _ _ _ _ _ _) (by decide) fun s' h h' => by
+    ¬ Correct Builtins.Generated.program ((Builtins.Generated.entry "udivti3").getD 0)
+      { udivti3Sem with post := udivti3PostPlusOne } :=
+  have hp : DivPre (witness 244) := ⟨⟨48, rfl⟩, by decide, by decide⟩
+  Correct.refute_post (sp := Udivti3.spec) udivti3_verified.sat udivti3_verified.cuIndep (witness 244)
+    (fun _ => hp) (fun _ => hp) rfl (argState_frames _ _ _ _ _ _) fun _ s' h h' => by
       simp only [Udivti3.spec, udivti3PostPlusOne] at h h'
       rw [h] at h'
       simp at h'

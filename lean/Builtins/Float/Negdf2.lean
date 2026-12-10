@@ -5,6 +5,7 @@ import Ieee754.Binary64
 import Builtins.Float.Entry
 import Builtins.NoVacuity
 import Builtins.Float.Negdf2.Spec
+import Builtins.Correct
 
 /-!
 # `__negdf2`: f64 negation (proved)
@@ -51,9 +52,18 @@ theorem negdf2Spec_post_neg (s s' : State) :
 theorem negdf2_satisfies : Satisfies Generated.program negdf2Entry negdf2Spec := by
   vcgen_tac [negdf2Spec, negdf2Entry]
 
-theorem negdf2_verified : Verified Generated.program negdf2Entry negdf2Spec :=
+/-- The semantics of `__negdf2`, the same for every build: `negdf2Spec` without its bound
+(`Builtins/Correct.lean`). -/
+def negdf2Sem : SemSpec := negdf2Spec.sem
+
+theorem negdf2_verified :
+    Verified Generated.program negdf2Entry (negdf2Sem.withBound negdf2Spec.cuBound) :=
   ⟨negdf2_satisfies, feasible_of_entryState (cu := 4) trivial (Nat.le_refl _),
     fun _ _ => rfl⟩
+
+/-- Every build of `__negdf2` must meet `negdf2Sem`: this one does (within the harness bound). -/
+theorem negdf2_correct : Correct Generated.program negdf2Entry negdf2Sem :=
+  negdf2_verified.correct
 
 /-! ## No vacuity -/
 
@@ -71,9 +81,9 @@ def negdf2Witness : State := argState negdf2Entry 4 0x3ff0000000000000#64 0 0 0
 def negdf2PostPlusOne (s s' : State) : Prop := s'.regs 0 = (s.regs 1 ^^^ 0x8000000000000000#64) + 1
 
 theorem negdf2_not_wrong_post :
-    ¬ Satisfies Generated.program negdf2Entry { negdf2Spec with post := negdf2PostPlusOne } :=
-  negdf2_verified.sat.refute_post negdf2Witness trivial rfl (argState_frames _ _ _ _ _ _)
-    (by decide) fun s' h h' => by
+    ¬ Correct Generated.program negdf2Entry { negdf2Sem with post := negdf2PostPlusOne } :=
+  Correct.refute_post (sp := negdf2Spec) negdf2_verified.sat negdf2_verified.cuIndep negdf2Witness
+    (fun _ => trivial) (fun _ => trivial) rfl (argState_frames _ _ _ _ _ _) fun _ s' h h' => by
       simp only [negdf2Spec, negdf2PostPlusOne] at h h'
       rw [h] at h'
       simp at h'

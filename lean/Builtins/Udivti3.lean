@@ -2,6 +2,7 @@ import Builtins.Udivti3.Entry
 import Builtins.Udivti3.Q33
 import Builtins.Udivti3.D64
 import Builtins.Udivti3.Q64
+import Builtins.Correct
 
 /-!
 # `__udivti3`: u128 division (proved)
@@ -31,14 +32,22 @@ namespace Builtins
 -- `getD` default).
 #guard (Builtins.Generated.entry "udivti3").isSome
 
+/-- The semantics of `__udivti3`, the same for every build: `Udivti3.spec` without its bound
+(`Builtins/Correct.lean`). -/
+def udivti3Sem : SemSpec := Udivti3.spec.sem
+
 open Builtins.Udivti3 in
 /-- `__udivti3` meets its spec, non-vacuously. -/
 theorem udivti3_verified :
-    Verified Builtins.Generated.program ((Builtins.Generated.entry "udivti3").getD 0) Udivti3.spec :=
+    Verified Builtins.Generated.program ((Builtins.Generated.entry "udivti3").getD 0) (udivti3Sem.withBound Udivti3.spec.cuBound) :=
   ⟨Udivti3.satisfies,
    Float.feasible_of_entryState (cu := 244)
      ⟨⟨48, rfl⟩, by decide, by decide⟩ (Nat.le_refl _),
    fun _ _ => rfl⟩
+
+/-- Every build of `__udivti3` must meet `udivti3Sem`: this one does (within the harness bound). -/
+theorem udivti3_correct : Correct Builtins.Generated.program ((Builtins.Generated.entry "udivti3").getD 0) udivti3Sem :=
+  udivti3_verified.correct
 
 /-- The defined behaviour on a zero divisor: quotient 0. -/
 theorem udivti3_div_zero (n : BitVec 128) : n / 0#128 = 0#128 := BitVec.udiv_zero
