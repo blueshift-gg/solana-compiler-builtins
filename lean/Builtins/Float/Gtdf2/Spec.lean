@@ -2,6 +2,7 @@ import Sbpf.Triple
 import Builtins.Generated.Program
 import Builtins.Generated.Entries
 import Ieee754.Binary64
+import Builtins.Correct
 
 /-!
 # `__gtdf2`: entry and spec
@@ -22,7 +23,9 @@ example : (Generated.entry "gtdf2").isSome = true := by decide
 
 /-- The spec of `__gtdf2`: inputs in `r1`, `r2` (any bits), result in `r0`. -/
 def gtdf2Spec : Spec where
-  pre _ := True
+  -- `FrameOk` (`Builtins/Correct.lean`): what any build may assume about its frame, e.g.
+  -- to spill a register. The harness build does not touch the stack.
+  pre := FrameOk
   post s s' := (s'.regs 0 = -1 ∨ s'.regs 0 = 0 ∨ s'.regs 0 = 1) ∧
     (0 < (s'.regs 0).toInt ↔ gt (s.regs 1) (s.regs 2) = true)
   writes _ _ := False

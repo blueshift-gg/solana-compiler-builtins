@@ -54,7 +54,7 @@ open Sbpf Ieee754.Binary64
 
 /-- `subdf3Spec` is not vacuous: a real call entry meets its `pre` and bound (proved). -/
 theorem subdf3Spec_feasible : subdf3Spec.Feasible Generated.program subdf3Entry :=
-  feasible_of_entryState (cu := 1000) ⟨by decide, by decide⟩ (by decide)
+  feasible_of_entryState (cu := 1000) ⟨by decide, by decide, (callEntry_frameOk (entryState_callEntry Generated.program _ _))⟩ (by decide)
 
 /-- The transcription spec of `__subdf3`: `r0 = adddf3Impl r1 (r2 ^ SIGN_BIT)`. -/
 def subdf3ImplSpec : Spec :=
@@ -106,7 +106,7 @@ def subdf3PostPlusOne (s s' : State) : Prop :=
 /-- The post with the result plus one fails on `1.0 - 2.0` (the result is not a NaN). -/
 theorem subdf3_not_wrong_post :
     ¬ Correct Generated.program subdf3Entry { subdf3Sem with post := subdf3PostPlusOne } :=
-  have hp : subdf3Spec.pre subdf3Witness := ⟨by decide, by decide⟩
+  have hp : subdf3Spec.pre subdf3Witness := ⟨by decide, by decide, (callEntry_frameOk (argState_callEntry Generated.program _ _ _ _ _ _))⟩
   Correct.refute_post (sp := subdf3Spec) subdf3_verified.sat subdf3_verified.cuIndep subdf3Witness
     (fun _ => hp) (fun _ => hp) rfl (argState_frames _ _ _ _ _ _) fun _ s' h h' => by
       dsimp only [subdf3Spec] at h
@@ -122,7 +122,7 @@ theorem subdf3_not_wrong_post :
 spec's bound is tight. -/
 theorem subdf3_not_cu240 :
     ¬ Satisfies Generated.program subdf3Entry { subdf3Spec with cuBound := fun _ => 240 } :=
-  Satisfies.refute_fault (Subdf3.Worst.witness 240) ⟨by decide, by decide⟩ rfl
+  Satisfies.refute_fault (Subdf3.Worst.witness 240) ⟨by decide, by decide, (callEntry_frameOk (argState_callEntry Generated.program _ _ _ _ _ _))⟩ rfl
     (argState_frames _ _ _ _ _ _) (Nat.le_refl _) Subdf3.Worst.faults
 
 end Builtins.Float

@@ -57,7 +57,7 @@ open Sbpf Ieee754.Binary64
 
 /-- `muldf3Spec` is not vacuous: a real call entry meets its `pre` and bound (proved). -/
 theorem muldf3Spec_feasible : muldf3Spec.Feasible Generated.program muldf3Entry :=
-  feasible_of_entryState (cu := 1000) trivial (by decide)
+  feasible_of_entryState (cu := 1000) (callEntry_frameOk (entryState_callEntry Generated.program _ _)) (by decide)
 
 /-- The semantics of `__muldf3`, the same for every build: `muldf3Spec` without its bound
 (`Builtins/Correct.lean`). -/
@@ -66,7 +66,7 @@ def muldf3Sem : SemSpec := muldf3Spec.sem
 /-- `__muldf3` meets `muldf3Spec`. -/
 theorem muldf3_verified : Verified Generated.program muldf3Entry (muldf3Sem.withBound muldf3Spec.cuBound) :=
   show Verified Generated.program muldf3Entry muldf3Spec from {
-  sat := Muldf3.muldf3_impl.mono (fun _ h => h)
+  sat := Muldf3.muldf3_impl.mono (fun _ _ => trivial)
     (fun s s' _ h => by
       show AgreesNaN (mul (s.regs 1) (s.regs 2)) (s'.regs 0)
       rw [show s'.regs 0 = Muldf3.muldf3Impl (s.regs 1) (s.regs 2) from h]
@@ -107,8 +107,9 @@ set_option linter.constructorNameAsVariable false in
 subnormal `0x1`, not a NaN). -/
 theorem muldf3_not_wrong_post :
     ¬ Correct Generated.program muldf3Entry { muldf3Sem with post := muldf3PostPlusOne } :=
+  have hp : muldf3Spec.pre (Muldf3.Worst.witness 195) := (callEntry_frameOk (argState_callEntry Generated.program _ _ _ _ _ _))
   Correct.refute_post (sp := muldf3Spec) muldf3_verified.sat muldf3_verified.cuIndep (Muldf3.Worst.witness 195)
-    (fun _ => trivial) (fun _ => trivial) rfl (argState_frames _ _ _ _ _ _) fun _ s' h h' => by
+    (fun _ => hp) (fun _ => hp) rfl (argState_frames _ _ _ _ _ _) fun _ s' h h' => by
       have hv := mul_witness (a := (Muldf3.Worst.witness 195).regs 1)
         (b := (Muldf3.Worst.witness 195).regs 2) rfl rfl
       -- (`dsimp`, not a type ascription: unifying the posts would unfold `mul`)
@@ -121,7 +122,7 @@ theorem muldf3_not_wrong_post :
 194 CUs, so the spec's bound is tight. -/
 theorem muldf3_not_cu194 :
     ¬ Satisfies Generated.program muldf3Entry { muldf3Spec with cuBound := fun _ => 194 } :=
-  Satisfies.refute_fault (Muldf3.Worst.witness 194) trivial rfl (argState_frames _ _ _ _ _ _)
+  Satisfies.refute_fault (Muldf3.Worst.witness 194) (callEntry_frameOk (argState_callEntry Generated.program _ _ _ _ _ _)) rfl (argState_frames _ _ _ _ _ _)
     (Nat.le_refl _) Muldf3.Worst.faults
 
 end Builtins.Float

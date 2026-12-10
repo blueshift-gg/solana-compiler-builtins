@@ -74,7 +74,7 @@ open Sbpf Ieee754.Binary64
 
 /-- `fixunsdfdiSpec` is not vacuous: a real call entry meets its `pre` and bound (proved). -/
 theorem fixunsdfdiSpec_feasible : fixunsdfdiSpec.Feasible Generated.program fixunsdfdiEntry :=
-  feasible_of_entryState (cu := 1000) trivial (by decide)
+  feasible_of_entryState (cu := 1000) (callEntry_frameOk (entryState_callEntry Generated.program _ _)) (by decide)
 
 /-- `fixunsdfdiSpec` with the post `r0 = fixImpl r1`: the bytecode is the transcription. -/
 def fixunsdfdiImplSpec : Spec :=
@@ -123,15 +123,16 @@ def fixunsdfdiPostPlusOne (s s' : State) : Prop := s'.regs 0 = toNat64Sat (s.reg
 theorem fixunsdfdi_not_wrong_post :
     ¬ Correct Generated.program fixunsdfdiEntry
       { fixunsdfdiSem with post := fixunsdfdiPostPlusOne } :=
+  have hp : fixunsdfdiSpec.pre fixunsdfdiWitness := (callEntry_frameOk (argState_callEntry Generated.program _ _ _ _ _ _))
   Correct.refute_post (sp := fixunsdfdiSpec) fixunsdfdi_verified.sat fixunsdfdi_verified.cuIndep fixunsdfdiWitness
-    (fun _ => trivial) (fun _ => trivial) rfl (argState_frames _ _ _ _ _ _) fun _ s' h h' => by
+    (fun _ => hp) (fun _ => hp) rfl (argState_frames _ _ _ _ _ _) fun _ s' h h' => by
       simp only [fixunsdfdiSpec, fixunsdfdiPostPlusOne] at h h'
       rw [h] at h'
       simp at h'
 
 theorem fixunsdfdi_not_cu14 :
     ¬ Satisfies Generated.program fixunsdfdiEntry { fixunsdfdiSpec with cuBound := fun _ => 14 } :=
-  fixunsdfdi_cu_conv.refute_cu fixunsdfdiWitness trivial
+  fixunsdfdi_cu_conv.refute_cu fixunsdfdiWitness (callEntry_frameOk (argState_callEntry Generated.program _ _ _ _ _ _))
     ⟨Nat.le_refl _, by decide, by decide⟩ rfl
     (argState_frames _ _ _ _ _ _) (by decide) (by decide) (fun _ h => h) (by decide)
 

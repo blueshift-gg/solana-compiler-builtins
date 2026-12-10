@@ -58,7 +58,7 @@ def negdf2Sem : SemSpec := negdf2Spec.sem
 
 theorem negdf2_verified :
     Verified Generated.program negdf2Entry (negdf2Sem.withBound negdf2Spec.cuBound) :=
-  ⟨negdf2_satisfies, feasible_of_entryState (cu := 4) trivial (Nat.le_refl _),
+  ⟨negdf2_satisfies, feasible_of_entryState (cu := 4) (callEntry_frameOk (entryState_callEntry Generated.program _ _)) (Nat.le_refl _),
     fun _ _ => rfl⟩
 
 /-- Every build of `__negdf2` must meet `negdf2Sem`: this one does (within the harness bound). -/
@@ -82,15 +82,16 @@ def negdf2PostPlusOne (s s' : State) : Prop := s'.regs 0 = (s.regs 1 ^^^ 0x80000
 
 theorem negdf2_not_wrong_post :
     ¬ Correct Generated.program negdf2Entry { negdf2Sem with post := negdf2PostPlusOne } :=
+  have hp : negdf2Spec.pre negdf2Witness := (callEntry_frameOk (argState_callEntry Generated.program _ _ _ _ _ _))
   Correct.refute_post (sp := negdf2Spec) negdf2_verified.sat negdf2_verified.cuIndep negdf2Witness
-    (fun _ => trivial) (fun _ => trivial) rfl (argState_frames _ _ _ _ _ _) fun _ s' h h' => by
+    (fun _ => hp) (fun _ => hp) rfl (argState_frames _ _ _ _ _ _) fun _ s' h h' => by
       simp only [negdf2Spec, negdf2PostPlusOne] at h h'
       rw [h] at h'
       simp at h'
 
 theorem negdf2_not_cu3 :
     ¬ Satisfies Generated.program negdf2Entry { negdf2Spec with cuBound := fun _ => 3 } :=
-  negdf2_cu_exact.refute_cu negdf2Witness trivial (show 4 ≤ 4 from Nat.le_refl _) rfl
+  negdf2_cu_exact.refute_cu negdf2Witness (callEntry_frameOk (argState_callEntry Generated.program _ _ _ _ _ _)) (show 4 ≤ 4 from Nat.le_refl _) rfl
     (argState_frames _ _ _ _ _ _) (by decide) (by decide) (fun _ h => h) (by decide)
 
 end Builtins.Float

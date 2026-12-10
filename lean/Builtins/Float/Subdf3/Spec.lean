@@ -2,6 +2,7 @@ import Sbpf.Triple
 import Builtins.Generated.Program
 import Builtins.Generated.Entries
 import Ieee754.Binary64
+import Builtins.Correct
 
 /-!
 # `__subdf3`: entry and spec
@@ -22,7 +23,10 @@ example : (Generated.entry "subdf3").isSome = true := by decide
 
 /-- The spec of `__subdf3`: inputs in `r1`, `r2` (any bits), result in `r0`. -/
 def subdf3Spec : Spec where
-  pre s := s.frames.length + 1 < maxCallDepth ∧ (s.regs 10).toNat + stackFrameSize < 2 ^ 64
+  -- The headroom for the nested call of `__adddf3`, and `FrameOk` (`Builtins/Correct.lean`):
+  -- what any build may assume about its frame.
+  pre s := s.frames.length + 1 < maxCallDepth ∧ (s.regs 10).toNat + stackFrameSize < 2 ^ 64 ∧
+    FrameOk s
   post s s' := AgreesNaN (sub (s.regs 1) (s.regs 2)) (s'.regs 0)
   writes _ _ := False
   -- The most expensive feasible path: `lddw`, `xor64`, `call` and `exit` (4 CUs) plus

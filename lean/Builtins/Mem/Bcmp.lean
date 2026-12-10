@@ -108,7 +108,7 @@ theorem bcmp_not_wrong_post :
     ¬ Correct Builtins.Generated.program ((Builtins.Generated.entry "bcmp").getD 0)
       { bcmpSem with post := fun s s' => memcmpPostPlusOne s s' ∧
         ((s'.regs 0).setWidth 32 = 0 ↔ PrefixEq s.mem (s.regs 1) (s.regs 2) (s.regs 3).toNat) } :=
-  have hp : bcmpSpec.pre (memcmpWitness ((Builtins.Generated.entry "bcmp").getD 0) 2 0) := by mem_feasible [bcmpSpec, memcmpSpec, V3, StackOk, SlotFree]
+  have hp : bcmpSpec.pre (memcmpWitness ((Builtins.Generated.entry "bcmp").getD 0) 2 0) := by mem_feasible [bcmpSpec, memcmpSpec, V3, StackOk, offScratch_def]
   Correct.refute_post (sp := bcmpSpec) bcmp_verified.sat bcmp_verified.cuIndep (memcmpWitness _ 2 0)
     (fun _ => hp) (fun _ => hp) rfl (by simp [memEntry]) fun _ s' h h' => by
       simp only [bcmpSpec, memcmpSpec, memcmpPostPlusOne] at h h'
@@ -117,24 +117,24 @@ theorem bcmp_not_wrong_post :
 theorem bcmp_not_tight_zero :
     ¬ Satisfies Builtins.Generated.program ((Builtins.Generated.entry "bcmp").getD 0)
       { bcmpSpec with cuBound := memcmpSpecTightZero.cuBound } :=
-  bcmp_cu_straight.refute_cu (memcmpWitness _ 0 0) (by mem_feasible [bcmpSpec, memcmpSpec, V3, StackOk, SlotFree])
-    ⟨by mem_feasible [memcmpSpec, V3, StackOk, SlotFree], by mem_feasible [], by mem_feasible []⟩ rfl
+  bcmp_cu_straight.refute_cu (memcmpWitness _ 0 0) (by mem_feasible [bcmpSpec, memcmpSpec, V3, StackOk, offScratch_def])
+    ⟨by mem_feasible [memcmpSpec, V3, StackOk, offScratch_def], by mem_feasible [], by mem_feasible []⟩ rfl
     (by mem_feasible []) (by mem_feasible [memcmpCuSpec, memcmpSpec, memcmpCost])
     (by mem_feasible [memcmpSpecTightZero]) (fun _ h => h) (by mem_feasible [memcmpCost, memcmpSpecTightZero])
 
 theorem bcmp_not_tight_sys :
     ¬ Satisfies Builtins.Generated.program ((Builtins.Generated.entry "bcmp").getD 0)
       { bcmpSpec with cuBound := memcmpSpecTightSys.cuBound } :=
-  bcmp_cu_straight.refute_cu (memcmpWitness _ 33 0) (by mem_feasible [bcmpSpec, memcmpSpec, V3, StackOk, SlotFree])
-    ⟨by mem_feasible [memcmpSpec, V3, StackOk, SlotFree], by mem_feasible [], by mem_feasible []⟩ rfl
+  bcmp_cu_straight.refute_cu (memcmpWitness _ 33 0) (by mem_feasible [bcmpSpec, memcmpSpec, V3, StackOk, offScratch_def])
+    ⟨by mem_feasible [memcmpSpec, V3, StackOk, offScratch_def], by mem_feasible [], by mem_feasible []⟩ rfl
     (by mem_feasible []) (by mem_feasible [memcmpCuSpec, memcmpSpec, memcmpCost])
     (by mem_feasible [memcmpSpecTightSys, memcmpCost]) (fun _ h => h) (by mem_feasible [memcmpCost, memcmpSpecTightSys])
 
 theorem bcmp_not_tight_byte :
     ¬ Satisfies Builtins.Generated.program ((Builtins.Generated.entry "bcmp").getD 0)
       { bcmpSpec with cuBound := memcmpSpecTightByte.cuBound } :=
-  bcmp_cu_byte1.refute_cu (memcmpWitness _ 1 1) (by mem_feasible [bcmpSpec, memcmpSpec, V3, StackOk, SlotFree])
-    ⟨by mem_feasible [memcmpSpec, V3, StackOk, SlotFree], by mem_feasible [], by mem_feasible [], by mem_feasible []⟩ rfl
+  bcmp_cu_byte1.refute_cu (memcmpWitness _ 1 1) (by mem_feasible [bcmpSpec, memcmpSpec, V3, StackOk, offScratch_def])
+    ⟨by mem_feasible [memcmpSpec, V3, StackOk, offScratch_def], by mem_feasible [], by mem_feasible [], by mem_feasible []⟩ rfl
     (by mem_feasible []) (by mem_feasible [memcmpCu1Spec, memcmpSpec, memcmpCost])
     (by mem_feasible [memcmpSpecTightByte, memcmpCost]) (fun _ h => h) (by mem_feasible [memcmpSpecTightByte])
 

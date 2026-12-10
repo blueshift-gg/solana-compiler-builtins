@@ -81,7 +81,9 @@ def memcpySpecTightSame : Spec :=
       let n := (s.regs 3).toNat
       if n ≤ 2 ∧ s.regs 1 = s.regs 2 then 4 + 3 * n else memcpyCost n }
 def memcpySpecOverlap : Spec :=
-  { memcpySpec with pre := fun s => V3 s ∧ Writable s (s.regs 1) (s.regs 3).toNat ∧ Readable s (s.regs 2) (s.regs 3).toNat }
+  { memcpySpec with
+    pre := fun s => V3 s ∧ Writable s (s.regs 1) (s.regs 3).toNat ∧ Readable s (s.regs 2) (s.regs 3).toNat ∧
+      StackOk s ∧ OffScratch s (s.regs 1) (s.regs 3).toNat ∧ OffScratch s (s.regs 2) (s.regs 3).toNat }
 
 def memcpySemWrongByte : SemSpec :=
   { memcpySem with post := fun s s' => (∀ k, k < (s.regs 3).toNat →

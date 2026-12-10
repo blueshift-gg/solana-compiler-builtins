@@ -62,7 +62,7 @@ open Sbpf Ieee754.Binary64
 
 /-- `divdf3Spec` is not vacuous: a real call entry meets its `pre` and bound (proved). -/
 theorem divdf3Spec_feasible : divdf3Spec.Feasible Generated.program divdf3Entry :=
-  feasible_of_entryState (cu := 1000) trivial (by decide)
+  feasible_of_entryState (cu := 1000) (callEntry_frameOk (entryState_callEntry Generated.program _ _)) (by decide)
 
 /-- The semantics of `__divdf3`, the same for every build: `divdf3Spec` without its bound
 (`Builtins/Correct.lean`). -/
@@ -71,7 +71,7 @@ def divdf3Sem : SemSpec := divdf3Spec.sem
 /-- `__divdf3` meets `divdf3Spec`. -/
 theorem divdf3_verified : Verified Generated.program divdf3Entry (divdf3Sem.withBound divdf3Spec.cuBound) :=
   show Verified Generated.program divdf3Entry divdf3Spec from {
-  sat := Divdf3.divdf3_impl.mono (fun _ h => h)
+  sat := Divdf3.divdf3_impl.mono (fun _ _ => trivial)
     (fun s s' _ h => by
       show AgreesNaN (div (s.regs 1) (s.regs 2)) (s'.regs 0)
       rw [show s'.regs 0 = Divdf3.divdf3Impl (s.regs 1) (s.regs 2) from h]
@@ -97,8 +97,9 @@ def divdf3PostPlusOne (s s' : State) : Prop :=
 /-- The post with the result plus one fails on `1.0 / 3.0` (the result is not a NaN). -/
 theorem divdf3_not_wrong_post :
     ¬ Correct Generated.program divdf3Entry { divdf3Sem with post := divdf3PostPlusOne } :=
+  have hp : divdf3Spec.pre divdf3Witness := (callEntry_frameOk (argState_callEntry Generated.program _ _ _ _ _ _))
   Correct.refute_post (sp := divdf3Spec) divdf3_verified.sat divdf3_verified.cuIndep divdf3Witness
-    (fun _ => trivial) (fun _ => trivial) rfl (argState_frames _ _ _ _ _ _) fun _ s' h h' => by
+    (fun _ => hp) (fun _ => hp) rfl (argState_frames _ _ _ _ _ _) fun _ s' h h' => by
       dsimp only [divdf3Spec] at h
       have hv : div 0x3ff0000000000000#64 0x4008000000000000#64 = 0x3fd5555555555555#64 := by
         decide
@@ -112,7 +113,7 @@ theorem divdf3_not_wrong_post :
 196 CUs, so the spec's bound is exact. -/
 theorem divdf3_not_cu196 :
     ¬ Satisfies Generated.program divdf3Entry { divdf3Spec with cuBound := fun _ => 196 } :=
-  Satisfies.refute_fault (Divdf3.Worst.witness 196) trivial rfl (argState_frames _ _ _ _ _ _)
+  Satisfies.refute_fault (Divdf3.Worst.witness 196) (callEntry_frameOk (argState_callEntry Generated.program _ _ _ _ _ _)) rfl (argState_frames _ _ _ _ _ _)
     (Nat.le_refl _) Divdf3.Worst.faults
 
 end Builtins.Float

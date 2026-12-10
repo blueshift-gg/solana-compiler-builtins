@@ -18,7 +18,8 @@ def memcpyCost (n : Nat) : Nat :=
 
 def memcpySpec : Spec where
   pre s := V3 s ∧ Writable s (s.regs 1) (s.regs 3).toNat ∧ Readable s (s.regs 2) (s.regs 3).toNat ∧
-    (Disjoint (s.regs 1) (s.regs 2) (s.regs 3).toNat ∨ (s.regs 1 = s.regs 2 ∧ (s.regs 3).toNat ≤ 2))
+    (Disjoint (s.regs 1) (s.regs 2) (s.regs 3).toNat ∨ (s.regs 1 = s.regs 2 ∧ (s.regs 3).toNat ≤ 2)) ∧
+    StackOk s ∧ OffScratch s (s.regs 1) (s.regs 3).toNat ∧ OffScratch s (s.regs 2) (s.regs 3).toNat
   post s s' := s'.regs 0 = s.regs 1 ∧ Copied s'.mem s.mem (s.regs 1) (s.regs 2) (s.regs 3).toNat
   writes s x := (x - s.regs 1).toNat < (s.regs 3).toNat
   cuBound s := memcpyCost (s.regs 3).toNat

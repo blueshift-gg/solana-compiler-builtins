@@ -162,7 +162,7 @@ def multi3Sem : SemSpec := multi3Spec.sem
 
 theorem multi3_verified :
     Verified Generated.program multi3Entry (multi3Sem.withBound multi3Spec.cuBound) :=
-  ⟨multi3_satisfies, Float.feasible_of_entryState (cu := 36) trivial (Nat.le_refl _),
+  ⟨multi3_satisfies, Float.feasible_of_entryState (cu := 36) (callEntry_frameOk (Float.entryState_callEntry Generated.program _ _)) (Nat.le_refl _),
     fun _ _ => rfl⟩
 
 /-- Every build of `__multi3` must meet `multi3Sem`: this one does (within the harness bound). -/
@@ -193,7 +193,7 @@ theorem multi3_run_example :
     ∃ n s', runRet Generated.program n multi3Witness = .exit s' ∧
       s'.regs 2 = 0x07ddb3b0561c5981#64 ∧ s'.regs 0 = 0x9aacd00449a00780#64 ∧
       s'.cu + 36 = multi3Witness.cu := by
-  obtain ⟨n, s', hr, hp, -, -⟩ := multi3_satisfies multi3Witness trivial rfl
+  obtain ⟨n, s', hr, hp, -, -⟩ := multi3_satisfies multi3Witness (callEntry_frameOk (argState_callEntry Generated.program _ _ _ _ _ _)) rfl
     (argState_frames _ _ _ _ _ _) (by decide)
   obtain ⟨m, s'', hr', hc, -, -⟩ := multi3_cu_exact multi3Witness (show 36 ≤ 36 from Nat.le_refl _)
     rfl (argState_frames _ _ _ _ _ _) (by decide)
@@ -212,15 +212,16 @@ def multi3PostPlusOne (s s' : State) : Prop :=
 
 theorem multi3_not_wrong_post :
     ¬ Correct Generated.program multi3Entry { multi3Sem with post := multi3PostPlusOne } :=
+  have hp : multi3Spec.pre multi3Witness := (callEntry_frameOk (argState_callEntry Generated.program _ _ _ _ _ _))
   Correct.refute_post (sp := multi3Spec) multi3_verified.sat multi3_verified.cuIndep multi3Witness
-    (fun _ => trivial) (fun _ => trivial) rfl (argState_frames _ _ _ _ _ _) fun _ s' h h' => by
+    (fun _ => hp) (fun _ => hp) rfl (argState_frames _ _ _ _ _ _) fun _ s' h h' => by
       simp only [multi3Spec, multi3PostPlusOne] at h h'
       rw [h] at h'
       simp at h'
 
 theorem multi3_not_cu35 :
     ¬ Satisfies Generated.program multi3Entry { multi3Spec with cuBound := fun _ => 35 } :=
-  multi3_cu_exact.refute_cu multi3Witness trivial (show 36 ≤ 36 from Nat.le_refl _) rfl
+  multi3_cu_exact.refute_cu multi3Witness (callEntry_frameOk (argState_callEntry Generated.program _ _ _ _ _ _)) (show 36 ≤ 36 from Nat.le_refl _) rfl
     (argState_frames _ _ _ _ _ _) (by decide) (by decide) (fun _ h => h) (by decide)
 
 end Builtins

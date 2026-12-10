@@ -119,7 +119,7 @@ macro_rules
     have h2 := hpre.2.2.1
     have hm := hpre.2.2.2.2.2.1
     vc_run [memcmpCuWorstSpec, memcmpWorstAnnot, memcmpSpec, memcmpCost, memcmpWorstMem, memcmpSpentB,
-      h1, h2, hm, V3, Readable, StackOk, SlotFree, readLE_one]
+      h1, h2, hm, V3, Readable, StackOk, readLE_one]
     obtain ⟨⟨⟨len, hlen, hreg⟩, hra, hrb, ⟨hs1, hs2, hs3⟩, hsa, hsb⟩, hlo, hhi, hcu⟩ := hpre
     rw [hreg, accOk_v3Regions] at hra hrb
     all_goals vcgen_split
@@ -148,7 +148,7 @@ macro_rules
     have h0 : s.regs 0 = BitVec.ofNat 64 (s.regs 0).toNat := by simp
     rw [hv] at h0
     vc_run [memcmpCuWorstSpec, memcmpWorstAnnot, memcmpSpec, memcmpCost, memcmpWorstMem, memcmpSpentB,
-      h0, h1, h2, h3, hm, h7, V3, Readable, StackOk, SlotFree, readLE_one]
+      h0, h1, h2, h3, hm, h7, V3, Readable, StackOk, readLE_one]
     obtain ⟨⟨⟨len, hlen, hreg⟩, hra, hrb, -, -, -⟩, -, -, hlo, hhi, -, hcu⟩ := hpre
     rw [hreg, accOk_v3Regions] at hra hrb
     all_goals vcgen_split

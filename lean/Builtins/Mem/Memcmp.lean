@@ -56,7 +56,7 @@ theorem memcmp_sat :
 bytes (the inline path), `r10` at the base of frame 1. -/
 theorem memcmp_feasible (e : Nat) : memcmpSpec.Feasible Builtins.Generated.program e :=
   feasible_of_memEntry (cu := 28) (r1 := 0x300000000) (r2 := 0x300000010) (r3 := 2) (r4 := 0)
-    (by mem_feasible [memcmpSpec, V3, StackOk, SlotFree]) (by mem_feasible [memcmpSpec, memcmpCost])
+    (by mem_feasible [memcmpSpec, V3, StackOk, offScratch_def]) (by mem_feasible [memcmpSpec, memcmpCost])
 
 /-- The semantics of `memcmp`, the same for every build: `memcmpSpec` without its bound
 (`Builtins/Correct.lean`). -/
@@ -149,7 +149,7 @@ syntax (name := memcmpCu1Tac) "memcmp_cu1_tac" : tactic
 macro_rules
   | `(tactic| memcmp_cu_tac $e:term) => `(tactic| (
     vcgen_unfold (a := memcmpCuAnnot $e) [memcmpCuSpec, memcmpSpec, memcmpCuAnnot, memcmpCost, V3,
-      Readable, StackOk, SlotFree, readLE_one]
+      Readable, StackOk, offScratch_def, readLE_one]
     rename_i s0 hpre _
     obtain ⟨⟨⟨len, hlen, hreg⟩, hra, hrb, ⟨hs1, hs2, hs3⟩, hsa, hsb⟩, hn, hcu⟩ := hpre
     have hA := (s0.regs 1).isLt
@@ -165,7 +165,7 @@ macro_rules
     all_goals first | vcgen_solve | (simp [mmStackStart]; omega)))
   | `(tactic| memcmp_cu1_tac) => `(tactic| (
     vcgen_unfold (a := { fuel := 30 }) [memcmpCu1Spec, memcmpSpec, memcmpCost, V3, Readable, StackOk,
-      SlotFree, readLE_one]
+      offScratch_def, readLE_one]
     rename_i s0 hpre _
     obtain ⟨⟨⟨len, hlen, hreg⟩, hra, hrb, ⟨hs1, hs2, hs3⟩, hsa, hsb⟩, hn, hne, hcu⟩ := hpre
     have hA := (s0.regs 1).isLt
@@ -204,7 +204,7 @@ theorem ofInt32_ne_succ (r : Int) :
 theorem memcmp_not_wrong_post :
     ¬ Correct Builtins.Generated.program ((Builtins.Generated.entry "memcmp").getD 0)
       { memcmpSem with post := memcmpPostPlusOne } :=
-  have hp : memcmpSpec.pre (memcmpWitness ((Builtins.Generated.entry "memcmp").getD 0) 2 0) := by mem_feasible [memcmpSpec, V3, StackOk, SlotFree]
+  have hp : memcmpSpec.pre (memcmpWitness ((Builtins.Generated.entry "memcmp").getD 0) 2 0) := by mem_feasible [memcmpSpec, V3, StackOk, offScratch_def]
   Correct.refute_post (sp := memcmpSpec) memcmp_verified.sat memcmp_verified.cuIndep (memcmpWitness _ 2 0)
     (fun _ => hp) (fun _ => hp) rfl (by simp [memEntry]) fun _ s' h h' => by
       simp only [memcmpSpec, memcmpPostPlusOne] at h h'
@@ -212,22 +212,22 @@ theorem memcmp_not_wrong_post :
 
 theorem memcmp_not_tight_zero :
     ¬ Satisfies Builtins.Generated.program ((Builtins.Generated.entry "memcmp").getD 0) memcmpSpecTightZero :=
-  memcmp_cu_straight.refute_cu (memcmpWitness _ 0 0) (by mem_feasible [memcmpSpec, V3, StackOk, SlotFree])
-    ⟨by mem_feasible [memcmpSpec, V3, StackOk, SlotFree], by mem_feasible [], by mem_feasible []⟩ rfl
+  memcmp_cu_straight.refute_cu (memcmpWitness _ 0 0) (by mem_feasible [memcmpSpec, V3, StackOk, offScratch_def])
+    ⟨by mem_feasible [memcmpSpec, V3, StackOk, offScratch_def], by mem_feasible [], by mem_feasible []⟩ rfl
     (by mem_feasible []) (by mem_feasible [memcmpCuSpec, memcmpSpec, memcmpCost])
     (by mem_feasible [memcmpSpecTightZero]) (fun _ h => h) (by mem_feasible [memcmpCost, memcmpSpecTightZero])
 
 theorem memcmp_not_tight_sys :
     ¬ Satisfies Builtins.Generated.program ((Builtins.Generated.entry "memcmp").getD 0) memcmpSpecTightSys :=
-  memcmp_cu_straight.refute_cu (memcmpWitness _ 33 0) (by mem_feasible [memcmpSpec, V3, StackOk, SlotFree])
-    ⟨by mem_feasible [memcmpSpec, V3, StackOk, SlotFree], by mem_feasible [], by mem_feasible []⟩ rfl
+  memcmp_cu_straight.refute_cu (memcmpWitness _ 33 0) (by mem_feasible [memcmpSpec, V3, StackOk, offScratch_def])
+    ⟨by mem_feasible [memcmpSpec, V3, StackOk, offScratch_def], by mem_feasible [], by mem_feasible []⟩ rfl
     (by mem_feasible []) (by mem_feasible [memcmpCuSpec, memcmpSpec, memcmpCost])
     (by mem_feasible [memcmpSpecTightSys, memcmpCost]) (fun _ h => h) (by mem_feasible [memcmpCost, memcmpSpecTightSys])
 
 theorem memcmp_not_tight_byte :
     ¬ Satisfies Builtins.Generated.program ((Builtins.Generated.entry "memcmp").getD 0) memcmpSpecTightByte :=
-  memcmp_cu_byte1.refute_cu (memcmpWitness _ 1 1) (by mem_feasible [memcmpSpec, V3, StackOk, SlotFree])
-    ⟨by mem_feasible [memcmpSpec, V3, StackOk, SlotFree], by mem_feasible [], by mem_feasible [], by mem_feasible []⟩ rfl
+  memcmp_cu_byte1.refute_cu (memcmpWitness _ 1 1) (by mem_feasible [memcmpSpec, V3, StackOk, offScratch_def])
+    ⟨by mem_feasible [memcmpSpec, V3, StackOk, offScratch_def], by mem_feasible [], by mem_feasible [], by mem_feasible []⟩ rfl
     (by mem_feasible []) (by mem_feasible [memcmpCu1Spec, memcmpSpec, memcmpCost])
     (by mem_feasible [memcmpSpecTightByte, memcmpCost]) (fun _ h => h) (by mem_feasible [memcmpSpecTightByte])
 
@@ -238,7 +238,7 @@ abbrev memcmpWorstState (e n d : Nat) : State :=
 
 theorem memcmpWorstState_pre {e n d : Nat} (hn : n ≤ 32704) :
     memcmpSpec.pre (memcmpWorstState e n d) := by
-  mem_feasible [memcmpSpec, V3, StackOk, SlotFree]
+  mem_feasible [memcmpSpec, V3, StackOk, offScratch_def]
   omega
 
 theorem memcmpWorstState_n (e n d : Nat) (hn : n ≤ 32704) :
@@ -277,7 +277,7 @@ abbrev memcmpBigState (e n : Nat) : State :=
   { memEntry e (2 ^ 64) 0x400000000 0x400000000 (BitVec.ofNat 64 n) 0 with regions := v3Regions (2 ^ 32) }
 
 theorem memcmpBigState_pre {e n : Nat} (hn : n ≤ 2 ^ 32) : memcmpSpec.pre (memcmpBigState e n) := by
-  simp only [memcmpSpec, V3, Readable, StackOk, SlotFree, memEntry, regsOf_1, regsOf_2, regsOf_3, regsOf_10,
+  simp only [memcmpSpec, V3, Readable, StackOk, offScratch_def, memEntry, regsOf_1, regsOf_2, regsOf_3, regsOf_10,
     accOk_v3Regions, mmStackStart, stackFrameSize]
   refine ⟨⟨2 ^ 32, Nat.le_refl _, rfl⟩, ?_, ?_, ?_, ?_, ?_⟩ <;> simp <;> omega
 

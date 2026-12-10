@@ -66,7 +66,7 @@ open Sbpf Ieee754.Binary64
 
 /-- `adddf3Spec` is not vacuous: a real call entry meets its `pre` and bound (proved). -/
 theorem adddf3Spec_feasible : adddf3Spec.Feasible Generated.program adddf3Entry :=
-  feasible_of_entryState (cu := 1000) trivial (by decide)
+  feasible_of_entryState (cu := 1000) (callEntry_frameOk (entryState_callEntry Generated.program _ _)) (by decide)
 
 /-- The semantics of `__adddf3`, the same for every build: `adddf3Spec` without its bound
 (`Builtins/Correct.lean`). -/
@@ -75,7 +75,7 @@ def adddf3Sem : SemSpec := adddf3Spec.sem
 /-- `__adddf3` meets `adddf3Spec`. -/
 theorem adddf3_verified : Verified Generated.program adddf3Entry (adddf3Sem.withBound adddf3Spec.cuBound) :=
   show Verified Generated.program adddf3Entry adddf3Spec from {
-  sat := Adddf3.adddf3_impl.mono (fun _ h => h)
+  sat := Adddf3.adddf3_impl.mono (fun _ _ => trivial)
     (fun s s' _ h => by
       show AgreesNaN (add (s.regs 1) (s.regs 2)) (s'.regs 0)
       rw [show s'.regs 0 = Adddf3.adddf3Impl (s.regs 1) (s.regs 2) from h]
@@ -101,8 +101,9 @@ def adddf3PostPlusOne (s s' : State) : Prop :=
 /-- The post with the result plus one fails on `1.0 + 2.0` (the result is not a NaN). -/
 theorem adddf3_not_wrong_post :
     ¬ Correct Generated.program adddf3Entry { adddf3Sem with post := adddf3PostPlusOne } :=
+  have hp : adddf3Spec.pre adddf3Witness := (callEntry_frameOk (argState_callEntry Generated.program _ _ _ _ _ _))
   Correct.refute_post (sp := adddf3Spec) adddf3_verified.sat adddf3_verified.cuIndep adddf3Witness
-    (fun _ => trivial) (fun _ => trivial) rfl (argState_frames _ _ _ _ _ _) fun _ s' h h' => by
+    (fun _ => hp) (fun _ => hp) rfl (argState_frames _ _ _ _ _ _) fun _ s' h h' => by
       dsimp only [adddf3Spec] at h
       have hv : add 0x3ff0000000000000#64 0x4000000000000000#64 = 0x4008000000000000#64 := by
         decide
@@ -116,7 +117,7 @@ theorem adddf3_not_wrong_post :
 spec's bound is tight. -/
 theorem adddf3_not_cu236 :
     ¬ Satisfies Generated.program adddf3Entry { adddf3Spec with cuBound := fun _ => 236 } :=
-  Satisfies.refute_fault (Adddf3.Worst.witness 236) trivial rfl (argState_frames _ _ _ _ _ _)
+  Satisfies.refute_fault (Adddf3.Worst.witness 236) (callEntry_frameOk (argState_callEntry Generated.program _ _ _ _ _ _)) rfl (argState_frames _ _ _ _ _ _)
     (Nat.le_refl _) Adddf3.Worst.faults
 
 end Builtins.Float

@@ -32,9 +32,9 @@ e+81     r0 = r7; exit
 
 The word compare goes through `word_step`, the byte compare through `byte_step`;
 the result `a[fd] - b[fd]` or 0 is `memcmpResult` by `memcmpResult_eq`. The
-syscall path stores 0 at `r10 - 4` before the call, so the spec requires the inputs
-to miss that slot (`SlotFree`); the syscall's `i32`, read back zero-extended, is the
-same value.
+syscall path stores 0 at `r10 - 4` before the call, in the callee's own frame, which the
+inputs miss (`OffScratch`, the uniform pre of every pointer argument,
+`Builtins/Correct.lean`); the syscall's `i32`, read back zero-extended, is the same value.
 
 ## CU bound
 
@@ -59,21 +59,12 @@ namespace Builtins.Mem
 
 open Sbpf
 
-/-- Stack frame pointer usable for the 4-byte result slot at `r10 - 4`. -/
-def StackOk (s : State) : Prop :=
-  0x200000000 + 4096 ≤ (s.regs 10).toNat ∧ (s.regs 10).toNat ≤ 0x200040000 ∧ (s.regs 10).toNat % 4 = 0
-
-/-- `[a, a + n)` misses the result slot `[r10 - 4, r10)` the syscall path uses (it is in
-the callee's own frame, so no caller's buffer is there). -/
-def SlotFree (s : State) (a : BitVec 64) (n : Nat) : Prop :=
-  n = 0 ∨ a.toNat + n ≤ (s.regs 10).toNat - 4 ∨ (s.regs 10).toNat ≤ a.toNat
-
 def memcmpCost (n : Nat) : Nat :=
   if 32 < n then 9 + memOpCost n else if n = 0 then 8 else if n < 8 then 10 + 9 * n else 77 + 55 * (n / 8)
 
 def memcmpSpec : Spec where
   pre s := V3 s ∧ Readable s (s.regs 1) (s.regs 3).toNat ∧ Readable s (s.regs 2) (s.regs 3).toNat ∧ StackOk s ∧
-    SlotFree s (s.regs 1) (s.regs 3).toNat ∧ SlotFree s (s.regs 2) (s.regs 3).toNat
+    OffScratch s (s.regs 1) (s.regs 3).toNat ∧ OffScratch s (s.regs 2) (s.regs 3).toNat
   post s s' := (s'.regs 0).setWidth 32 = BitVec.ofInt 32 (memcmpResult s.mem (s.regs 1) (s.regs 2) (s.regs 3).toNat)
   writes _ _ := False
   cuBound s := memcmpCost (s.regs 3).toNat
@@ -185,12 +176,12 @@ macro_rules
   | `(tactic| memcmp_run $[[$args,*]]?) => do
     let args := args.map (·.getElems) |>.getD #[]
     `(tactic| vc_run [memcmpSpec, memcmpAnnot, memcmpCost, V3, Readable, StackOk,
-      SlotFree, readLE_one, $args,*])
+      offScratch_def, readLE_one, $args,*])
   | `(tactic| memcmp_tac $e:term $[[$args,*]]?) => do
     let args := args.map (·.getElems) |>.getD #[]
     `(tactic| (
     vcgen_unfold (a := memcmpAnnot $e) [memcmpSpec, memcmpAnnot, memcmpCost, V3, Readable, StackOk,
-      SlotFree, readLE_one, $args,*]
+      offScratch_def, readLE_one, $args,*]
     · memcmp_entry_tac
     · memcmp_word_tac
     · memcmp_byte_tac))

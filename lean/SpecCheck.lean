@@ -82,10 +82,10 @@ spec's own definition (`spec_dec`: `unfold`, then instance search), so the decis
 procedure's type is the spec's proposition and the check runs the shipped spec, not a
 re-statement. Where a proposition is not decidable as written, an instance decides an
 equivalent form, proved equivalent: `∃ n, P n ∧ s.regions = v3Regions n` (in `V3`,
-`DivPre`, `CallEntry`) at the one candidate `n = v3Len s.regions` (`exists_v3_iff`,
+`DivPre`, `CallEntry`; `∃ n, s.regions = v3Regions n` in `FrameOk`) at the one candidate `n = v3Len s.regions` (`exists_v3_iff`,
 `decExistsV3`), `AccOk` by running `translate` (`decAccOk`), and `AbiOk` minus its memory
 clause by matching on the frames (`decAbiRest`, with `DecidableEq Frame`). The other
-spec predicates (`Readable`, `Writable`, `Disjoint`, `StackOk`, `SlotFree`, `Copied`,
+spec predicates (`Readable`, `Writable`, `Disjoint`, `StackOk`, `OffScratch`, `Copied`,
 `Filled`, `ByteEq`, `PrefixEq`, `ValidInputLen`, `stackScratch`) unfold to bounded
 quantifiers (`Nat.decidableBallLT`) and comparisons that core decides.
 
@@ -119,15 +119,36 @@ quantifiers (`Nat.decidableBallLT`) and comparisons that core decides.
   or shifted).
 * Memory builtins: for each length in `memLens` (0, 1, 2, 3, 7, 8, 9, 31, 32, 33, …,
   2749, 2750, …, 8192), three of the pointer pairs of `ptrPairs` (heap, input region,
-  caller's frame, callee's frame, end of the heap; aligned and unaligned), the overlaps
+  caller's frame, end of the heap; aligned and unaligned), the overlaps
   the pre allows (`memcpy`: `dst = src` for `n ≤ 2`; `memmove`: equal, forward and
   backward), for `memset` three fill values, for the comparisons equal ranges and a
   difference at the first and at the last byte, equal and shifted pointers, and the worst
   input per length; a 64 KiB call; calls at depth 5 and 63; then random draws (lengths
   mostly up to 40, around 64·k and the `memOpCost` step at 2750; any of the pointers;
-  overlapping a quarter of the time).
+  overlapping a quarter of the time). The random pointers include the callee's own frame
+  and the frame above it, which the pre excludes (`OffScratch`): those draws are dropped
+  and counted.
 
-Usage: `spec-check [--only NAME,…] [N] [SEED]`. `N` overrides every builtin's number of
+## Inputs the pre must exclude
+
+The memory builtins' pre keeps every pointer argument off the stack scratch (`OffScratch`,
+`Builtins/Correct.lean`): the callee's own frame `[r10 - 4096, r10)` and the frames above,
+where another build of the same function may spill (`r10 - 16`, the spike in
+`Builtins/Example/`) and where a helper it calls would have its frame. `scratchInputs`
+are call entries with one pointer argument there (`r10 - 16`, `r10 - 4`, the frame's
+first byte, a range across the top of the caller's frame, and the frame above), and
+everything else admissible: the check fails if the pre admits any of them (so a pre that
+forgets `OffScratch` fails), and reports how many it excluded.
+
+## Another program's copy (`--program NAME:SLOT`)
+
+`--program` runs a target on another program's copy of the builtin (a program built
+against this crate, `xtask verify-so --lean`; `programs` lists them): the same pre, post,
+footprint and inputs, which is the semantics every build must meet (`X_correct`). The CU
+bound is the harness build's, so it is not checked there; the line reports the most
+expensive input instead.
+
+Usage: `spec-check [--only NAME,…] [--program NAME:SLOT] [--fails N] [N] [SEED]`. `N` overrides every builtin's number of
 random draws (by default 20000 for the floats, `__negdf2` and `__multi3`, 2000 for the
 u128 divisions and 500 for the memory builtins). It prints one line per builtin (runs,
 draws the pre rejected, failures, the most expensive input, the bound, how it was
@@ -177,8 +198,9 @@ instance (s : State) (a : BitVec 64) (n : Nat) : Decidable (Writable s a n) := b
   unfold Writable; infer_instance
 instance (a b : BitVec 64) (n : Nat) : Decidable (Disjoint a b n) := by unfold Disjoint; infer_instance
 instance (s : State) : Decidable (StackOk s) := by unfold StackOk; infer_instance
-instance (s : State) (a : BitVec 64) (n : Nat) : Decidable (SlotFree s a n) := by
-  unfold SlotFree; infer_instance
+instance (s : State) (a : BitVec 64) (n : Nat) : Decidable (OffScratch s a n) := by
+  unfold OffScratch; infer_instance
+instance (s : State) : Decidable (FrameOk s) := by unfold FrameOk; infer_instance
 instance (m' m : Mem) (d s : BitVec 64) (n : Nat) : Decidable (Copied m' m d s n) := by
   unfold Copied; infer_instance
 instance (m : Mem) (d : BitVec 64) (n : Nat) (c : BitVec 8) : Decidable (Filled m d n c) := by
@@ -417,6 +439,8 @@ structure Target where
   tight : Tight := .const
   /-- The body has a loop, so there is no longest path. -/
   loops : Bool := false
+  /-- Call entries the pre must reject (`scratchInputs`). -/
+  excluded : List Input := []
   /-- The cost of a syscall at an input (in the longest path). -/
   sysCost : State → Nat := fun _ => 0
   /-- How many random draws (the first ones) get the full memory scan. -/
@@ -555,23 +579,22 @@ def inLenFor (n : Nat) : Nat := (2 * n + 64 + 7) / 8 * 8
 /-- The stack address `off` bytes into the callee's own frame (depth 1). -/
 def calleeFrame (off : Nat) : Nat := stackBase + stackFrameSize + off
 
-/-- `[a, a + n)` lies in one region of `v3Regions (inLenFor n)`: the heap, the input
-region, the caller's stack frame or the low half of the callee's (clear of `memcmp`'s
-result slot at `r10 - 4`). -/
+/-- `[a, a + n)` lies in one region of `v3Regions (inLenFor n)` and the pre admits it: the
+heap, the input region or the caller's stack frame (not the callee's own frame, which
+`OffScratch` excludes; `scratchInputs`). -/
 def fits (a n : Nat) : Bool :=
-  (stackBase ≤ a && a + n ≤ stackBase + 4096) || (calleeFrame 0 ≤ a && a + n ≤ calleeFrame 2048) || (heapBase ≤ a && a + n ≤ heapBase + 32768) ||
+  (stackBase ≤ a && a + n ≤ stackBase + 4096) || (heapBase ≤ a && a + n ≤ heapBase + 32768) ||
     (inputBase ≤ a && a + n ≤ inputBase + inLenFor n)
 
 /-- Named pointer pairs `(dst, src)` for a length `n` (those whose ranges fit): heap and
-input, aligned and unaligned, the caller's stack frame, the callee's own frame, the end
-of the heap. -/
+input, aligned and unaligned, the caller's stack frame, the end of the heap. -/
 def ptrPairs (n : Nat) : List (String × Nat × Nat) :=
   [("heap+0 <- heap+n+16", heapBase, heapBase + n + 16),
    ("input+8 <- heap+5", inputBase + 8, heapBase + 5),
    ("stack0+16 <- heap+9", stackBase + 16, heapBase + 9),
    ("heap+3 <- heap+n+21", heapBase + 3, heapBase + n + 21),
    ("heap+1 <- input+0", heapBase + 1, inputBase),
-   ("callee+64 <- input+3", calleeFrame 64, inputBase + 3),
+   ("input+16 <- input+n+24", inputBase + 16, inputBase + n + 24),
    ("input+n+7 <- input+1", inputBase + n + 7, inputBase + 1),
    ("heap+2 <- stack0+4", heapBase + 2, stackBase + 4),
    ("heap end <- heap+0", heapBase + 32768 - n, heapBase)].filter fun (_, d, s) =>
@@ -602,8 +625,8 @@ def copyFixed (pc : Nat) (extra : Nat → List (String × Nat × Nat)) : List In
       [H heapBase, H inputBase, H 3000] 63 true]
 
 /-- A random pointer for an `n`-byte range, at call depth 1: in the heap, the input
-region (`inLenFor n` bytes), the caller's frame or the callee's own frame; aligned to 8
-half of the time. -/
+region (`inLenFor n` bytes), the caller's frame, or the callee's own frame or the one
+above it (the pre rejects those: the draw is dropped); aligned to 8 half of the time. -/
 def ptrGen (n : Nat) : Gen Nat := do
   let al ← bool
   let align (o : Nat) := if al then o / 8 * 8 else o
@@ -612,7 +635,7 @@ def ptrGen (n : Nat) : Gen Nat := do
   | 0 | 1 => if n ≤ 32768 then return heapBase + align (← below (32768 - n + 1)) else input
   | 2 | 3 => input
   | 4 => if n ≤ 4096 then return stackBase + align (← below (4096 - n + 1)) else input
-  | _ => if n ≤ 4096 then return calleeFrame (align (← below (4096 - n + 1))) else input
+  | _ => if n ≤ 4096 then return calleeFrame (align (← below (8192 - n + 1))) else input
 
 /-- A random length: mostly at most 40 (the inline paths and both `memcmp` loops), around
 multiples of 64, up to 300, and around the `memOpCost` step at 2750. -/
@@ -675,11 +698,6 @@ def cmpFixed (pc : Nat) : List Input :=
     [memInput pc s!"n={n} a = b" n (fillMem 3) [H heapBase, H heapBase, H n],
      memInput pc s!"n={n} a = b + 1" n (fillMem 3) [H (heapBase + 1), H heapBase, H n]] ++
     (if 1 ≤ n ∧ n ≤ 32 then [cmpWorst pc n] else [])) ++
-  -- A range at the top of the callee's own frame, below the result slot (`SlotFree`
-  -- admits it): a copy that spills a register there reads its spill, not the input.
-  ([1, 8, 9].flatMap fun n => [("a", calleeFrame 4080, heapBase), ("b", heapBase, calleeFrame 4080)].map
-    fun (w, a, b) => memInput pc s!"n={n} {w} at r10 - 16 eq" n (copyWith 11 b a n 0 0)
-      [H a, H b, H n] (full := true)) ++
   [memInput pc s!"n={big} eq" big
       (copyWith 5 (inputBase + big + 8) inputBase big 0 0)
       [H inputBase, H (inputBase + big + 8), H big] (full := true),
@@ -697,6 +715,25 @@ def cmpGen (pc : Nat) : Gen Input := do
   let v : Nat ← do if (← below 3) == 0 then pure 0 else pure (1 + (← below 255))
   return memInput pc s!"n={n} a={hex (H a)} b={hex (H b)} diff {v} at {d} seed={seed}" n
     (copyWith seed b a n d (BitVec.ofNat 8 v)) [H a, H b, H n]
+
+/-- Inputs the pre must exclude: pointer argument `k` (`1` or `2`; `r3` is the length)
+in the stack scratch (`OffScratch`), at depth 1 (`r10 = calleeFrame 4096`), the other
+pointer in the heap: `r10 - 16` (where the example program's `memcmp` spills `r1`),
+`r10 - 4` (the harness's own result slot), the frame's first byte, a range across the top
+of the caller's frame into the callee's, and the frame above the callee's. `mid` is the
+middle argument when `k = 1` has no partner (`memset`'s fill byte), or `none`. -/
+def scratchInputs (pc : Nat) (ks : List Nat) (mid : Option Nat := none) : List Input :=
+  let spots : List (String × Nat × Nat) :=
+    [("r10 - 16", calleeFrame 4080, 8), ("r10 - 16", calleeFrame 4080, 16),
+     ("r10 - 16", calleeFrame 4080, 1), ("r10 - 4", calleeFrame 4092, 4),
+     ("r10 - 4096", calleeFrame 0, 9), ("caller top .. r10 - 4092", calleeFrame 0 - 4, 8),
+     ("r10 + 8 (frame above)", calleeFrame 4104, 8)]
+  ks.flatMap fun k => spots.map fun (l, a, n) =>
+    let other := heapBase + 64
+    let args := match mid with
+      | some c => [H a, H c, H n]
+      | none => if k == 1 then [H a, H other, H n] else [H other, H a, H n]
+    memInput pc s!"r{k} at {l}, n={n}" n (copyWith 13 other a n 0 0) args
 
 def memSys (s : State) : Nat := memOpCost (s.regs 3).toNat
 
@@ -738,7 +775,8 @@ def targets : List Target :=
       fixed := copyFixed (entryOf "memcpy") fun n =>
         if n ≤ 2 then [("dst = src heap+5", heapBase + 5, heapBase + 5),
           ("dst = src stack0+1", stackBase + 1, stackBase + 1)] else [],
-      gen := copyGen (entryOf "memcpy"), draws := 500, tight := .exact, sysCost := memSys },
+      gen := copyGen (entryOf "memcpy"), draws := 500, tight := .exact, sysCost := memSys,
+      excluded := scratchInputs (entryOf "memcpy") [1, 2] },
     { target! "memmove" memmoveSpec with
       fixed := copyFixed (entryOf "memmove") fun n => [("dst = src", heapBase + 5, heapBase + 5),
         ("dst = src + 1 (backward)", heapBase + 6, heapBase + 5),
@@ -746,16 +784,19 @@ def targets : List Target :=
         ("dst = src + 7 (backward)", inputBase + 7, inputBase),
         ("dst = src - n + 1 (forward)", heapBase + 1024, heapBase + 1023 + n)].filter
           fun (_, d, s) => fits d n && fits s n,
-      gen := copyGen (entryOf "memmove"), draws := 500, tight := .perLen, sysCost := memSys },
+      gen := copyGen (entryOf "memmove"), draws := 500, tight := .perLen, sysCost := memSys,
+      excluded := scratchInputs (entryOf "memmove") [1, 2] },
     { target! "memset" memsetSpec with
       fixed := memsetFixed (entryOf "memset"), gen := memsetGen (entryOf "memset"), draws := 500,
-      tight := .exact, sysCost := memSys },
+      tight := .exact, sysCost := memSys, excluded := scratchInputs (entryOf "memset") [1] (some 7) },
     { target! "memcmp" memcmpSpec with
       fixed := cmpFixed (entryOf "memcmp"), gen := cmpGen (entryOf "memcmp"), draws := 500,
-      tight := .perLen, loops := true, sysCost := memSys },
+      tight := .perLen, loops := true, sysCost := memSys,
+      excluded := scratchInputs (entryOf "memcmp") [1, 2] },
     { target! "bcmp" bcmpSpec memcmpSpec with
       fixed := cmpFixed (entryOf "bcmp"), gen := cmpGen (entryOf "bcmp"), draws := 500,
-      tight := .perLen, loops := true, sysCost := memSys } ]
+      tight := .perLen, loops := true, sysCost := memSys,
+      excluded := scratchInputs (entryOf "bcmp") [1, 2] } ]
 
 /-- `t` run on the copy of its builtin at slot `e` of another program `p` (a program built
 against this crate, `xtask verify-so --lean`): the same spec and inputs, each entry state
@@ -767,6 +808,7 @@ def retarget (t : Target) (p : Program) (e : Nat) : Target :=
     entry := e
     harness := false
     fixed := t.fixed.map mv
+    excluded := t.excluded.map mv
     gen := Functor.map mv t.gen }
 
 /-- The programs `--program` knows besides the harness. -/
@@ -799,13 +841,13 @@ def runOne (t : Target) (i : Input) (random full : Bool) : Outcome :=
     let o : Outcome := { used, bound }
     if !(@decide _ (t.decPost s s')) then
       { o with err := some s!"post fails, r0 = {hex (s'.regs 0)}" }
-    else if used > bound then { o with err := some s!"{used} CUs > bound {bound}" }
+    else if t.harness && used > bound then { o with err := some s!"{used} CUs > bound {bound}" }
     else if !(decide (AbiRest s s')) then
       { o with err := some "frames/pc/r6..r10/regions/return data not restored" }
     else if !(@memScan (t.spec.writes s) (t.decWrites s) s s'
         (if full then scanRanges s else nearRanges s)) then
       { o with err := some "memory changed outside writes and the stack scratch" }
-    else if t.tight == .exact && used != bound then
+    else if t.harness && t.tight == .exact && used != bound then
       { o with err := some s!"{used} CUs, not exactly the bound {bound}" }
     else o
   | .fault f => { err := some s!"fault {repr f}" }
@@ -853,38 +895,52 @@ def check (t : Target) (n : Nat) (g : Rng) (maxFails : Nat := 10) : IO (Nat × R
       if fails < maxFails then say s!"{i.label}: {m}"
       fails := fails + 1
   bad := bad + fails
-  -- longest path
+  -- inputs the pre must exclude
+  let mut excl := 0
+  for i in t.excluded do
+    if !(decide (CallEntry t.prog i.s)) || i.s.pc != t.entry then
+      say s!"{i.label}: not a call entry at the builtin's entry"; bad := bad + 1
+    else if @decide _ (t.decPre i.s) then
+      say s!"{i.label}: the pre admits a pointer into the stack scratch"; bad := bad + 1
+    else excl := excl + 1
+  -- the CU bound is the harness build's: another program's copy is checked against the
+  -- semantics only (pre, post, footprint, ABI)
   let mut lp := ""
-  if t.loops then
-    match longestPath t.prog t.entry 0 with
-    | .error e => lp := s!"no longest path ({e})"
-    | .ok l => say s!"expected a loop, but the longest path is {l}"; bad := bad + 1
-  else
-    for (sc, b) in sysSeen.toList do
-      match longestPath t.prog t.entry sc with
-      | .error e => say s!"longest path: {e}"; bad := bad + 1
-      | .ok l =>
-        unless b ≤ l do say s!"cuBound {b} > longest path {l} (syscall cost {sc})"; bad := bad + 1
-        if sysSeen.size == 1 then lp := s!"longest path {l}"
-    if sysSeen.size > 1 then lp := s!"bound ≤ longest path at {sysSeen.size} syscall costs"
-  -- the bound is reached
-  let tight ← match t.tight with
-    | .const | .exact =>
-      if reached then pure (if t.tight == .exact then "every run exactly cuBound" else "cuBound reached")
-      else do
-        say s!"no input uses exactly cuBound (max {maxCu})"; bad := bad + 1; pure "cuBound not reached"
-    | .perLen => do
-      let miss := perLen.toList.filter fun (_, (b, u)) => u != b
-      for (len, (b, u)) in miss.take (if !t.harness then miss.length else 5) do
-        say s!"n = {len}: no input uses cuBound {b} (max {u}){if !t.harness then " (not a failure here)" else ""}"
-      if t.harness then bad := bad + miss.length
-      pure s!"cuBound reached at {perLen.size - miss.length}/{perLen.size} lengths"
+  let mut tight := "CU not checked (another build)"
+  if t.harness then
+    -- longest path
+    if t.loops then
+      match longestPath t.prog t.entry 0 with
+      | .error e => lp := s!"no longest path ({e})"
+      | .ok l => say s!"expected a loop, but the longest path is {l}"; bad := bad + 1
+    else
+      for (sc, b) in sysSeen.toList do
+        match longestPath t.prog t.entry sc with
+        | .error e => say s!"longest path: {e}"; bad := bad + 1
+        | .ok l =>
+          unless b ≤ l do say s!"cuBound {b} > longest path {l} (syscall cost {sc})"; bad := bad + 1
+          if sysSeen.size == 1 then lp := s!"longest path {l}"
+      if sysSeen.size > 1 then lp := s!"bound ≤ longest path at {sysSeen.size} syscall costs"
+    -- the bound is reached
+    tight ← match t.tight with
+      | .const | .exact =>
+        if reached then pure (if t.tight == .exact then "every run exactly cuBound" else "cuBound reached")
+        else do
+          say s!"no input uses exactly cuBound (max {maxCu})"; bad := bad + 1; pure "cuBound not reached"
+      | .perLen => do
+        let miss := perLen.toList.filter fun (_, (b, u)) => u != b
+        for (len, (b, u)) in miss.take 5 do say s!"n = {len}: no input uses cuBound {b} (max {u})"
+        bad := bad + miss.length
+        pure s!"cuBound reached at {perLen.size - miss.length}/{perLen.size} lengths"
   let bounds := perLen.toList.map (·.2.1)
   let bmax := bounds.foldl max 0
-  let bstr := if bounds.all (· == bmax) then s!"cuBound {bmax}" else s!"cuBound ≤ {bmax}"
+  let bstr := if !t.harness then s!"harness cuBound ≤ {bmax}"
+    else if bounds.all (· == bmax) then s!"cuBound {bmax}" else s!"cuBound ≤ {bmax}"
   let rej := if rejected > 0 then s!" ({rejected} draws rejected by pre)" else ""
+  let ex := if t.excluded.isEmpty then "" else s!", {excl}/{t.excluded.length} scratch inputs excluded by pre"
   let scans := s!"full memory scan on {fullScans}"
-  IO.println s!"{t.name}: {runs} runs{rej}, {fails} failures, max CU {maxCu} at {wit}, {bstr}, {tight}, {lp}, {scans} ({(← IO.monoMsNow) - t0} ms)"
+  let lps := if lp.isEmpty then "" else s!", {lp}"
+  IO.println s!"{t.name}: {runs} runs{rej}{ex}, {fails} failures, max CU {maxCu} at {wit}, {bstr}, {tight}{lps}, {scans} ({(← IO.monoMsNow) - t0} ms)"
   return (bad, g')
 
 end SpecCheck

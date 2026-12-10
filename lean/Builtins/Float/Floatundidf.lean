@@ -56,7 +56,7 @@ open Sbpf Ieee754.Binary64
 
 /-- `floatundidfSpec` is not vacuous: a real call entry meets its `pre` and bound (proved). -/
 theorem floatundidfSpec_feasible : floatundidfSpec.Feasible Generated.program floatundidfEntry :=
-  feasible_of_entryState (cu := 1000) trivial (by decide)
+  feasible_of_entryState (cu := 1000) (callEntry_frameOk (entryState_callEntry Generated.program _ _)) (by decide)
 
 /-- The bytecode computes its transcription: `0` on `0`, else `undidfCore`
 (`Builtins/Float/FloatundidfMath.lean`). -/
@@ -113,8 +113,9 @@ def floatundidfPostPlusOne (s s' : State) : Prop := s'.regs 0 = ofNat64 (s.regs 
 theorem floatundidf_not_wrong_post :
     ¬ Correct Generated.program floatundidfEntry
       { floatundidfSem with post := floatundidfPostPlusOne } :=
+  have hp : floatundidfSpec.pre floatundidfWitness := (callEntry_frameOk (argState_callEntry Generated.program _ _ _ _ _ _))
   Correct.refute_post (sp := floatundidfSpec) floatundidf_verified.sat floatundidf_verified.cuIndep floatundidfWitness
-    (fun _ => trivial) (fun _ => trivial) rfl (argState_frames _ _ _ _ _ _) fun _ s' h h' => by
+    (fun _ => hp) (fun _ => hp) rfl (argState_frames _ _ _ _ _ _) fun _ s' h h' => by
       simp only [floatundidfSpec, floatundidfPostPlusOne] at h h'
       rw [h] at h'
       simp at h'
@@ -122,7 +123,7 @@ theorem floatundidf_not_wrong_post :
 /-- The nonzero path takes exactly 58 CUs, so the bound 57 fails. -/
 theorem floatundidf_not_cu57 :
     ¬ Satisfies Generated.program floatundidfEntry { floatundidfSpec with cuBound := fun _ => 57 } :=
-  floatundidf_cu_exact.refute_cu floatundidfWitness trivial (show 58 ≤ 58 from Nat.le_refl _) rfl
+  floatundidf_cu_exact.refute_cu floatundidfWitness (callEntry_frameOk (argState_callEntry Generated.program _ _ _ _ _ _)) (show 58 ≤ 58 from Nat.le_refl _) rfl
     (argState_frames _ _ _ _ _ _) (by decide) (by decide)
     (fun _ h => h.2 (by decide)) (by decide)
 

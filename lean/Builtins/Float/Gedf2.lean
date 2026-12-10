@@ -56,7 +56,7 @@ open Sbpf Ieee754.Binary64
 
 /-- `gedf2Spec` is not vacuous: a real call entry meets its `pre` and bound (proved). -/
 theorem gedf2Spec_feasible : gedf2Spec.Feasible Generated.program gedf2Entry :=
-  feasible_of_entryState (cu := 1000) trivial (by decide)
+  feasible_of_entryState (cu := 1000) (callEntry_frameOk (entryState_callEntry Generated.program _ _)) (by decide)
 
 /-- Layer 1: the bytecode's result is the transcription `cmpGtGe` of its inputs. -/
 def gedf2ImplSpec : Spec :=
@@ -109,15 +109,16 @@ def gedf2PostPlusOne (s s' : State) : Prop :=
 
 theorem gedf2_not_wrong_post :
     ¬ Correct Generated.program gedf2Entry { gedf2Sem with post := gedf2PostPlusOne } :=
+  have hp : gedf2Sem.pre gedf2Witness := (callEntry_frameOk (argState_callEntry Generated.program _ _ _ _ _ _))
   Correct.refute_post (sem := gedf2Sem) gedf2_impl (fun _ _ => rfl) gedf2Witness
-    (fun _ => trivial) (fun _ => trivial) rfl (argState_frames _ _ _ _ _ _) fun _ s' h h' => by
+    (fun _ => hp) (fun _ => hp) rfl (argState_frames _ _ _ _ _ _) fun _ s' h h' => by
       simp only [gedf2ImplSpec, gedf2PostPlusOne] at h h'
       rw [h] at h'
       simp at h'
 
 theorem gedf2_not_cu21 :
     ¬ Satisfies Generated.program gedf2Entry { gedf2Spec with cuBound := fun _ => 21 } :=
-  gedf2_cu_worst.refute_cu gedf2Witness trivial ⟨rfl, rfl, Nat.le_refl _⟩ rfl
+  gedf2_cu_worst.refute_cu gedf2Witness (callEntry_frameOk (argState_callEntry Generated.program _ _ _ _ _ _)) ⟨rfl, rfl, Nat.le_refl _⟩ rfl
     (argState_frames _ _ _ _ _ _) (by decide) (by decide) (fun _ h => h) (by decide)
 
 end Builtins.Float
