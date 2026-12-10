@@ -115,6 +115,10 @@ jobs:
         run: cd lean && lake exe ieee-check
       - name: Builtin bytecode vs specs (pre, post, footprint, CU bounds)
         run: cd lean && lake exe spec-check
+      # Another program's copy of memcmp/bcmp (lean/Builtins/Example) against the same
+      # semantics (its proof is built by `make lean`).
+      - name: Second build's memcmp/bcmp vs the same specs (pre, post, footprint)
+        run: cd lean && lake exe spec-check --only memcmp,bcmp --program example:123
       # The committed lean/specs.txt must be what these specs give (the CU gate's
       # spec-diff compares it with the base).
       - name: Spec fingerprints are fresh
