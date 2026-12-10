@@ -55,6 +55,16 @@ Sbpf.Test.Vcgen Sbpf.Test.Vcgen.callee_by_name
 Sbpf.Test.Vcgen Sbpf.Test.Vcgen.mul5_ok
 Sbpf.Symbolic Sbpf.and_mask_eq_setWidth
 
+# build-independent specs (SemSpec, Correct) and the uniform preconditions.
+Builtins.Correct Sbpf.Spec.sem_withBound
+Builtins.Correct Sbpf.Verified.correct
+Builtins.Correct Sbpf.Correct.sat
+Builtins.Correct Sbpf.Correct.refute
+Builtins.Correct Sbpf.Correct.refute_post
+Builtins.Correct Sbpf.callEntry_frameOk
+Builtins.Correct Sbpf.offScratch_not_scratch
+Builtins.Correct Sbpf.offScratch_of_caller
+
 # the first shipped builtins, against the extracted bytecode.
 Builtins.Multi3 Builtins.multi3_verified
 Builtins.Float.Negdf2 Builtins.Float.negdf2_verified
