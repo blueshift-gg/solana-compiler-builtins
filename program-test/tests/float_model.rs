@@ -121,6 +121,7 @@ mod adddf3;
 #[allow(clippy::all, dead_code, unexpected_cfgs)]
 #[path = "../../src/float/addsf3.rs"]
 mod addsf3;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
 #[path = "../../src/float/cbrt.rs"]
 mod cbrt;
 #[allow(clippy::all, dead_code, unexpected_cfgs)]
