@@ -20,3 +20,5 @@ program-test/fingerprint.txt
 lean/.lake
 lean/CheckAxioms.lean
 lean/ProveSo
+# Lean build pieces packed for the CI caches (scripts/lean-ci.py)
+/lean-ci-cache
