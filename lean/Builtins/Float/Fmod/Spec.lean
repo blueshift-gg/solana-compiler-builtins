@@ -1,15 +1,13 @@
 import Sbpf.Triple
-import Builtins.Generated.Program
-import Builtins.Generated.Entries
 import Ieee754.Binary64.Fmod
 import Ieee754.Binary64.MinMax
 import Builtins.Correct
 
 /-!
-# `fmod`: entry and spec
+# `fmod`: spec
 
-The entry slot and the spec of `fmod`, in a module of their own (the proof is
-`Builtins/Float/Fmod.lean`), so that `lake exe spec-check` can test the spec against the
+The spec of `fmod`, in a module of its own (the proof is `Builtins/Float/Fmod/General.lean`, the
+entry slot `Builtins/Float/Fmod.lean`), so that `lake exe spec-check` can test the spec against the
 bytecode without building any proof.
 
 The CU bound depends on the operands: the reduction loop runs over the exponent difference
@@ -20,11 +18,6 @@ The CU bound depends on the operands: the reduction loop runs over the exponent 
 namespace Builtins.Float
 
 open Sbpf Ieee754.Binary64
-
-/-- The entry slot of `fmod` in the harness program (`Generated/Entries.lean`). -/
-def fmodEntry : Nat := (Generated.entry "fmod").getD 0
-
-example : (Generated.entry "fmod").isSome = true := by decide
 
 /-- The CUs of the normalization and packing of a nonzero remainder, at most, for the
 exponent `ey` (`y`'s biased exponent less one, `0` for a subnormal `y`): the halving steps

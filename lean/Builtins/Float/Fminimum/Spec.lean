@@ -1,25 +1,18 @@
 import Sbpf.Triple
-import Builtins.Generated.Program
-import Builtins.Generated.Entries
 import Ieee754.Binary64.MinMax
 import Builtins.Correct
 
 /-!
-# `fminimum`: entry and spec
+# `fminimum`: spec
 
-The entry slot and the spec of `fminimum`, in a module of their own (the proof is
-`Builtins/Float/Fminimum.lean`), so that `lake exe spec-check` can test the spec against the bytecode
+The spec of `fminimum`, in a module of its own (the proof is `Builtins/Float/Fminimum/General.lean`,
+the entry slot `Builtins/Float/Fminimum.lean`), so that `lake exe spec-check` can test the spec against the bytecode
 without building any proof.
 -/
 
 namespace Builtins.Float
 
 open Sbpf Ieee754.Binary64
-
-/-- The entry slot of `fminimum` in the harness program (`Generated/Entries.lean`). -/
-def fminimumEntry : Nat := (Generated.entry "fminimum").getD 0
-
-example : (Generated.entry "fminimum").isSome = true := by decide
 
 /-- The spec of `fminimum`: inputs in `r1`, `r2` (any bits), result in `r0`: IEEE 754-2019 `minimum`
 (`Ieee754/Binary64/MinMax.lean`, `-0 < +0`), bit for bit, or any quiet NaN where it is NaN. -/

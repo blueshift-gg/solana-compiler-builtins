@@ -4,7 +4,7 @@ import Builtins.Mem.Common
 # `memmove`: spec
 
 The spec of `memmove`, in a module of its own (the proof is
-`Builtins/Mem/Memmove.lean`), so that `lake exe spec-check` can test the spec against the
+`Builtins/Mem/Memmove/General.lean`), so that `lake exe spec-check` can test the spec against the
 bytecode without building any proof.
 -/
 

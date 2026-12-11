@@ -1,15 +1,13 @@
 import Sbpf.Triple
-import Builtins.Generated.Program
-import Builtins.Generated.Entries
 import Ieee754.Binary64.Powi
 import Builtins.Float.Powidf2.Cost
 import Builtins.Correct
 
 /-!
-# `__powidf2`: entry and spec
+# `__powidf2`: spec
 
-The entry slot and the spec of `__powidf2`, in a module of their own (the proof is
-`Builtins/Float/Powidf2.lean`), so that `lake exe spec-check` can test the spec against the
+The spec of `__powidf2`, in a module of its own (the proof is `Builtins/Float/Powidf2/General.lean`,
+the entry slot `Builtins/Float/Powidf2.lean`), so that `lake exe spec-check` can test the spec against the
 bytecode without building any proof.
 
 ## The CU bound
@@ -24,11 +22,6 @@ loops compute. Every run costs exactly the bound (`Powidf2.powidf2_cu_exact`).
 namespace Builtins.Float
 
 open Sbpf Ieee754.Binary64
-
-/-- The entry slot of `__powidf2` in the harness program (`Generated/Entries.lean`). -/
-def powidf2Entry : Nat := (Generated.entry "powidf2").getD 0
-
-example : (Generated.entry "powidf2").isSome = true := by decide
 
 /-- The spec of `__powidf2`: the base `a` in `r1` (any bits), the exponent `b` in the low
 32 bits of `r2` (an `i32`; the high half is anything: codegen's caller loads it

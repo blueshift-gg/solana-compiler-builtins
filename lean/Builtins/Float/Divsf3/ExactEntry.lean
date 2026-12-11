@@ -17,8 +17,8 @@ set_option linter.unusedSimpArgs false
 set_option maxHeartbeats 1000000
 set_option Elab.async false
 
-theorem dsx_vc_entry : EntryVC Builtins.Generated.program e₀ divsf3ExactSpec (annX e₀) := by
-  simp only [EntryVC, Sbpf.reduceClosedGetD]
+theorem dsx_vc_entry : EntryVC Builtins.Generated.Code.divsf3.prog e₀ divsf3ExactSpec (annX e₀) := by
+  simp only [EntryVC]
   intro s0 hpre _
   simp only [divsf3ExactSpec] at hpre
   divsf_exec_goal [divsf3ExactSpec, annX, DsRem, DsCuEq, DsI18, DsI29, I18, I29]

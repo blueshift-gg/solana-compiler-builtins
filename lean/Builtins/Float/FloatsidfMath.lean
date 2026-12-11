@@ -54,7 +54,7 @@ theorem sidfImpl_eq (x : BitVec 64) : sidfImpl x = ofInt32 (x.setWidth 32) := by
     have hs : (i.signExtend 64).slt 0#64 = true := by
       rw [BitVec.slt_iff_toInt_lt, hyI, hiI]; simp; omega
     have hI : i.toInt < 0 := by rw [hiI]; split <;> omega
-    rw [if_pos hs, decide_eq_true hI]
+    rw [ite_eq_left hs, decide_eq_true hI]
     have hm : i.msb = true := by rw [hmsb]; exact decide_eq_true (by omega)
     rw [hm] at hyN
     simp only [ite_true] at hyN
@@ -72,7 +72,7 @@ theorem sidfImpl_eq (x : BitVec 64) : sidfImpl x = ofInt32 (x.setWidth 32) := by
       apply BitVec.eq_of_toNat_eq
       rw [hyN, hz, ← hiN]
     have habs : i.toInt.natAbs = i.toNat := by rw [hiI]; split <;> omega
-    rw [if_neg hs, decide_eq_false hI, habs, ← hyz]
+    rw [ite_eq_right hs, decide_eq_false hI, habs, ← hyz]
     have hb : (if 0xffff#64 < i.signExtend 64 then u32S8 true (i.signExtend 64) 0x41d
         else u32S8 true (i.signExtend 64 <<< 16) 0x40d) = u32Bits true (i.signExtend 64) 0x41d := rfl
     rw [hb]

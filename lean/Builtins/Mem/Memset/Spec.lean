@@ -4,7 +4,7 @@ import Builtins.Mem.Common
 # `memset`: spec
 
 The spec of `memset`, in a module of its own (the proof is
-`Builtins/Mem/Memset.lean`), so that `lake exe spec-check` can test the spec against the
+`Builtins/Mem/Memset/General.lean`), so that `lake exe spec-check` can test the spec against the
 bytecode without building any proof.
 -/
 

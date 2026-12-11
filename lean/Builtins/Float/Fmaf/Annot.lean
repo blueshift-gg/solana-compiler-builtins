@@ -1,18 +1,18 @@
 import Sbpf.VcgenTac
 import Sbpf.VcSplit
-import Builtins.Generated.Program
-import Builtins.Generated.Entries
 import Builtins.Float.Fmaf.Spec
 import Builtins.Float.Fmaf.Impl
-import Builtins.Float.Muldf3.Annot
+import Builtins.Float.Muldf3.Simp
+import Builtins.Generated.Code.Fmaf
+import Builtins.Contains
 
 /-!
 # `fmaf`, layer 1: the spec and the annotation
 
-`fmafImplSpec` says that the bytecode of `fmaf` (entry `e`, the slot
-`Generated/Entries.lean` records) returns `fmafImpl a b c` (`Builtins/Float/Fmaf/Impl.lean`)
+`fmafImplSpec` says that the bytecode of `fmaf` (`Builtins.Generated.Code.fmaf`, from slot
+`e = 0` of `Code.fmaf.prog`) returns `fmafImpl a b c` (`Builtins/Float/Fmaf/Impl.lean`)
 for `a = r1`, `b = r2`, `c = r3` in `r0`, writing no memory outside its frame, within 165
-CUs. `fmaf_impl` (`Builtins/Float/Fmaf/Layer1.lean`) proves it with `vcgen_sound_split`, one
+CUs. `fmaf_impl_local` (`Builtins/Float/Fmaf/Layer1.lean`) proves it with `vcgen_sound_split`, one
 theorem per obligation.
 
 **Bytecode** (slots relative to `e`; 220 instructions in 230 slots, loop-free: the jumps
@@ -42,9 +42,12 @@ namespace Builtins.Float.Fmaf
 
 open Sbpf
 
-/-- The entry slot of `fmaf`, short for the obligations' statements (a notation, so that
-`reduceClosedGetD` sees the `getD`). -/
-scoped notation "e₀" => Option.getD (Builtins.Generated.entry "fmaf") 0
+/-- The entry slot of `fmaf` in its own code (`Generated.Code.fmaf.prog`), short for the
+obligations' statements. -/
+scoped notation "e₀" => (0 : Nat)
+
+/-- The code of `fmaf` is a leaf: it stays in its slots and calls nothing. -/
+theorem fmaf_leaf : Builtins.Generated.Code.fmaf.LeafOk := by leaf_ok
 
 /-- Layer 1: `r0 = fmafImpl r1 r2 r3`, no stores outside the frame, at most 165 CUs. -/
 def fmafImplSpec : Spec :=
@@ -85,7 +88,7 @@ def I195 (s0 s : State) : Prop :=
     (s.regs 8) = res s0
 
 /-- Nine cut points (see the module doc); the variants are the longest paths to the exit. -/
-def fmafAnnot (e : Nat) : Annot Builtins.Generated.program where
+def fmafAnnot (e : Nat) : Annot Builtins.Generated.Code.fmaf.prog where
   cuts := [e + 36, e + 61, e + 82, e + 86, e + 109, e + 117, e + 152, e + 195, e + 230]
   inv j :=
     if j = e + 36 then some I36 else if j = e + 61 then some I61
@@ -110,7 +113,7 @@ macro "fmaf_inv" h:ident I:ident : tactic => `(tactic|
 
 theorem fmaf_slt_zero_self : (0#64).slt 0#64 = false := by decide
 
-/-- After `mul_exec` (run without unfolding the transcription, which keeps the symbolic
+/-- After `muldf3_exec` (run without unfolding the transcription, which keeps the symbolic
 execution small; then `clear` the invariant hypothesis): split the paths, unfold the
 transcription's stages `defs` on each and split their `if`s, and close each goal: the two
 sides are the same term (`rfl`), or a branch the transcription took contradicts the
@@ -126,7 +129,7 @@ macro_rules
       all_goals vcgen_canon
       all_goals (try simp only [$args,*])
       all_goals (repeat' split)
-      all_goals (try mul_exec [])
+      all_goals (try muldf3_exec [])
       all_goals (try simp only [BitVec.or_zero, ite_true, ite_false,
         Muldf3.muldf3UnfoldShiftLit, Muldf3.muldf3UnfoldShiftLitR, BitVec.reduceHShiftLeft,
         BitVec.reduceHShiftRight, BitVec.reduceAdd, BitVec.reduceSub, BitVec.reduceXOr,

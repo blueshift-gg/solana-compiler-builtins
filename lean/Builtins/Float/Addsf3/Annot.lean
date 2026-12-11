@@ -2,12 +2,14 @@ import Builtins.Float.Addsf3.Impl
 import Sbpf.VcgenTac
 import Sbpf.VcSplit
 import Builtins.Udivmod128
+import Builtins.Generated.Code.Addsf3
+import Builtins.Contains
 
 /-!
 # `__addsf3`: the annotation for `addsf_impl`
 
 `addsf_impl` (`Builtins/Float/Addsf3/Layer1.lean`) proves that the shipped bytecode of
-`__addsf3` (entry slot `e = Generated.entry "addsf3"`, 87 CUs on its longest path, which
+`__addsf3` (`Builtins.Generated.Code.addsf3`, from slot `e = 0` of its local program, 87 CUs on its longest path, which
 an input takes: `Addsf3/Worst.lean`) computes the transcription `addsfImpl`
 (`Builtins/Float/Addsf3/Impl.lean`). This file has the annotation `addsf_ann` (cut
 points, invariants, variants) and the tactic that closes the obligations. Slots are
@@ -70,7 +72,7 @@ def addsf_I131 (s0 s : State) : Prop :=
   addsfImpl (s0.regs 1) (s0.regs 2) = addsfExit (s.regs 1) (s.regs 2) (s.regs 3)
 
 /-- The annotation. -/
-def addsf_ann (e : Nat) : Annot Builtins.Generated.program where
+def addsf_ann (e : Nat) : Annot Builtins.Generated.Code.addsf3.prog where
   cuts := [e + 14, e + 26, e + 37, e + 60, e + 104, e + 116, e + 131, e + 165]
   inv := fun j =>
     if j = e + 14 then some addsf_I14 else if j = e + 26 then some addsf_I26
@@ -118,14 +120,19 @@ scoped macro "addsf_use_inv" : tactic => `(tactic| (
   addsf_clear_impl))
 
 /-- `vc_run` with this file's annotation and invariants, keeping shift amounts in the form
-`n.toNat % 64` (the `toNat` lemmas that would push them into `Nat` arithmetic left out). -/
+`n.toNat % 64` (the `toNat` lemmas that would push them into `Nat` arithmetic left out).
+`vc_run` passes the lemmas to a `simp only` before its `simp`; each left-out lemma is added
+before it is erased so that the `simp only` (which does not have it) does not warn: the
+pair is a no-op there, and an erasure in the `simp`. -/
 scoped syntax "addsf_run" : tactic
 
 macro_rules
   | `(tactic| addsf_run) => `(tactic| vc_run [addsfImplSpec, addsf_ann, addsf_I14, addsf_I26,
-      addsf_I37, addsf_I60, addsf_I104, addsf_I116, addsf_I131, -Sbpf.toNat_add',
-      -Sbpf.toNat_sub', -Sbpf.toNat_mul', -BitVec.toNat_shiftLeft, -BitVec.toNat_ushiftRight,
-      -BitVec.toNat_and, -BitVec.toNat_neg])
+      addsf_I37, addsf_I60, addsf_I104, addsf_I116, addsf_I131,
+      Sbpf.toNat_add', Sbpf.toNat_sub', Sbpf.toNat_mul', BitVec.toNat_shiftLeft,
+      BitVec.toNat_ushiftRight, BitVec.toNat_and, BitVec.toNat_neg,
+      -Sbpf.toNat_add', -Sbpf.toNat_sub', -Sbpf.toNat_mul', -BitVec.toNat_shiftLeft,
+      -BitVec.toNat_ushiftRight, -BitVec.toNat_and, -BitVec.toNat_neg])
 
 /-- After `addsf_run`: split the paths; a goal about the result (`addsfImpl a b` against the
 next invariant's stage, or against `r0` at an `exit`) goes through `addsf_use_inv`, unfolds
@@ -160,7 +167,10 @@ macro_rules
              | (intros; first | (exfalso; bv_omega) | bv_omega)
              | (simp_all; done))))
 
-/-- The entry slot. -/
-scoped notation "e₀" => Option.getD (Builtins.Generated.entry "addsf3") 0
+/-- The entry slot: the code alone, from slot 0 (`Code.addsf3.prog`). -/
+scoped notation "e₀" => (0 : Nat)
+
+/-- The code of `__addsf3` is a leaf: it stays in its slots and calls nothing. -/
+theorem addsf3_leaf : Builtins.Generated.Code.addsf3.LeafOk := by leaf_ok
 
 end Builtins.Float.Addsf3

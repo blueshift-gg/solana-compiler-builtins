@@ -71,8 +71,8 @@ theorem toInt64Sat_eq (x : BitVec 64) :
     · cases s <;> simp [h1, h2]
   · by_cases h3 : E = 0
     · by_cases h2 : f = 0
-      · cases s <;> simp [h1, h2, h3]
-      · simp only [h1, h3, h2, ite_false, Bool.false_eq_true]
+      · cases s <;> simp [h2, h3]
+      · simp only [h3, h2, ite_false]
         exact sat_of_trunc s _
     · simp only [h1, h3, ite_false, Bool.false_eq_true]
       exact sat_of_trunc s _
@@ -93,8 +93,8 @@ theorem sshiftRight63 (x : BitVec 64) :
   rw [hb, hm, show decide (64 ≤ i) = false from decide_eq_false (by omega), Bool.not_false,
     Bool.true_and]
   by_cases h : 2 ^ 63 ≤ x.toNat
-  · rw [if_pos h, BitVec.getLsbD_allOnes]; simp [h, hi]
-  · rw [if_neg h]; simp [h]
+  · rw [ite_eq_left h, BitVec.getLsbD_allOnes]; simp [h, hi]
+  · rw [ite_eq_right h]; simp [h]
 
 /-- The conversion shift of `fixImpl` (`conv_toNat`) on `|x|` in `[1, 2^63)`: below `2^63`. -/
 theorem conv_lt (p : BitVec 64) (h1 : 4607182418800017408 ≤ p.toNat)

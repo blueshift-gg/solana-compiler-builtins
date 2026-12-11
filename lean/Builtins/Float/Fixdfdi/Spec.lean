@@ -1,25 +1,18 @@
 import Sbpf.Triple
-import Builtins.Generated.Program
-import Builtins.Generated.Entries
 import Ieee754.Binary64.IntConv
 import Builtins.Correct
 
 /-!
-# `__fixdfdi`: entry and spec
+# `__fixdfdi`: spec
 
-The entry slot and the spec of `__fixdfdi`, in a module of their own (the proof is
-`Builtins/Float/Fixdfdi.lean`), so that `lake exe spec-check` can test the spec against the
+The spec of `__fixdfdi`, in a module of its own (the proof is
+`Builtins/Float/Fixdfdi/General.lean`, the entry slot `Builtins/Float/Fixdfdi.lean`), so that `lake exe spec-check` can test the spec against the
 bytecode without building any proof.
 -/
 
 namespace Builtins.Float
 
 open Sbpf Ieee754.Binary64
-
-/-- The entry slot of `__fixdfdi` in the harness program (`Generated/Entries.lean`). -/
-def fixdfdiEntry : Nat := (Generated.entry "fixdfdi").getD 0
-
-example : (Generated.entry "fixdfdi").isSome = true := by decide
 
 /-- The spec of `__fixdfdi`: the f64 in `r1` (any bits), the i64 result in `r0`. -/
 def fixdfdiSpec : Spec where

@@ -1,26 +1,19 @@
 import Sbpf.Triple
-import Builtins.Generated.Program
-import Builtins.Generated.Entries
 import Ieee754.Binary32
 import Builtins.Float.CmpSfSpec
 import Builtins.Correct
 
 /-!
-# `__gtsf2`: entry and spec
+# `__gtsf2`: spec
 
-The entry slot and the spec of `__gtsf2`, in a module of their own (the proof is
-`Builtins/Float/Gtsf2.lean`), so that `lake exe spec-check` can test the spec against the
+The spec of `__gtsf2`, in a module of its own (the proof is
+`Builtins/Float/Gtsf2/General.lean`, the entry slot `Builtins/Float/Gtsf2.lean`), so that `lake exe spec-check` can test the spec against the
 bytecode without building any proof.
 -/
 
 namespace Builtins.Float
 
 open Sbpf Ieee754
-
-/-- The entry slot of `__gtsf2` in the harness program (`Generated/Entries.lean`). -/
-def gtsf2Entry : Nat := (Generated.entry "gtsf2").getD 0
-
-example : (Generated.entry "gtsf2").isSome = true := by decide
 
 /-- The spec of `__gtsf2`: the f32 inputs in the low halves of `r1`, `r2` (`f32Arg`; the
 high halves may hold anything), result in `r0`. `r0` is `-1`, `0` or `1`, and `> 0` (as a signed integer) exactly when `a > b` (`Binary32.gt`, false on a NaN operand), so the `i32` of its low half answers the same. -/

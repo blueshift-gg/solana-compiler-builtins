@@ -62,7 +62,7 @@ def X212 (s0 s : State) : Prop := I212 s0 s ∧ CuEq s0 s (XR212 s0 s)
 def X231 (s0 s : State) : Prop := I231 s0 s ∧ CuEq s0 s (XR231 s0 s)
 
 /-- The cut points of `ann`, `e + 250` (after the last `goto`, invariant `False`) included. -/
-def annX (e : Nat) : Annot Builtins.Generated.program where
+def annX (e : Nat) : Annot Builtins.Generated.Code.divdf3.prog where
   cuts := [e + 50, e + 105, e + 113, e + 160, e + 168, e + 203, e + 212, e + 231, e + 250]
   inv := fun j =>
     if j = e + 50 then some X50 else if j = e + 105 then some X105

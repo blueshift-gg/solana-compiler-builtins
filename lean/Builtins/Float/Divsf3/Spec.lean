@@ -1,26 +1,19 @@
 import Sbpf.Triple
-import Builtins.Generated.Program
-import Builtins.Generated.Entries
 import Ieee754.Binary32
 import Builtins.Float.CmpSfSpec
 import Builtins.Correct
 
 /-!
-# `__divsf3`: entry and spec
+# `__divsf3`: spec
 
-The entry slot and the spec of `__divsf3`, in a module of their own (the proof is
-`Builtins/Float/Divsf3.lean`), so that `lake exe spec-check` can test the spec against the
+The spec of `__divsf3`, in a module of its own (the proof is `Builtins/Float/Divsf3/General.lean`,
+the entry slot `Builtins/Float/Divsf3.lean`), so that `lake exe spec-check` can test the spec against the
 bytecode without building any proof.
 -/
 
 namespace Builtins.Float
 
 open Sbpf Ieee754
-
-/-- The entry slot of `__divsf3` in the harness program (`Generated/Entries.lean`). -/
-def divsf3Entry : Nat := (Generated.entry "divsf3").getD 0
-
-example : (Generated.entry "divsf3").isSome = true := by decide
 
 /-- The spec of `__divsf3` (f32 `a / b`): the f32 inputs in the low halves of `r1`, `r2`
 (`f32Arg`; the high halves may hold anything), the binary32 result in `r0`, zero-extended

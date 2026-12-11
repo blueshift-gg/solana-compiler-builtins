@@ -20,7 +20,7 @@ set_option maxHeartbeats 1000000
 set_option Elab.async false
 
 -- entry: the early returns, or `e + 50`
-theorem vc_entry : EntryVC Builtins.Generated.program e₀ divdf3ImplSpec (ann e₀) := by
+theorem vc_entry : EntryVC Builtins.Generated.Code.divdf3.prog e₀ divdf3ImplSpec (ann e₀) := by
   dv_run_entry [divdf3ImplSpec, ann, I50, Keep]
   all_goals try v_close
   all_goals simp_all [divdf3Impl, specialCase, sign, infRep, signBit, absMask, quietBit, qnanRep,
@@ -28,19 +28,19 @@ theorem vc_entry : EntryVC Builtins.Generated.program e₀ divdf3ImplSpec (ann e
   all_goals v_close
 
 -- cut point e + 50: `a`'s exponent field, then `e + 113` (normal) or `e + 105` (subnormal)
-theorem vc_50 : CutVC Builtins.Generated.program e₀ divdf3ImplSpec (ann e₀) (e₀ + 50) := by
+theorem vc_50 : CutVC Builtins.Generated.Code.divdf3.prog e₀ divdf3ImplSpec (ann e₀) (e₀ + 50) := by
   dv_run [divdf3ImplSpec, ann, I50, I105, I113, Keep]
   all_goals try v_close
   norm_close (s0.regs 1)
 
 -- cut point e + 105: `a` subnormal, after its `clz64`
-theorem vc_105 : CutVC Builtins.Generated.program e₀ divdf3ImplSpec (ann e₀) (e₀ + 105) := by
+theorem vc_105 : CutVC Builtins.Generated.Code.divdf3.prog e₀ divdf3ImplSpec (ann e₀) (e₀ + 105) := by
   dv_run [divdf3ImplSpec, ann, I105, I113, Keep]
   all_goals try v_close
   sub_close (s0.regs 1)
 
 -- cut point e + 113: `b`'s exponent field, then `e + 168` (normal) or `e + 160` (subnormal)
-theorem vc_113 : CutVC Builtins.Generated.program e₀ divdf3ImplSpec (ann e₀) (e₀ + 113) := by
+theorem vc_113 : CutVC Builtins.Generated.Code.divdf3.prog e₀ divdf3ImplSpec (ann e₀) (e₀ + 113) := by
   vc_goal [divdf3ImplSpec, ann]
   vcgen_exec [divdf3ImplSpec, ann, I113, I160, I168, Keep]
   all_goals vsplit
@@ -54,7 +54,7 @@ theorem vc_113 : CutVC Builtins.Generated.program e₀ divdf3ImplSpec (ann e₀)
   norm_close (s0.regs 2)
 
 -- cut point e + 160: `b` subnormal, after its `clz64`
-theorem vc_160 : CutVC Builtins.Generated.program e₀ divdf3ImplSpec (ann e₀) (e₀ + 160) := by
+theorem vc_160 : CutVC Builtins.Generated.Code.divdf3.prog e₀ divdf3ImplSpec (ann e₀) (e₀ + 160) := by
   dv_run [divdf3ImplSpec, ann, I160, I168, Keep]
   all_goals try v_close
   sub_close (s0.regs 2)

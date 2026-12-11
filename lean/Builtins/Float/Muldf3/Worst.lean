@@ -1,13 +1,14 @@
-import Builtins.Generated.Entries
-import Builtins.NoVacuity
+import Builtins.Witness
+import Builtins.Float.Muldf3.Annot
 
 /-!
 # `__muldf3`: the worst-case input, run concretely
 
 `muldf3Spec`'s bound, 195, is the cost of the worst feasible path, and it is tight:
-`faults` shows that `a = b = 0x0000000000000001` (the smallest subnormal, squared: `+0`),
-given 194 CUs, runs out of them before it returns (the kernel runs the model on it,
-`runDepth_eq_runDepthV`, `decide +kernel`), so `muldf3_not_cu194` (in
+`faults_local` shows that `a = b = 0x0000000000000001` (the smallest subnormal, squared: `+0`),
+given 194 CUs, runs out of them before it returns (the kernel runs the model on it, the code
+alone from slot 0, `runDepth_eq_runDepthV`, `decide +kernel`; `faults_at` moves the run to any
+program that holds the code), so `muldf3_not_cu194` (in
 `Builtins/Float/Muldf3.lean`) refutes every bound below 195 (`Satisfies.refute_fault`),
 while `muldf3_impl` proves 195 for every input.
 
@@ -30,12 +31,20 @@ open Sbpf
 
 namespace Builtins.Float.Muldf3.Worst
 
-/-- The worst-case input as a concrete call entry with `cu` CUs. -/
-def witness (cu : Nat) : State :=
-  argState ((Builtins.Generated.entry "muldf3").getD 0) cu 0x1#64 0x1#64 0 0
+/-- The worst-case input as a concrete call entry at slot `e` with `cu` CUs. -/
+def witnessAt (e cu : Nat) : State := argState e cu 0x1#64 0x1#64 0 0
 
-/-- With 194 CUs the worst input runs out before it returns. -/
-theorem faults : (runRet Builtins.Generated.program 300 (witness 194)).isFault = true := by
+/-- With 194 CUs the worst input runs out before it returns (the code alone, from slot 0). -/
+theorem faults_local :
+    (runRet Builtins.Generated.Code.muldf3.prog 300 (witnessAt 0 194)).faultOf =
+      some .cuExceeded := by
   rw [runRet, runDepth_eq_runDepthV]; decide +kernel
+
+/-- With 194 CUs the worst input runs out before it returns, wherever a program holds the
+code. -/
+theorem faults_at (p : Program) (e : Nat) (h : Contains p e Builtins.Generated.Code.muldf3) :
+    (runRet p 300 (witnessAt e 194)).isFault = true :=
+  runRet_at_leaf (s := witnessAt 0 194) muldf3_leaf h rfl (argState_frames _ _ _ _ _ _) rfl
+    faults_local trivial
 
 end Builtins.Float.Muldf3.Worst

@@ -1,25 +1,18 @@
 import Sbpf.Triple
-import Builtins.Generated.Program
-import Builtins.Generated.Entries
 import Ieee754.Binary64.Int128Conv
 import Builtins.Correct
 
 /-!
-# `__fixunsdfti`: entry and spec
+# `__fixunsdfti`: spec
 
-The entry slot and the spec of `__fixunsdfti`, in a module of their own (the proof is
-`Builtins/Float/Fixunsdfti.lean`), so that `lake exe spec-check` can test the spec against the
+The spec of `__fixunsdfti`, in a module of its own (the proof is `Builtins/Float/Fixunsdfti/General.lean`, the entry
+slot `Builtins/Float/Fixunsdfti.lean`), so that `lake exe spec-check` can test the spec against the
 bytecode without building any proof.
 -/
 
 namespace Builtins.Float
 
 open Sbpf Ieee754
-
-/-- The entry slot of `__fixunsdfti` in the harness program (`Generated/Entries.lean`). -/
-def fixunsdftiEntry : Nat := (Generated.entry "fixunsdfti").getD 0
-
-example : (Generated.entry "fixunsdfti").isSome = true := by decide
 
 /-- The spec of `__fixunsdfti` (f64 → u128, `x as u128`): the f64 input in `r1` (any bits),
 the u128 result in `r2:r0` (high half in `r2`, low half in `r0`, as `__udivti3` returns its

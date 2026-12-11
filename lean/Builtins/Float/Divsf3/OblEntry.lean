@@ -18,7 +18,7 @@ namespace Builtins.Float.Divsf3
 set_option maxHeartbeats 1000000
 set_option Elab.async false
 
-theorem vc_entry : EntryVC Builtins.Generated.program e₀ divsf3ImplSpec (ann e₀) := by
+theorem vc_entry : EntryVC Builtins.Generated.Code.divsf3.prog e₀ divsf3ImplSpec (ann e₀) := by
   vc_goal [divsf3ImplSpec, ann]
   vcgen_exec_entry [divsf3ImplSpec, ann, I18, I29]
   all_goals vcgen_split
@@ -48,7 +48,7 @@ theorem vc_entry : EntryVC Builtins.Generated.program e₀ divsf3ImplSpec (ann e
     | (exfalso; bv_omega; done)
     | (simp only [← BitVec.shiftLeft_add]; done)
 
-theorem vc_81 : CutVC Builtins.Generated.program e₀ divsf3ImplSpec (ann e₀) (e₀ + 81) := by
+theorem vc_81 : CutVC Builtins.Generated.Code.divsf3.prog e₀ divsf3ImplSpec (ann e₀) (e₀ + 81) := by
   vc_goal [divsf3ImplSpec, ann]
   vcgen_exec [divsf3ImplSpec, ann, I81, I101, I110, I45]
   all_goals vcgen_split

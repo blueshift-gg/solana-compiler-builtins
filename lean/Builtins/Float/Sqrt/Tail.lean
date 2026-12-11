@@ -14,16 +14,16 @@ open Sbpf
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 4000000 in
 theorem sqrt_vc_39 :
-    CutVC Generated.program sqrtEntry sqrtImplSpec (sqrtAnnot sqrtEntry) (sqrtEntry + 39) := by
-  vc_run [sqrtImplSpec, sqrtSpec, sqrtEntry, sqrtAnnot]
+    CutVC Generated.Code.sqrt.prog 0 sqrtImplSpec (sqrtAnnot 0) (0 + 39) := by
+  vc_run [sqrtImplSpec, sqrtSpec, sqrtAnnot]
   sqrt_close
 
 -- 4x headroom over the heartbeats the proof needs (Lean 4.36).
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 4000000 in
 theorem sqrt_vc_56 :
-    CutVC Generated.program sqrtEntry sqrtImplSpec (sqrtAnnot sqrtEntry) (sqrtEntry + 56) := by
-  vc_run [sqrtImplSpec, sqrtSpec, sqrtEntry, sqrtAnnot]
+    CutVC Generated.Code.sqrt.prog 0 sqrtImplSpec (sqrtAnnot 0) (0 + 56) := by
+  vc_run [sqrtImplSpec, sqrtSpec, sqrtAnnot]
   sqrt_close
 
 end Builtins.Float

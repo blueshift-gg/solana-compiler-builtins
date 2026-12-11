@@ -10,8 +10,8 @@ import Builtins.Float.Divdf3.Exact
 `powidf2CostOf a b` CUs (`Builtins/Float/Powidf2/Cost.lean`). The annotation has the four
 loop heads and their invariants (`Builtins/Float/Powidf2/Annot.lean`), each with the CU clause `s.cu + cost = s0.cu + rest`, `rest` the cost of the rest of the loops on the live
 registers (`powidf2TrailCostOf`, `powidf2LoopCostOf`, and `1 / r` for `b < 0`). The calls
-are summarized by the exact specs of `__muldf3` and `__divdf3` (`Muldf3.muldf3_cu_exact`,
-`Divdf3.divdf3_cu_exact`), so each call costs its callee's exact cost on its operands. The
+are summarized by the exact specs of `__muldf3` and `__divdf3` where the local program holds
+them (`Muldf3.muldf3_cu_exact_at`, `Divdf3.divdf3_cu_exact_at`), so each call costs its callee's exact cost on its operands. The
 variant is the CUs left minus the CUs the return will leave (`PRem`), as for `__muldf3`.
 -/
 
@@ -50,7 +50,7 @@ def PRem (s0 s : State) : Nat := s.cu - (s0.cu - Builtins.Udivmod128.cuv (pcost 
 
 /-- The loop heads of `ann`, with the invariants `XI…`, the variant `PRem`, and the exact
 specs of the callees. -/
-def annX (e : Nat) : Annot Builtins.Generated.program where
+def annX (e : Nat) : Annot powidf2Q where
   cuts := [e + 19, e + 36, e + 56, e + 78]
   inv := fun j =>
     if j = e + 19 then some XI19 else if j = e + 36 then some XI36
@@ -58,9 +58,9 @@ def annX (e : Nat) : Annot Builtins.Generated.program where
   variant := fun _ => some PRem
   calls := fun j =>
     if j = e + 21 ∨ j = e + 39 ∨ j = e + 46 ∨ j = e + 58 ∨ j = e + 81 ∨ j = e + 88 then
-      some ⟨(Builtins.Generated.entry "muldf3").getD 0, Muldf3.muldf3ExactSpec, Muldf3.muldf3_cu_exact⟩
+      some ⟨93, Muldf3.muldf3ExactSpec, Muldf3.muldf3_cu_exact_at _ _ powidf2Q_muldf3⟩
     else if j = e + 75 then
-      some ⟨(Builtins.Generated.entry "divdf3").getD 0, Divdf3.divdf3ExactSpec, Divdf3.divdf3_cu_exact⟩
+      some ⟨371, Divdf3.divdf3ExactSpec, Divdf3.divdf3_cu_exact_at _ _ powidf2Q_divdf3⟩
     else none
 
 /-- The exponent is negative (the entry's case split). -/

@@ -23,17 +23,17 @@ set_option Elab.async false
 set_option maxRecDepth 200000 in
 set_option maxHeartbeats 1000000 in
 theorem mulsf_vc_entry :
-    EntryVC Generated.program mulsf3Entry mulsf3ImplSpec (mulsf3Annot mulsf3Entry) := by
-  simp only [EntryVC, mulsf3Entry, Sbpf.reduceClosedGetD]
+    EntryVC Generated.Code.mulsf3.prog 0 mulsf3ImplSpec (mulsf3Annot 0) := by
+  simp only [EntryVC]
   intro s0 _ _
   mulsf_exec [mulsf3Annot]
   mulsf_finish [mulsf3Impl, mulsfHot, mulsfFin, mulsfHotHT, mulsfSub, mulsfRnd, Sbpf.and_mask8]
 
 set_option maxRecDepth 200000 in
 set_option maxHeartbeats 1000000 in
-theorem mulsf_vc_40 : CutVC Generated.program mulsf3Entry mulsf3ImplSpec
-    (mulsf3Annot mulsf3Entry) (mulsf3Entry + 40) := by
-  simp only [CutVC, mulsf3Entry, Sbpf.reduceClosedGetD]
+theorem mulsf_vc_40 : CutVC Generated.Code.mulsf3.prog 0 mulsf3ImplSpec
+    (mulsf3Annot 0) (0 + 40) := by
+  simp only [CutVC]
   intro s0 _ _ s hinv
   mulsf_inv hinv
   have hI := hinv.1

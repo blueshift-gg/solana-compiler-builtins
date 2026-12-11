@@ -1,27 +1,19 @@
 import Sbpf.Triple
-import Builtins.Generated.Program
-import Builtins.Generated.Entries
 import Ieee754.Binary32.Cbrt
 import Builtins.Float.CmpSfSpec
 import Builtins.Correct
 
 /-!
-# `cbrtf`: entry and spec
+# `cbrtf`: spec
 
-The entry slot and the spec of `cbrtf`, in a module of their own (the proof is
-`Builtins/Float/Cbrtf.lean`), so that `lake exe spec-check` can test the spec against the
+The spec of `cbrtf`, in a module of its own (the proof is `Builtins/Float/Cbrtf/General.lean`,
+the entry slot `Builtins/Float/Cbrtf.lean`), so that `lake exe spec-check` can test the spec against the
 bytecode without building any proof.
 -/
 
 namespace Builtins.Float
 
 open Sbpf Ieee754
-
-/-- The entry slot of `cbrtf` in the harness program (`Generated/Entries.lean`). -/
-def cbrtfEntry : Nat := (Generated.entry "cbrtf").getD 0
-
--- The extraction found the entry (otherwise `cbrtfEntry` would be the `getD` default).
-#guard (Generated.entry "cbrtf").isSome
 
 /-- The spec of `cbrtf`: the `f32` in the low half of `r1` (`f32Arg`; the high half may
 hold anything), the result in `r0`, zero-extended: the cube root, correctly rounded

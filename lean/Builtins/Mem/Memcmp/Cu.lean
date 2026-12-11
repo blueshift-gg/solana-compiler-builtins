@@ -1,13 +1,13 @@
-import Builtins.NoVacuity
 import Builtins.Mem.Memcmp.Annot
 
 /-! # `memcmp`: the exact cost of the straight-line paths
 
 `memcmpCuSpec` and `memcmpCu1Spec` (the cost of the paths `n = 0` and `n > 32`, and of the
 byte loop for `n = 1` with differing bytes), their proof scripts (shared with `bcmp`), and
-`memcmp_cu_straight`. `memcmp_cu_byte1` is in `Memcmp/Cu1.lean` and `bcmp`'s in
-`Bcmp/Cu.lean`, `Bcmp/Cu1.lean`: one heavy proof per module, to keep each under about
-3.5 GB. The no-vacuity checks that use them are in `Builtins/Mem/Memcmp.lean`. -/
+`memcmp_cu_straight_local` (on the code alone, from slot 0; `memcmp_cu_straight_at` wherever a
+program holds it). `memcmp_cu_byte1_local` is in `Memcmp/Cu1.lean`: one heavy proof per module,
+to keep each under about 3.5 GB. The no-vacuity checks that use them are in
+`Builtins/Mem/Memcmp/General.lean`. -/
 
 namespace Builtins.Mem
 
@@ -22,7 +22,7 @@ def memcmpCuSpec : Spec where
   writes := memcmpSpec.writes
   cuBound := memcmpSpec.cuBound
 
-def memcmpCuAnnot (e : Nat) : Annot Builtins.Generated.program where
+def memcmpCuAnnot (e : Nat) : Annot Generated.Code.memcmp.prog where
   cuts := [e + 11, e + 65]
   inv j := if j = e + 11 ∨ j = e + 65 then some fun _ _ => False else none
   variant j := if j = e + 11 ∨ j = e + 65 then some fun _ _ => 0 else none
@@ -35,7 +35,7 @@ def memcmpCu1Spec : Spec where
   writes := memcmpSpec.writes
   cuBound := memcmpSpec.cuBound
 
-/-- The proofs of `memcmpCuSpec` (at entry `e`) and `memcmpCu1Spec`, shared with `bcmp`. -/
+/-- The proofs of `memcmpCuSpec` (at entry `e`) and `memcmpCu1Spec`. -/
 syntax (name := memcmpCuTac) "memcmp_cu_tac" term:max : tactic
 syntax (name := memcmpCu1Tac) "memcmp_cu1_tac" : tactic
 
@@ -70,8 +70,11 @@ macro_rules
     all_goals first | vcgen_solve | (simp [mmStackStart]; omega)))
 
 set_option maxHeartbeats 20000000 in
-theorem memcmp_cu_straight :
-    Satisfies Builtins.Generated.program ((Builtins.Generated.entry "memcmp").getD 0) memcmpCuSpec := by
-  memcmp_cu_tac ((Builtins.Generated.entry "memcmp").getD 0)
+theorem memcmp_cu_straight_local : Satisfies Generated.Code.memcmp.prog 0 memcmpCuSpec := by
+  memcmp_cu_tac 0
+
+theorem memcmp_cu_straight_at (p : Program) (e : Nat) (h : Contains p e Generated.Code.memcmp) :
+    Satisfies p e memcmpCuSpec :=
+  memcmp_cu_straight_local.at_leaf memcmp_leaf h (by pc_free)
 
 end Builtins.Mem

@@ -6,7 +6,7 @@ import Builtins.Float.Fma.Annot
 The entry obligation of `fmaAnnot` (`Builtins/Float/Fma/Annot.lean`), to the special
 operands (`e + 21`) or, for normal ones, to the product (`e + 88`), spilling the sign word to
 the frame (`r10 - 8`), so its state needs the frame's facts (`FrameOk`: the memory regions
-and `r10`'s range), which its `mul_exec` uses. One obligation per module, to bound each
+and `r10`'s range), which its `muldf3_exec` uses. One obligation per module, to bound each
 one's memory; `fma_impl` (`Layer1.lean`) assembles them (`vcgen_sound_split`).
 -/
 
@@ -21,7 +21,7 @@ set_option maxRecDepth 200000
 set_option maxHeartbeats 4000000
 set_option Elab.async false
 
-theorem vc_entry : EntryVC Builtins.Generated.program e₀ fmaImplSpec (fmaAnnot e₀) := by
+theorem vc_entry : EntryVC Builtins.Generated.Code.fma.prog e₀ fmaImplSpec (fmaAnnot e₀) := by
   simp only [Sbpf.EntryVC, Sbpf.reduceClosedGetD]
   intro s0 hpre _
   have hpre' : FrameOk s0 := hpre
@@ -33,7 +33,7 @@ theorem vc_entry : EntryVC Builtins.Generated.program e₀ fmaImplSpec (fmaAnnot
     simp only [mmStackStart, stackFrameSize, stackEnd, maxCallDepth] at this
     exact this
   clear hpre hpre'
-  mul_exec [fmaAnnot, fmaImplSpec, fmaSpec, I21, I88, res, fmaImpl, hreg]
+  muldf3_exec [fmaAnnot, fmaImplSpec, fmaSpec, I21, I88, res, fmaImpl, hreg]
   fma_close
 
 end Builtins.Float.Fma

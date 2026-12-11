@@ -1,27 +1,19 @@
 import Sbpf.Triple
-import Builtins.Generated.Program
-import Builtins.Generated.Entries
 import Ieee754.Binary32.Fma
 import Builtins.Float.CmpSfSpec
 import Builtins.Correct
 
 /-!
-# `fmaf`: entry and spec
+# `fmaf`: spec
 
-The entry slot and the spec of `fmaf`, in a module of their own (the proof is
-`Builtins/Float/Fmaf.lean`), so that `lake exe spec-check` can test the spec against the
+The spec of `fmaf`, in a module of its own (the proof is `Builtins/Float/Fmaf/General.lean`,
+the entry slot `Builtins/Float/Fmaf.lean`), so that `lake exe spec-check` can test the spec against the
 bytecode without building any proof.
 -/
 
 namespace Builtins.Float
 
 open Sbpf Ieee754
-
-/-- The entry slot of `fmaf` in the harness program (`Generated/Entries.lean`). -/
-def fmafEntry : Nat := (Generated.entry "fmaf").getD 0
-
--- The extraction found the entry (otherwise `fmafEntry` would be the `getD` default).
-#guard (Generated.entry "fmaf").isSome
 
 /-- The spec of `fmaf` (`f32::mul_add`): the `f32`s `x`, `y`, `z` in the low halves of `r1`,
 `r2`, `r3` (`f32Arg`; the high halves may hold anything), the result in `r0`,

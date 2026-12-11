@@ -1,7 +1,7 @@
 import Sbpf.VcgenTac
 import Sbpf.VcSplit
-import Builtins.Generated.Program
-import Builtins.Generated.Entries
+import Builtins.Generated.Code.Muldf3
+import Builtins.Contains
 import Builtins.Float.Muldf3.Impl
 import Builtins.Float.Muldf3.Simp
 import Builtins.Float.Muldf3.Flush
@@ -9,8 +9,8 @@ import Builtins.Float.Muldf3.Flush
 /-!
 # `__muldf3`, layer 1: the spec and the annotation
 
-`muldf3ImplSpec` says that the bytecode of `__muldf3` (entry `e`, the slot
-`Generated/Entries.lean` records; `e₀` below) returns `muldf3Impl a b`
+`muldf3ImplSpec` says that the bytecode of `__muldf3` (`Builtins.Generated.Code.muldf3`, from
+slot `e = 0` of its local program, `e₀` below) returns `muldf3Impl a b`
 (`Builtins/Float/Muldf3/Impl.lean`) for `a = r1`, `b = r2` in `r0`, with no stores, within
 195 CUs (the bound of `muldf3Spec`, the worst feasible path). `muldf3_impl`
 (`Builtins/Float/Muldf3/Layer1.lean`) proves it with `vcgen_sound_split`, two theorems per
@@ -86,9 +86,11 @@ namespace Builtins.Float.Muldf3
 
 open Sbpf
 
-/-- The entry slot of `__muldf3` (`Generated/Entries.lean`), short for the obligations'
-statements (a notation, so that `reduceClosedGetD` sees the `getD`). -/
-scoped notation "e₀" => Option.getD (Builtins.Generated.entry "muldf3") 0
+/-- The entry slot: the code alone, from slot 0 (`Code.muldf3.prog`). -/
+scoped notation "e₀" => (0 : Nat)
+
+/-- The code of `__muldf3` is a leaf: it stays in its slots and calls nothing. -/
+theorem muldf3_leaf : Builtins.Generated.Code.muldf3.LeafOk := by leaf_ok
 
 /-- The entry's `a = r1` is zero or subnormal: `|a| < 2^52`, the test at `e + 164`. -/
 def subA (s0 : State) : Prop := s0.regs 1 &&& 0x7fffffffffffffff#64 < 0x10000000000000#64
@@ -183,7 +185,7 @@ block (`e + 77`), the join before rounding (`e + 95`), and before and after each
 after the function's last `goto`, with invariant `False`: `↓muldf3ReduceJa` already skips
 a `goto`'s fall-through, and the cut stops it there too, whatever function the linker
 places next. -/
-def ann (e : Nat) : Annot Builtins.Generated.program where
+def ann (e : Nat) : Annot Builtins.Generated.Code.muldf3.prog where
   cuts := [e + 26, e + 77, e + 95, e + 167, e + 214, e + 224, e + 269, e + 278]
   inv := fun j =>
     if j = e + 26 then some I26 else if j = e + 77 then some I77
@@ -198,17 +200,6 @@ def ann (e : Nat) : Annot Builtins.Generated.program where
     else if j = e + 269 then some (var2 62 84) else if j = e + 278 then some fun _ _ => 0
     else none
 
-/-- `EntryVC` for the entries `s0` with `Q s0` (the entry's analogue of `CutVCIf`). -/
-def EntryVCIf (p : Program) (entry : Nat) (sp : Spec) (a : Annot p) (Q : State → Prop) : Prop :=
-  ∀ s0 : State, sp.pre s0 → s0.pc = entry → Q s0 →
-    wpStep p sp a s0 (sp.cuBound s0) a.fuel { s0 with pc := entry } 0
-
-/-- The entry obligation, from its two cases. -/
-theorem EntryVC.of_cases {p : Program} {entry : Nat} {sp : Spec} {a : Annot p}
-    (Q : State → Prop) (h : EntryVCIf p entry sp a Q)
-    (h' : EntryVCIf p entry sp a fun s0 => ¬ Q s0) : EntryVC p entry sp a :=
-  fun s0 hpre hpc => (Classical.em (Q s0)).elim (h s0 hpre hpc) (h' s0 hpre hpc)
-
 /-- `Sum.elim` of an `if`: pushed into the branches (so that `muldf3Impl` reduces on each
 path of `muldf3Front`). -/
 theorem sum_elim_ite {α β γ : Type} (f : α → γ) (g : β → γ) (c : Prop) [Decidable c]
@@ -217,9 +208,9 @@ theorem sum_elim_ite {α β γ : Type} (f : α → γ) (g : β → γ) (c : Prop
 
 /-! ### The `simp` of `vc_run`, on the goal only
 
-`mul_exec [lemmas]` is the symbolic-execution `simp` of `vc_run` (`Sbpf/VcSplit.lean`),
-with `↓muldf3ReduceJa` (`goto`s without their fall-through, `Builtins/Float/Muldf3/Simp.lean`),
-run on the goal only: the obligations introduce their hypotheses themselves and pass the
+`mul_exec [lemmas]` is `muldf3_exec [muldf3ImplSpec, lemmas]` (`Builtins/Float/Muldf3/Simp.lean`:
+the symbolic-execution `simp` of `vc_run` with `↓muldf3ReduceJa`, `goto`s without their
+fall-through), run on the goal only: the obligations introduce their hypotheses themselves and pass the
 invariant, as an equation `muldf3Impl a b = …`, among `lemmas`, so that the post's
 `muldf3Impl` is rewritten before `simp` normalizes it together with the bytecode's terms. -/
 
@@ -228,27 +219,7 @@ syntax (name := mulExec) "mul_exec" (" [" Lean.Parser.Tactic.simpArg,* "]")? : t
 macro_rules
   | `(tactic| mul_exec $[[$args,*]]?) => do
     let args := args.map (·.getElems) |>.getD #[]
-    `(tactic| (
-      set_option linter.unusedSimpArgs false in
-      set_option maxRecDepth 100000 in
-      simp (config := { maxSteps := 4000000 }) [
-        Sbpf.reduceFinValLit, Sbpf.reduceInt32ToUInt32, Sbpf.reduceClosedGetD, Sbpf.wpStep_succ, Sbpf.wpBody, Sbpf.wpSys,
-        Sbpf.syscallOfHash, Sbpf.Syscall.cost, Sbpf.sysPre, Sbpf.sysPost, Sbpf.memOpCost,
-        Sbpf.memOpBaseCost, Sbpf.cpiBytesPerUnit, Sbpf.syscallBaseCost, Sbpf.SysWrites,
-        Sbpf.nonoverlapping, Sbpf.wpNext, Sbpf.wpCall, Sbpf.wpInsn,
-        Sbpf.reduceDecode, Sbpf.Annot.invAt, Sbpf.Annot.varAt,
-        Sbpf.cutState, Sbpf.contState, Sbpf.retState, Sbpf.enterState, Sbpf.callFrame,
-        Sbpf.State.setReg_regsOf, Sbpf.regsOf_0, Sbpf.regsOf_1, Sbpf.regsOf_2, Sbpf.regsOf_3, Sbpf.regsOf_4, Sbpf.regsOf_5, Sbpf.regsOf_6, Sbpf.regsOf_7, Sbpf.regsOf_8, Sbpf.regsOf_9, Sbpf.regsOf_10,
-        Sbpf.State.reg_0, Sbpf.State.reg_1, Sbpf.State.reg_2, Sbpf.State.reg_3, Sbpf.State.reg_4, Sbpf.State.reg_5, Sbpf.State.reg_6, Sbpf.State.reg_7, Sbpf.State.reg_8, Sbpf.State.reg_9, Sbpf.State.reg_10, Sbpf.State.reg_11, Sbpf.State.reg_12, Sbpf.State.reg_13, Sbpf.State.reg_14, Sbpf.State.reg_15,
-        Sbpf.Footprint, Sbpf.opcCls, Sbpf.memWidth, Sbpf.alu64, Sbpf.alu32, Sbpf.operand,
-        Sbpf.cond, Sbpf.Insn.immSx, Sbpf.Insn.offSx, Sbpf.Insn.imm64, Sbpf.endian,
-        BitVec.ule_iff_le, BitVec.ult_iff_lt, Sbpf.ule_eq_false_iff, Sbpf.ult_eq_false_iff,
-        Sbpf.maxCallDepth, Sbpf.stackFrameSize, Sbpf.stackScratch, Sbpf.stackEnd,
-        Sbpf.mmStackStart, Sbpf.accOk_v3Regions, Sbpf.readLE_writeLE_self8,
-        Sbpf.readLE_writeLE_self4, Sbpf.readLE_writeLE_self2, Sbpf.readLE_writeLE_self1,
-        Sbpf.readLE_writeLE_offsets, Sbpf.readLE_writeLE_offsets_left,
-        Sbpf.readLE_writeLE_offsets_right, Sbpf.readLE_fillMem_self, Sbpf.readLE_const, Sbpf.and_mask32, Sbpf.and_mask16, Sbpf.and_mask8, List.range_succ, -BitVec.toNat_add, -BitVec.toNat_sub,
-        -BitVec.toNat_mul, ↓muldf3ReduceJa, ↓muldf3FoldShift, ↓muldf3FoldShiftR, muldf3UnfoldShiftLit, muldf3UnfoldShiftLitR, muldf3ImplSpec, $args,*]))
+    `(tactic| muldf3_exec [muldf3ImplSpec, $args,*])
 
 /-- The invariant hypothesis `h` of a cut point's obligation, unfolded (`I` its definition),
 with the cut state's registers read off. -/

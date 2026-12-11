@@ -1,7 +1,7 @@
 import Sbpf.VcgenTac
 import Sbpf.VcSplit
-import Builtins.Generated.Program
-import Builtins.Generated.Entries
+import Builtins.Generated.Code.Mulsf3
+import Builtins.Contains
 import Builtins.Float.Mulsf3.Spec
 import Builtins.Float.Mulsf3.Impl
 import Builtins.Float.Muldf3.Simp
@@ -57,7 +57,7 @@ computes it (`e + 0 .. e + 3`, `e + 5 .. e + 8`), and as `simp` normalizes it
 def mulsfE1 (x : BitVec 64) : BitVec 64 :=
   ((x >>> 23).setWidth 8).setWidth 64 + 0xffffffffffffffff#64
 
-def mulsf3Annot (e : Nat) : Annot Generated.program where
+def mulsf3Annot (e : Nat) : Annot Generated.Code.mulsf3.prog where
   cuts := [e + 40, e + 99, e + 117, e + 161]
   inv j :=
     if j = e + 40 then some fun s0 s =>
@@ -150,5 +150,8 @@ macro_rules
   all_goals (try simp only [← BitVec.not_lt] at *)
   all_goals mulsf_eqtrue
   all_goals (simp [$args,*, *]; done)))
+
+/-- The code of `__mulsf3` is a leaf: it stays in its slots and calls nothing. -/
+theorem mulsf3_leaf : Generated.Code.mulsf3.LeafOk := by leaf_ok
 
 end Builtins.Float

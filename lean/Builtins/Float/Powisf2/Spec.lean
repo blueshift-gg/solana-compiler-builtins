@@ -1,6 +1,4 @@
 import Sbpf.Triple
-import Builtins.Generated.Program
-import Builtins.Generated.Entries
 import Ieee754.Binary32.Powi
 import Ieee754.Binary32.QNaN
 import Builtins.Float.CmpSfSpec
@@ -8,10 +6,10 @@ import Builtins.Float.Powisf2.Cost
 import Builtins.Correct
 
 /-!
-# `__powisf2`: entry and spec
+# `__powisf2`: spec
 
-The entry slot and the spec of `__powisf2`, in a module of their own (the proof is
-`Builtins/Float/Powisf2.lean`), so that `lake exe spec-check` can test the spec against the
+The spec of `__powisf2`, in a module of its own (the proof is `Builtins/Float/Powisf2/General.lean`,
+the entry slot `Builtins/Float/Powisf2.lean`), so that `lake exe spec-check` can test the spec against the
 bytecode without building any proof.
 
 ## The CU bound
@@ -26,11 +24,6 @@ loops compute. Every run costs exactly the bound (`Powisf2.powisf2_cu_exact`).
 namespace Builtins.Float
 
 open Sbpf Ieee754
-
-/-- The entry slot of `__powisf2` in the harness program (`Generated/Entries.lean`). -/
-def powisf2Entry : Nat := (Generated.entry "powisf2").getD 0
-
-example : (Generated.entry "powisf2").isSome = true := by decide
 
 /-- The spec of `__powisf2`: the `f32` base in the low half of `r1` (`f32Arg`; the high half
 may hold anything), the `i32` exponent `b` in the low half of `r2` (the high half is

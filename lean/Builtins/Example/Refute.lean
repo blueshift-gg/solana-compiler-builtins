@@ -1,6 +1,6 @@
-import Builtins.Mem.Bcmp
+import Builtins.Mem.Bcmp.General
 import Builtins.Example.Program
-import Builtins.NoVacuity
+import Builtins.Witness
 
 /-!
 # Why the harness bound is per build, and why the pre keeps inputs off the callee's frame

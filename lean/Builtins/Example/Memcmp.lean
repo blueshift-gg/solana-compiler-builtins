@@ -2,8 +2,8 @@ import Builtins.Example.Entry
 import Builtins.Example.Byte
 import Builtins.Example.WordEq
 import Builtins.Example.WordNe
-import Builtins.Mem.Memcmp
-import Builtins.Mem.Bcmp
+import Builtins.Mem.Memcmp.General
+import Builtins.Mem.Bcmp.General
 
 /-!
 # A second build: the example program's `bcmp`/`memcmp` meets the harness's semantics

@@ -1,5 +1,5 @@
-import Builtins.Generated.Entries
-import Builtins.NoVacuity
+import Builtins.Witness
+import Builtins.Float.Adddf3.Annot
 
 /-!
 # `__adddf3`: the worst-case input, run concretely
@@ -35,7 +35,7 @@ operands of opposite signs and different exponents, `b`'s significand aligned wi
 lost bits, a difference below `2^55` renormalized through the `leading_zeros` sequence,
 the subnormal-result shift without lost bits, and an exact result.
 
-`faults` shows that the input `a = 0x0008000000000001` (`(2^51 + 1)·2^-1074`),
+`faults_local` shows that the input `a = 0x0008000000000001` (`(2^51 + 1)·2^-1074`),
 `b = 0x8004000000000000` (`-2^50·2^-1074`), given 235 CUs, runs out of them before it
 returns (the result is `0x0004000000000001`): the kernel runs the model on it
 (`runDepth_eq_runDepthV`, `decide +kernel`). So `adddf3_not_cu235` (in
@@ -47,13 +47,21 @@ open Sbpf
 
 namespace Builtins.Float.Adddf3.Worst
 
-/-- The worst-case input as a concrete call entry with `cu` CUs. -/
-def witness (cu : Nat) : State :=
-  argState ((Builtins.Generated.entry "adddf3").getD 0) cu
-    0x0008000000000001#64 0x8004000000000000#64 0 0
+/-- The worst-case input as a concrete call entry at slot `e` with `cu` CUs. -/
+def witnessAt (e cu : Nat) : State :=
+  argState e cu 0x0008000000000001#64 0x8004000000000000#64 0 0
 
-/-- With 235 CUs the worst input runs out before it returns. -/
-theorem faults : (runRet Builtins.Generated.program 300 (witness 235)).isFault = true := by
+/-- With 235 CUs the worst input runs out before it returns (the code alone, from slot 0). -/
+theorem faults_local :
+    (runRet Builtins.Generated.Code.adddf3.prog 300 (witnessAt 0 235)).faultOf =
+      some .cuExceeded := by
   rw [runRet, runDepth_eq_runDepthV]; decide +kernel
+
+/-- With 235 CUs the worst input runs out before it returns, wherever a program holds the
+code. -/
+theorem faults_at (p : Program) (e : Nat) (h : Contains p e Builtins.Generated.Code.adddf3) :
+    (runRet p 300 (witnessAt e 235)).isFault = true :=
+  runRet_at_leaf (s := witnessAt 0 235) adddf3_leaf h rfl (argState_frames _ _ _ _ _ _) rfl
+    faults_local trivial
 
 end Builtins.Float.Adddf3.Worst

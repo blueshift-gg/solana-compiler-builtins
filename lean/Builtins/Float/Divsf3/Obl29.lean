@@ -17,8 +17,8 @@ namespace Builtins.Float.Divsf3
 set_option maxHeartbeats 1000000
 set_option Elab.async false
 
-theorem vc_29 : CutVC Builtins.Generated.program e₀ divsf3ImplSpec (ann e₀) (e₀ + 29) := by
-  simp only [CutVC, Sbpf.reduceClosedGetD]
+theorem vc_29 : CutVC Builtins.Generated.Code.divsf3.prog e₀ divsf3ImplSpec (ann e₀) (e₀ + 29) := by
+  simp only [CutVC]
   intro s0 _ _ s hinv
   simp only [Sbpf.Annot.invAt, ann, Nat.add_left_cancel_iff, Nat.reduceEqDiff, ite_true,
     ite_false, Option.elim, I29, Sbpf.cutState, Sbpf.reduceFinValLit, reduceIte, ex, sig,

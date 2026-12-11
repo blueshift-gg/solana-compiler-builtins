@@ -1,26 +1,19 @@
 import Sbpf.Triple
-import Builtins.Generated.Program
-import Builtins.Generated.Entries
 import Ieee754.Binary64
 import Builtins.Float.CmpSpec
 import Builtins.Correct
 
 /-!
-# `__ledf2`: entry and spec
+# `__ledf2`: spec
 
-The entry slot and the spec of `__ledf2`, in a module of their own (the proof is
-`Builtins/Float/Ledf2.lean`), so that `lake exe spec-check` can test the spec against the bytecode
+The spec of `__ledf2`, in a module of its own (the proof is
+`Builtins/Float/Ledf2/General.lean`, the entry slot `Builtins/Float/Ledf2.lean`), so that `lake exe spec-check` can test the spec against the bytecode
 without building any proof.
 -/
 
 namespace Builtins.Float
 
 open Sbpf Ieee754.Binary64
-
-/-- The entry slot of `__ledf2` in the harness program (`Generated/Entries.lean`). -/
-def ledf2Entry : Nat := (Generated.entry "ledf2").getD 0
-
-example : (Generated.entry "ledf2").isSome = true := by decide
 
 /-- The spec of `__ledf2`: inputs in `r1`, `r2` (any bits), result in `r0`. The result is
 compiler-builtins' value (`leResult`); the caller tests `≤ 0` (`a ≤ b`, `Binary64.le`), on

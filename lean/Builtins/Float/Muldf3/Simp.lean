@@ -1,8 +1,13 @@
 import Sbpf.VcgenTac
+import Sbpf.VcSplit
 import Builtins.Float.Muldf3.Impl
 
 /-!
 # Simprocs for the symbolic execution of `__muldf3` (`mul_exec`)
+
+With the entry's case split (`EntryVCIf`, `EntryVC.of_cases`) and the symbolic-execution
+`simp` (`muldf3_exec`), here rather than in the annotation module so that other builtins'
+proofs (`fma`, `fmaf`, `__powisf2`) use them without importing `__muldf3`'s code.
 
 ## `goto` without its fall-through
 
@@ -98,5 +103,53 @@ simproc_decl muldf3UnfoldShiftLitR (shr _ _) := fun e => do
   let_expr shr d c ← e | return .continue
   let some ⟨64, v⟩ ← getBitVecValue? c | return .continue
   return .visit { expr := ← mkAppM ``HShiftRight.hShiftRight #[d, mkNatLit (v.toNat % 64)] }
+
+/-! ### The entry's case split -/
+
+/-- `EntryVC` for the entries `s0` with `Q s0` (the entry's analogue of `CutVCIf`). -/
+def EntryVCIf (p : Sbpf.Program) (entry : Nat) (sp : Sbpf.Spec) (a : Sbpf.Annot p) (Q : Sbpf.State → Prop) : Prop :=
+  ∀ s0 : Sbpf.State, sp.pre s0 → s0.pc = entry → Q s0 →
+    wpStep p sp a s0 (sp.cuBound s0) a.fuel { s0 with pc := entry } 0
+
+/-- The entry obligation, from its two cases. -/
+theorem EntryVC.of_cases {p : Sbpf.Program} {entry : Nat} {sp : Sbpf.Spec} {a : Sbpf.Annot p}
+    (Q : Sbpf.State → Prop) (h : EntryVCIf p entry sp a Q)
+    (h' : EntryVCIf p entry sp a fun s0 => ¬ Q s0) : EntryVC p entry sp a :=
+  fun s0 hpre hpc => (Classical.em (Q s0)).elim (h s0 hpre hpc) (h' s0 hpre hpc)
+
+/-! ### The `simp` of `vc_run`, on the goal only
+
+`muldf3_exec [lemmas]` is the symbolic-execution `simp` of `vc_run` (`Sbpf/VcSplit.lean`) with
+the simprocs above, run on the goal only. `__muldf3`'s `mul_exec`
+(`Builtins/Float/Muldf3/Annot.lean`) adds its transcription's equation `muldf3ImplSpec`;
+`fma` and `fmaf` use it as is. -/
+
+syntax (name := muldf3Exec) "muldf3_exec" (" [" Lean.Parser.Tactic.simpArg,* "]")? : tactic
+
+macro_rules
+  | `(tactic| muldf3_exec $[[$args,*]]?) => do
+    let args := args.map (·.getElems) |>.getD #[]
+    `(tactic| (
+      set_option linter.unusedSimpArgs false in
+      set_option maxRecDepth 100000 in
+      simp (config := { maxSteps := 4000000 }) [
+        Sbpf.reduceFinValLit, Sbpf.reduceInt32ToUInt32, Sbpf.reduceClosedGetD, Sbpf.wpStep_succ, Sbpf.wpBody, Sbpf.wpSys,
+        Sbpf.syscallOfHash, Sbpf.Syscall.cost, Sbpf.sysPre, Sbpf.sysPost, Sbpf.memOpCost,
+        Sbpf.memOpBaseCost, Sbpf.cpiBytesPerUnit, Sbpf.syscallBaseCost, Sbpf.SysWrites,
+        Sbpf.nonoverlapping, Sbpf.wpNext, Sbpf.wpCall, Sbpf.wpInsn,
+        Sbpf.reduceDecode, Sbpf.Annot.invAt, Sbpf.Annot.varAt,
+        Sbpf.cutState, Sbpf.contState, Sbpf.retState, Sbpf.enterState, Sbpf.callFrame,
+        Sbpf.State.setReg_regsOf, Sbpf.regsOf_0, Sbpf.regsOf_1, Sbpf.regsOf_2, Sbpf.regsOf_3, Sbpf.regsOf_4, Sbpf.regsOf_5, Sbpf.regsOf_6, Sbpf.regsOf_7, Sbpf.regsOf_8, Sbpf.regsOf_9, Sbpf.regsOf_10,
+        Sbpf.State.reg_0, Sbpf.State.reg_1, Sbpf.State.reg_2, Sbpf.State.reg_3, Sbpf.State.reg_4, Sbpf.State.reg_5, Sbpf.State.reg_6, Sbpf.State.reg_7, Sbpf.State.reg_8, Sbpf.State.reg_9, Sbpf.State.reg_10, Sbpf.State.reg_11, Sbpf.State.reg_12, Sbpf.State.reg_13, Sbpf.State.reg_14, Sbpf.State.reg_15,
+        Sbpf.Footprint, Sbpf.opcCls, Sbpf.memWidth, Sbpf.alu64, Sbpf.alu32, Sbpf.operand,
+        Sbpf.cond, Sbpf.Insn.immSx, Sbpf.Insn.offSx, Sbpf.Insn.imm64, Sbpf.endian,
+        BitVec.ule_iff_le, BitVec.ult_iff_lt, Sbpf.ule_eq_false_iff, Sbpf.ult_eq_false_iff,
+        Sbpf.maxCallDepth, Sbpf.stackFrameSize, Sbpf.stackScratch, Sbpf.stackEnd,
+        Sbpf.mmStackStart, Sbpf.accOk_v3Regions, Sbpf.readLE_writeLE_self8,
+        Sbpf.readLE_writeLE_self4, Sbpf.readLE_writeLE_self2, Sbpf.readLE_writeLE_self1,
+        Sbpf.readLE_writeLE_offsets, Sbpf.readLE_writeLE_offsets_left,
+        Sbpf.readLE_writeLE_offsets_right, Sbpf.readLE_fillMem_self, Sbpf.readLE_const, Sbpf.and_mask32, Sbpf.and_mask16, Sbpf.and_mask8, List.range_succ, -BitVec.toNat_add, -BitVec.toNat_sub,
+        -BitVec.toNat_mul, ↓Builtins.Float.Muldf3.muldf3ReduceJa, ↓Builtins.Float.Muldf3.muldf3FoldShift, ↓Builtins.Float.Muldf3.muldf3FoldShiftR, Builtins.Float.Muldf3.muldf3UnfoldShiftLit,
+        Builtins.Float.Muldf3.muldf3UnfoldShiftLitR, $args,*]))
 
 end Builtins.Float.Muldf3

@@ -1,27 +1,19 @@
 import Sbpf.Triple
-import Builtins.Generated.Program
-import Builtins.Generated.Entries
 import Ieee754.Binary32.RoundToInt
 import Builtins.Float.RoundIntfSpec
 import Builtins.Correct
 
 /-!
-# `ceilf`: entry and spec
+# `ceilf`: spec
 
-The entry slot and the spec of `ceilf`, in a module of their own (the proof is
-`Builtins/Float/Ceilf.lean`), so that `lake exe spec-check` can test the spec against the
+The spec of `ceilf`, in a module of its own (the proof is `Builtins/Float/Ceilf/General.lean`,
+the entry slot `Builtins/Float/Ceilf.lean`), so that `lake exe spec-check` can test the spec against the
 bytecode without building any proof.
 -/
 
 namespace Builtins.Float
 
 open Sbpf Ieee754
-
-/-- The entry slot of `ceilf` in the harness program (`Generated/Entries.lean`). -/
-def ceilfEntry : Nat := (Generated.entry "ceilf").getD 0
-
--- The extraction found the entry (otherwise `ceilfEntry` would be the `getD` default).
-#guard (Generated.entry "ceilf").isSome
 
 /-- The spec of `ceilf`: the f32 operand in the low half of `r1` (`f32Arg`; the high half
 may hold anything), the result in `r0`, zero-extended: the model's `Binary32.ceil`

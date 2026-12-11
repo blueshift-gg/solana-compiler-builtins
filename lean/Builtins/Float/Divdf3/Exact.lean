@@ -3,7 +3,8 @@ import Builtins.Float.Divdf3.ExactAnnot
 /-!
 # `__divdf3`: the exact cost of every input (proved)
 
-`divdf3_cu_exact`: the bytecode of `__divdf3` returns `divdf3Impl a b` in `r0`, writes no
+`divdf3_cu_exact_local` (anywhere a program holds the code: `divdf3_cu_exact_at`): the
+bytecode of `__divdf3` returns `divdf3Impl a b` in `r0`, writes no
 memory, and uses exactly `divdf3CostOf a b` CUs (`Builtins/Float/Divdf3/Cost.lean`), from
 an entry with at least that many. The annotation is `divdf3_impl`'s, each invariant with its
 CU clause (`Builtins/Float/Divdf3/ExactAnnot.lean`); each obligation below is the one of
@@ -21,7 +22,7 @@ namespace Builtins.Float.Divdf3
 set_option maxHeartbeats 2000000
 set_option Elab.async false
 
-theorem xvc_entry : EntryVC Builtins.Generated.program e₀ divdf3ExactSpec (annX e₀) := by
+theorem xvc_entry : EntryVC Builtins.Generated.Code.divdf3.prog e₀ divdf3ExactSpec (annX e₀) := by
   vc_goal [divdf3ExactSpec, annX]
   vcgen_exec_entry [divdf3ExactSpec, annX, X50, I50, Keep, CuEq]
   all_goals vsplit
@@ -37,7 +38,7 @@ theorem xvc_entry : EntryVC Builtins.Generated.program e₀ divdf3ExactSpec (ann
   all_goals simp_all [divdf3Impl, specialCase, sign, infRep, signBit, absMask, quietBit, qnanRep,
     ← BitVec.not_le]
 
-theorem xvc_50 : CutVC Builtins.Generated.program e₀ divdf3ExactSpec (annX e₀) (e₀ + 50) := by
+theorem xvc_50 : CutVC Builtins.Generated.Code.divdf3.prog e₀ divdf3ExactSpec (annX e₀) (e₀ + 50) := by
   vc_goal [divdf3ExactSpec, annX]
   vcgen_exec [divdf3ExactSpec, annX, X50, X105, X113, I50, I105, I113, Keep, CuEq]
   all_goals vsplit
@@ -49,7 +50,7 @@ theorem xvc_50 : CutVC Builtins.Generated.program e₀ divdf3ExactSpec (annX e�
   all_goals try xcu
   norm_close (s0.regs 1)
 
-theorem xvc_105 : CutVC Builtins.Generated.program e₀ divdf3ExactSpec (annX e₀) (e₀ + 105) := by
+theorem xvc_105 : CutVC Builtins.Generated.Code.divdf3.prog e₀ divdf3ExactSpec (annX e₀) (e₀ + 105) := by
   vc_goal [divdf3ExactSpec, annX]
   vcgen_exec [divdf3ExactSpec, annX, X105, X113, I105, I113, Keep, CuEq]
   all_goals vsplit
@@ -61,7 +62,7 @@ theorem xvc_105 : CutVC Builtins.Generated.program e₀ divdf3ExactSpec (annX e�
   all_goals try xcu
   sub_close (s0.regs 1)
 
-theorem xvc_113 : CutVC Builtins.Generated.program e₀ divdf3ExactSpec (annX e₀) (e₀ + 113) := by
+theorem xvc_113 : CutVC Builtins.Generated.Code.divdf3.prog e₀ divdf3ExactSpec (annX e₀) (e₀ + 113) := by
   vc_goal [divdf3ExactSpec, annX]
   vcgen_exec [divdf3ExactSpec, annX, X113, X160, X168, I113, I160, I168, Keep, CuEq]
   all_goals vsplit
@@ -73,7 +74,7 @@ theorem xvc_113 : CutVC Builtins.Generated.program e₀ divdf3ExactSpec (annX e�
   all_goals try dsolve
   norm_close (s0.regs 2)
 
-theorem xvc_160 : CutVC Builtins.Generated.program e₀ divdf3ExactSpec (annX e₀) (e₀ + 160) := by
+theorem xvc_160 : CutVC Builtins.Generated.Code.divdf3.prog e₀ divdf3ExactSpec (annX e₀) (e₀ + 160) := by
   vc_goal [divdf3ExactSpec, annX]
   vcgen_exec [divdf3ExactSpec, annX, X160, X168, I160, I168, Keep, CuEq]
   all_goals vsplit
@@ -85,7 +86,7 @@ theorem xvc_160 : CutVC Builtins.Generated.program e₀ divdf3ExactSpec (annX e�
   all_goals try xcu
   sub_close (s0.regs 2)
 
-theorem xvc_168 : CutVC Builtins.Generated.program e₀ divdf3ExactSpec (annX e₀) (e₀ + 168) := by
+theorem xvc_168 : CutVC Builtins.Generated.Code.divdf3.prog e₀ divdf3ExactSpec (annX e₀) (e₀ + 168) := by
   dx_run [divdf3ExactSpec, annX, X168, X203, I168, I203, Keep, CuEq]
   all_goals (
     first
@@ -104,7 +105,7 @@ theorem xvc_168 : CutVC Builtins.Generated.program e₀ divdf3ExactSpec (annX e�
   all_goals try (split <;> first | rfl | (with_reducible contradiction) | (exfalso; bv_contra))
   all_goals (cases_cost_ifs; intros; omega)
 
-theorem xvc_203 : CutVC Builtins.Generated.program e₀ divdf3ExactSpec (annX e₀) (e₀ + 203) := by
+theorem xvc_203 : CutVC Builtins.Generated.Code.divdf3.prog e₀ divdf3ExactSpec (annX e₀) (e₀ + 203) := by
   dx_run [divdf3ExactSpec, annX, X203, X212, I203, I212, Keep, CuEq]
   all_goals (
     first
@@ -126,7 +127,7 @@ theorem xvc_203 : CutVC Builtins.Generated.program e₀ divdf3ExactSpec (annX e�
     refine eq_ite_pos ?_ (by with_reducible rfl)
     simp only [zext32]; with_reducible assumption)
 
-theorem xvc_212 : CutVC Builtins.Generated.program e₀ divdf3ExactSpec (annX e₀) (e₀ + 212) := by
+theorem xvc_212 : CutVC Builtins.Generated.Code.divdf3.prog e₀ divdf3ExactSpec (annX e₀) (e₀ + 212) := by
   dx_run [divdf3ExactSpec, annX, X212, X231, I212, I231, Keep, CuEq]
   all_goals try simp only [amt_shift, amt_halfway] at *
   all_goals try xcu [divdf3RoundCost, shl, lshr, quotient, remainder, ne_eq, sub_eq_zero_iff']
@@ -142,7 +143,7 @@ theorem xvc_212 : CutVC Builtins.Generated.program e₀ divdf3ExactSpec (annX e�
          rintro (h | ⟨h1, h2 | h2⟩) <;>
            first | (exfalso; bv_contra) | (with_reducible contradiction)))
 
-theorem xvc_231 : CutVC Builtins.Generated.program e₀ divdf3ExactSpec (annX e₀) (e₀ + 231) := by
+theorem xvc_231 : CutVC Builtins.Generated.Code.divdf3.prog e₀ divdf3ExactSpec (annX e₀) (e₀ + 231) := by
   dx_run [divdf3ExactSpec, annX, X231, I231, Keep, CuEq]
   all_goals try xcu [divdf3PackCost, sext32]
   all_goals (
@@ -154,18 +155,19 @@ theorem xvc_231 : CutVC Builtins.Generated.program e₀ divdf3ExactSpec (annX e�
     simp only [*, ite_true, ite_false, Bool.false_eq_true, BitVec.add_zero])
 
 /-- The cut point after the function: its invariant is `False`. -/
-theorem xvc_250 : CutVC Builtins.Generated.program e₀ divdf3ExactSpec (annX e₀) (e₀ + 250) := by
+theorem xvc_250 : CutVC Builtins.Generated.Code.divdf3.prog e₀ divdf3ExactSpec (annX e₀) (e₀ + 250) := by
   intro s0 _ _ s hinv
   simp [Annot.invAt, annX] at hinv
 
-#guard (Builtins.Generated.entry "divdf3").isSome
-
 /-- The bytecode of `__divdf3` computes `divdf3Impl (r1) (r2)` in `r0` and uses exactly
-`divdf3CostOf (r1) (r2)` CUs. -/
-theorem divdf3_cu_exact :
-    Satisfies Builtins.Generated.program ((Builtins.Generated.entry "divdf3").getD 0)
-      divdf3ExactSpec :=
+`divdf3CostOf (r1) (r2)` CUs (its code alone, from slot 0). -/
+theorem divdf3_cu_exact_local : Satisfies Builtins.Generated.Code.divdf3.prog 0 divdf3ExactSpec :=
   vcgen_sound_split (by simp only [Sbpf.CutsAnnotated, annX]; decide) @xvc_entry
     ⟨@xvc_50, @xvc_105, @xvc_113, @xvc_160, @xvc_168, @xvc_203, @xvc_212, @xvc_231, @xvc_250⟩
+
+/-- `divdf3_cu_exact_local`, wherever a program holds the code. -/
+theorem divdf3_cu_exact_at (p : Program) (e : Nat)
+    (h : Contains p e Builtins.Generated.Code.divdf3) : Satisfies p e divdf3ExactSpec :=
+  divdf3_cu_exact_local.at_leaf divdf3_leaf h (by pc_free)
 
 end Builtins.Float.Divdf3

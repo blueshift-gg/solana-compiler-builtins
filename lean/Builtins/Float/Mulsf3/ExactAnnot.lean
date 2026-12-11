@@ -53,7 +53,7 @@ def MsRem (s0 s : State) : Nat :=
   s.cu - (s0.cu - Builtins.Udivmod128.cuv (mulsf3CostOf (s0.regs 1) (s0.regs 2)))
 
 /-- `mulsf3Annot`'s cut points, with the invariants `MsI…` and the variant `MsRem`. -/
-def mulsf3AnnX (e : Nat) : Annot Builtins.Generated.program where
+def mulsf3AnnX (e : Nat) : Annot Builtins.Generated.Code.mulsf3.prog where
   cuts := [e + 40, e + 99, e + 117, e + 161]
   inv := fun j =>
     if j = e + 40 then some MsI40 else if j = e + 99 then some MsI99

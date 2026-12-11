@@ -1,127 +1,51 @@
-import Sbpf.VcgenTac
-import Builtins.Generated.Program
+import Builtins.Float.Fminimumf.General
 import Builtins.Generated.Entries
-import Builtins.Float.Entry
-import Builtins.Float.MinMaxF
-import Builtins.NoVacuity
-import Builtins.Float.Fminimumf.Spec
-import Builtins.Correct
+import Builtins.LinkHarness
 
 /-!
-# `fminimumf`: f32 minimum, NaN propagated (`f32::minimum`) (proved)
+# `fminimumf` in the harness
 
-ABI (the harness wrapper's call site, `llvm-objdump` of
-`program-test/target/bpfel-unknown-none/release/libprogram_test.so`): `a` and `b` are
-passed as their binary32 bit patterns in the low halves of `r1` and `r2` (the high halves
-may hold anything), through a `callx` (the harness calls the symbol through a black-boxed
-pointer), and the result comes back in `r0`, zero-extended. LLVM emits the libcall for
-Rust's `f32::minimum` (`llvm.minimum.f32`).
-
-Contract: the low half of `r0` is `Binary32.minimum a b` (`Ieee754/Binary32/MinMax.lean`):
-the lesser operand, NaN if either is NaN, with `-0 < +0`; bit for bit (one of the operands), except that where the model
-gives a NaN any quiet NaN is accepted (`Binary32.AgreesQNaN`; the bytecode returns
-`f32::NAN`); its high half is zero. The function is a leaf: no `call`/`callx` and no load
-or store, so its footprint is empty and it needs no call-depth headroom.
-
-The bytecode (`src/float/fminimumf.rs` with `src/float/minmaxf.rs` inlined, one `lddw`, no
-loop, ending in `exit`) is the f64 `fminimum`'s with each operand register shifted
-left by 32 first: a NaN test of each operand, `f32::NAN` if either is NaN (`x << 33 > 0xff00000000000000`, one constant for both), then
-`pick_lt`'s signed comparisons of the shifted registers, and the lesser one's shifted
-register shifted back down (`>> 32`), which zero-extends it.
-
-Proof, in two layers:
-
-1. `fminimumf_impl`: the bytecode computes `fminimumfImpl r1 r2`, the transcription in
-   `Builtins/Float/MinMaxF.lean` (`vcgen_tac`).
-2. `fminimumfImpl_agrees` (`Builtins/Float/MinMaxF.lean`): the transcription is below `2^32`
-   and its low half `AgreesQNaN` with `Binary32.minimum` of the low halves, a statement
-   about the reference model with no reference to the bytecode.
-
-`fminimumf_verified` combines them with `Satisfies.mono`.
-
-No vacuity (semantic, `Sbpf/NoVacuity.lean`): `fminimumf_not_wrong_post` refutes the
-post with the result plus one on the witness `a = +0` with the high half `0xdeadbeef`,
-`b = +0` (neither NaN, equal keys: the longest path; the result is `+0`, zero-extended).
-`fminimumf_cu_worst` shows that this input takes exactly 17 CUs, so `fminimumf_not_cu16`
-refutes the bound 16.
+The link of `fminimumf`'s proofs (`Builtins/Float/Fminimumf/General.lean`, about any program that holds
+its code) to the harness program: its entry (`Generated/Entries.lean`), that the harness holds
+the code there (`fminimumf_contains`, decided on the bytes), and each theorem at that entry.
 -/
 
 namespace Builtins.Float
 
-open Sbpf Ieee754
+open Sbpf
 
+/-- The entry slot of `fminimumf` in the harness program (`Generated/Entries.lean`). -/
+def fminimumfEntry : Nat := (Generated.entry "fminimumf").getD 0
+
+-- The extraction found the entry (otherwise `fminimumfEntry` would be the `getD` default).
 #guard (Generated.entry "fminimumf").isSome
 
-/-- `fminimumfSpec` is not vacuous: a real call entry meets its `pre` and bound (proved). -/
-theorem fminimumfSpec_feasible : fminimumfSpec.Feasible Generated.program fminimumfEntry :=
-  feasible_of_entryState (cu := 1000) (callEntry_frameOk (entryState_callEntry Generated.program _ _)) (by decide)
+/-- The harness holds the code of `fminimumf` at its entry. -/
+theorem fminimumf_contains : Contains Generated.program fminimumfEntry Generated.Code.fminimumf :=
+  contains_of_chunks _ rfl (by decide) (by decide +kernel)
 
-/-- Layer 1: the bytecode's result is the transcription `fminimumfImpl` of its inputs. -/
-def fminimumfImplSpec : Spec :=
-  { fminimumfSpec with post := fun s s' => s'.regs 0 = fminimumfImpl (s.regs 1) (s.regs 2) }
-
-/-- `fminimumf` computes `fminimumfImpl r1 r2` within 17 CUs, writing no memory. -/
-theorem fminimumf_impl : Satisfies Generated.program fminimumfEntry fminimumfImplSpec := by
-  vcgen_tac [fminimumfImplSpec, fminimumfSpec, fminimumfEntry, fminimumfImpl, pickLt, nanF, loF, minmaxf_allOnes_slt]
-
-/-- The semantics of `fminimumf`, the same for every build: `fminimumfSpec` without its bound
-(`Builtins/Correct.lean`). -/
-def fminimumfSem : SemSpec := fminimumfSpec.sem
+theorem fminimumf_impl : Satisfies Generated.program fminimumfEntry fminimumfImplSpec :=
+  fminimumf_impl_at _ _ fminimumf_contains
 
 /-- `fminimumf` meets `fminimumfSpec`: layer 1 (`fminimumf_impl`) and layer 2. -/
-theorem fminimumf_verified : Verified Generated.program fminimumfEntry (fminimumfSem.withBound fminimumfSpec.cuBound) :=
-  show Verified Generated.program fminimumfEntry fminimumfSpec from {
-  sat := fminimumf_impl.mono (fun _ h => h)
-    (fun s s' _ h => by
-      show (s'.regs 0).toNat < 2 ^ 32 ∧
-        Binary32.AgreesQNaN (Binary32.minimum (f32Arg (s.regs 1)) (f32Arg (s.regs 2))) (f32Arg (s'.regs 0))
-      rw [show s'.regs 0 = fminimumfImpl (s.regs 1) (s.regs 2) from h]
-      exact fminimumfImpl_agrees _ _)
-    (fun _ _ _ h => h) (fun _ _ => Nat.le_refl _)
-  feasible := fminimumfSpec_feasible
-  cuIndep := fun _ _ => rfl }
+theorem fminimumf_verified :
+    Verified Generated.program fminimumfEntry (fminimumfSem.withBound fminimumfSpec.cuBound) :=
+  fminimumf_verified_at _ _ fminimumf_contains
 
 /-- Every build of `fminimumf` must meet `fminimumfSem`: this one does (within the harness bound). -/
 theorem fminimumf_correct : Correct Generated.program fminimumfEntry fminimumfSem :=
-  fminimumf_verified.correct
+  fminimumf_correct_at _ _ fminimumf_contains
 
-/-! ## No vacuity -/
-
-/-- `a = +0` (high half `0xdeadbeef`), `b = +0`: the longest path; the result is `+0`. -/
-def fminimumfWitness : State :=
-  argState fminimumfEntry 17 0xdeadbeef00000000#64 0x0000000000000000#64 0 0
-
-/-- On `fminimumfWitness`'s inputs, the run takes exactly 17 CUs. -/
-def fminimumfCuSpec : Spec :=
-  { fminimumfSpec with
-    pre := fun s => s.regs 1 = 0xdeadbeef00000000#64 ∧ s.regs 2 = 0x0000000000000000#64 ∧ 17 ≤ s.cu
-    post := fun s s' => s'.cu + 17 = s.cu }
-
-theorem fminimumf_cu_worst : Satisfies Generated.program fminimumfEntry fminimumfCuSpec := by
-  vcgen_tac [fminimumfCuSpec, fminimumfSpec, fminimumfEntry]
-
-/-- The result plus one: the model's result, zero-extended, plus one. -/
-def fminimumfPostPlusOne (s s' : State) : Prop :=
-  s'.regs 0 = (Binary32.minimum (f32Arg (s.regs 1)) (f32Arg (s.regs 2))).setWidth 64 + 1
+theorem fminimumf_cu_worst : Satisfies Generated.program fminimumfEntry fminimumfCuSpec :=
+  fminimumf_cu_worst_at _ _ fminimumf_contains
 
 /-- The post with the result plus one fails on the witness (its result is not a NaN). -/
 theorem fminimumf_not_wrong_post :
     ¬ Correct Generated.program fminimumfEntry { fminimumfSem with post := fminimumfPostPlusOne } :=
-  have hp : fminimumfSpec.pre fminimumfWitness := (callEntry_frameOk (argState_callEntry Generated.program _ _ _ _ _ _))
-  Correct.refute_post (sp := fminimumfSpec) fminimumf_verified.sat fminimumf_verified.cuIndep fminimumfWitness
-    (fun _ => hp) (fun _ => hp) rfl (argState_frames _ _ _ _ _ _) fun _ s' h h' => by
-      dsimp only [fminimumfSpec, fminimumfPostPlusOne] at h h'
-      have e1 : fminimumfWitness.regs 1 = 0xdeadbeef00000000#64 := rfl
-      have e2 : fminimumfWitness.regs 2 = 0x0000000000000000#64 := rfl
-      have hv : Binary32.minimum (f32Arg 0xdeadbeef00000000#64) (f32Arg 0x0000000000000000#64) =
-          0x00000000#32 := by decide +kernel
-      rw [e1, e2, hv] at h h'
-      rw [h'] at h
-      revert h; decide
+  fminimumf_not_wrong_post_at _ _ fminimumf_contains
 
 theorem fminimumf_not_cu16 :
     ¬ Satisfies Generated.program fminimumfEntry { fminimumfSpec with cuBound := fun _ => 16 } :=
-  fminimumf_cu_worst.refute_cu fminimumfWitness (callEntry_frameOk (argState_callEntry Generated.program _ _ _ _ _ _)) ⟨rfl, rfl, Nat.le_refl _⟩ rfl
-    (argState_frames _ _ _ _ _ _) (by decide) (by decide) (fun _ h => h) (by decide)
+  fminimumf_not_cu16_at _ _ fminimumf_contains
 
 end Builtins.Float

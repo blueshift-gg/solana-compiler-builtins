@@ -1,5 +1,5 @@
-import Builtins.Generated.Entries
-import Builtins.NoVacuity
+import Builtins.Witness
+import Builtins.Float.Divdf3.Annot
 
 /-!
 # `__divdf3`: the worst-case input, run concretely
@@ -24,9 +24,10 @@ This argument is proved: the facts are `expo_bounds_of_sub`, `slt_expo_of_sub`,
 (`Builtins/Float/Divdf3/Annot.lean`, by `SubA`/`SubB`) turn them into the bound 197 of
 `divdf3_impl`.
 
-`faults` shows that the input `a = 0x0000000780a645d3`, `b = 0x0000000012b3f6ba` (both
+`faults_local` shows that the input `a = 0x0000000780a645d3`, `b = 0x0000000012b3f6ba` (both
 subnormal), given 196 CUs, runs out of them before it returns: the kernel runs the model
-on it (`runDepth_eq_runDepthV`, `decide +kernel`). So `divdf3_not_cu196` (in
+on it, the code alone from slot 0 (`runDepth_eq_runDepthV`, `decide +kernel`; `faults_at`
+moves the run to any program that holds the code). So `divdf3_not_cu196` (in
 `Builtins/Float/Divdf3.lean`) refutes every bound below 197 (`Satisfies.refute_fault`):
 the bound is exact.
 -/
@@ -35,13 +36,21 @@ open Sbpf
 
 namespace Builtins.Float.Divdf3.Worst
 
-/-- The worst-case input as a concrete call entry with `cu` CUs. -/
-def witness (cu : Nat) : State :=
-  argState ((Builtins.Generated.entry "divdf3").getD 0) cu
-    0x0000000780a645d3#64 0x0000000012b3f6ba#64 0 0
+/-- The worst-case input as a concrete call entry at slot `e` with `cu` CUs. -/
+def witnessAt (e cu : Nat) : State :=
+  argState e cu 0x0000000780a645d3#64 0x0000000012b3f6ba#64 0 0
 
-/-- With 196 CUs the worst input runs out before it returns. -/
-theorem faults : (runRet Builtins.Generated.program 300 (witness 196)).isFault = true := by
+/-- With 196 CUs the worst input runs out before it returns (the code alone, from slot 0). -/
+theorem faults_local :
+    (runRet Builtins.Generated.Code.divdf3.prog 300 (witnessAt 0 196)).faultOf =
+      some .cuExceeded := by
   rw [runRet, runDepth_eq_runDepthV]; decide +kernel
+
+/-- With 196 CUs the worst input runs out before it returns, wherever a program holds the
+code. -/
+theorem faults_at (p : Program) (e : Nat) (h : Contains p e Builtins.Generated.Code.divdf3) :
+    (runRet p 300 (witnessAt e 196)).isFault = true :=
+  runRet_at_leaf (s := witnessAt 0 196) divdf3_leaf h rfl (argState_frames _ _ _ _ _ _) rfl
+    faults_local trivial
 
 end Builtins.Float.Divdf3.Worst

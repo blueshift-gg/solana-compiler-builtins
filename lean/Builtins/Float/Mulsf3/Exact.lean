@@ -4,7 +4,8 @@ import Builtins.Float.Mulsf3.Exact40
 /-!
 # `__mulsf3`: the exact cost of every input (proved)
 
-`mulsf3_cu_exact`: the bytecode of `__mulsf3` returns `mulsf3Impl a b` in `r0`, writes no
+`mulsf3_cu_exact_local` (anywhere a program holds the code: `mulsf3_cu_exact_at`): the
+bytecode of `__mulsf3` returns `mulsf3Impl a b` in `r0`, writes no
 memory, and uses exactly `mulsf3CostOf a b` CUs (`Builtins/Float/Mulsf3/Cost.lean`), from an
 entry with at least that many. The annotation (`Builtins/Float/Mulsf3/ExactAnnot.lean`) has
 `mulsf3_impl`'s cut points, each invariant with the CU clause
@@ -27,9 +28,9 @@ set_option Elab.async false
 
 set_option maxRecDepth 200000 in
 set_option maxHeartbeats 2000000 in
-theorem mulsfx_vc_99 : CutVC Generated.program mulsf3Entry mulsf3ExactSpec
-    (mulsf3AnnX mulsf3Entry) (mulsf3Entry + 99) := by
-  simp only [CutVC, mulsf3Entry, Sbpf.reduceClosedGetD]
+theorem mulsfx_vc_99 : CutVC Generated.Code.mulsf3.prog 0 mulsf3ExactSpec
+    (mulsf3AnnX 0) (0 + 99) := by
+  simp only [CutVC]
   intro s0 hpre _ s hinv
   mulsfx_inv hinv MsI99
   simp only [mulsf3ExactSpec] at hpre
@@ -44,9 +45,9 @@ theorem mulsfx_vc_99 : CutVC Generated.program mulsf3Entry mulsf3ExactSpec
 
 set_option maxRecDepth 200000 in
 set_option maxHeartbeats 2000000 in
-theorem mulsfx_vc_117 : CutVC Generated.program mulsf3Entry mulsf3ExactSpec
-    (mulsf3AnnX mulsf3Entry) (mulsf3Entry + 117) := by
-  simp only [CutVC, mulsf3Entry, Sbpf.reduceClosedGetD]
+theorem mulsfx_vc_117 : CutVC Generated.Code.mulsf3.prog 0 mulsf3ExactSpec
+    (mulsf3AnnX 0) (0 + 117) := by
+  simp only [CutVC]
   intro s0 hpre _ s hinv
   mulsfx_inv hinv MsI117
   simp only [mulsf3ExactSpec] at hpre
@@ -59,19 +60,24 @@ theorem mulsfx_vc_117 : CutVC Generated.program mulsf3Entry mulsf3ExactSpec
     mulsfSubHTCost_def, mulsfStickyCost_def]
 
 /-- The slot after the last `goto`: its invariant is `False`. -/
-theorem mulsfx_vc_161 : CutVC Generated.program mulsf3Entry mulsf3ExactSpec
-    (mulsf3AnnX mulsf3Entry) (mulsf3Entry + 161) := by
-  simp only [CutVC, mulsf3Entry, Sbpf.reduceClosedGetD]
+theorem mulsfx_vc_161 : CutVC Generated.Code.mulsf3.prog 0 mulsf3ExactSpec
+    (mulsf3AnnX 0) (0 + 161) := by
+  simp only [CutVC]
   intro s0 _ _ s hinv
   mulsfx_inv hinv MsI117
 
 set_option maxRecDepth 100000 in
 /-- The bytecode of `__mulsf3` computes `mulsf3Impl (r1) (r2)` in `r0` and uses exactly
-`mulsf3CostOf (r1) (r2)` CUs. -/
-theorem mulsf3_cu_exact : Satisfies Generated.program mulsf3Entry mulsf3ExactSpec :=
+`mulsf3CostOf (r1) (r2)` CUs (its code alone, from slot 0). -/
+theorem mulsf3_cu_exact_local : Satisfies Generated.Code.mulsf3.prog 0 mulsf3ExactSpec :=
   vcgen_sound_split
-    (by simp only [Sbpf.CutsAnnotated, mulsf3AnnX, mulsf3Entry, Sbpf.reduceClosedGetD]; decide)
+    (by simp only [Sbpf.CutsAnnotated, mulsf3AnnX]; decide)
     @mulsfx_vc_entry ⟨@mulsfx_vc_40, @mulsfx_vc_99, @mulsfx_vc_117, @mulsfx_vc_161⟩
+
+/-- `mulsf3_cu_exact_local`, wherever a program holds the code. -/
+theorem mulsf3_cu_exact_at (p : Program) (e : Nat) (h : Contains p e Generated.Code.mulsf3) :
+    Satisfies p e mulsf3ExactSpec :=
+  mulsf3_cu_exact_local.at_leaf mulsf3_leaf h (by pc_free)
 
 end Builtins.Float.Mulsf3
 

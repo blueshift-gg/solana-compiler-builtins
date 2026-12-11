@@ -1,119 +1,62 @@
-import Sbpf.Triple
-import Builtins.Generated.Program
+import Builtins.Float.Divdf3.General
+import Builtins.Float.Divdf3.Exact
 import Builtins.Generated.Entries
-import Ieee754.Binary64
-import Builtins.Float.Entry
-import Builtins.Float.Divdf3.Layer1
-import Builtins.Float.Divdf3.Math
-import Builtins.Float.Divdf3.Worst
-import Builtins.NoVacuity
-import Builtins.Float.Divdf3.Spec
-import Builtins.Correct
+import Builtins.LinkHarness
 
 /-!
-# `__divdf3`: f64 division (proved)
+# `__divdf3` in the harness
 
-ABI (the harness wrapper's call site, `llvm-objdump` of
-`program-test/target/bpfel-unknown-none/release/libprogram_test.so`): `a` and `b` are
-passed as their IEEE-754 bit patterns, `a` in `r1` and `b` in `r2`
-(`ldxdw r1, [r10 - 0x20]; ldxdw r2, [r10 - 0x18]` right before the `call` at slot
-115), and the result comes back in `r0` (stored with `stxdw [r10 - 0x10], r0` right
-after the call).
-
-Contract: `r0` is `a / b` rounded to nearest, ties to even (`Binary64.div`), bit for bit
-including the sign of zero and of infinity (`x / ±0`); where the IEEE result is NaN, any
-NaN.
-
-The function is a leaf: no `call`/`callx` and no load or store, so its footprint is
-empty and it needs no call-depth headroom.
-
-Proof, in two layers:
-
-1. `Divdf3.divdf3_impl` (`Builtins/Float/Divdf3/Layer1.lean`, with the annotation in
-   `Divdf3/Annot.lean` and the obligations in `Divdf3/{Entry,Round}.lean`): the bytecode
-   returns `divdf3Impl (r1) (r2)`, the transcription of `src/float/divdf3.rs` in
-   `Divdf3/Impl.lean`, within 197 CUs (path-sensitive variants, with the feasibility
-   facts of `Divdf3/Tight.lean`).
-2. `Divdf3.divdf3Impl_agrees` (`Divdf3/Math.lean`): `AgreesNaN (div a b) (divdf3Impl a b)`
-   for all `a`, `b`, a pure statement about the reference model. The special operands
-   are bit-pattern facts (`Divdf3/Special.lean`); on finite nonzero operands the
-   normalization (`Divdf3/Norm.lean`), the two-step long division with its one
-   correction (`Divdf3/LongDiv.lean`: `Q = ⌊N·2^54/D⌋ ∈ [2^54, 2^55)` and the exact
-   remainder), and the rounding and packing (`Divdf3/Pack.lean`, normal and subnormal
-   results) give `roundExact (2Q + [R ≠ 0])`, which equals the model's
-   110-extra-bit quotient plus sticky by `roundExact_sticky_refine`
-   (`Divdf3/RoundExtra.lean`).
-
-`divdf3_verified` combines them with `Satisfies.mono`.
-
-No vacuity (semantic, `Sbpf/NoVacuity.lean`): `divdf3_not_wrong_post` refutes the
-post with the result plus one (on `1.0 / 3.0`, result `0x3fd5555555555555`).
-The bound 197 is the cost of the worst feasible path, and it is **tight**. The longest
-syntactic path (208) needs two subnormal operands together with a subnormal result and
-an exact rounding tie, which no input reaches; layer 1 proves the 197 directly
-(`Divdf3/Annot.lean`'s variants, `Divdf3/Tight.lean`'s facts). `Divdf3.Worst.faults` runs
-`a = 0x0000000780a645d3`, `b = 0x0000000012b3f6ba` (both subnormal) in the kernel: given
-196 CUs it runs out, so `divdf3_not_cu196` refutes every bound below 197.
+The link of `__divdf3`'s proofs (`Builtins/Float/Divdf3/General.lean` and the layer 1,
+`Divdf3/Layer1.lean`, `Divdf3/Exact.lean`, about any program that holds its code) to the
+harness program: its entry (`Generated/Entries.lean`), that the harness holds the code there
+(`divdf3_contains`, decided on the bytes), and each theorem at that entry.
 -/
 
 namespace Builtins.Float
 
 open Sbpf Ieee754.Binary64
 
-/-- `divdf3Spec` is not vacuous: a real call entry meets its `pre` and bound (proved). -/
-theorem divdf3Spec_feasible : divdf3Spec.Feasible Generated.program divdf3Entry :=
-  feasible_of_entryState (cu := 1000) (callEntry_frameOk (entryState_callEntry Generated.program _ _)) (by decide)
+/-- The entry slot of `__divdf3` in the harness program (`Generated/Entries.lean`). -/
+def divdf3Entry : Nat := (Generated.entry "divdf3").getD 0
 
-/-- The semantics of `__divdf3`, the same for every build: `divdf3Spec` without its bound
-(`Builtins/Correct.lean`). -/
-def divdf3Sem : SemSpec := divdf3Spec.sem
+-- The extraction found the entry (otherwise `divdf3Entry` would be the `getD` default).
+#guard (Generated.entry "divdf3").isSome
+
+/-- The harness holds the code of `__divdf3` at its entry. -/
+theorem divdf3_contains : Contains Generated.program divdf3Entry Generated.Code.divdf3 :=
+  contains_of_chunks _ rfl (by decide) (by decide +kernel)
+
+/-- The bytecode of `__divdf3` computes `divdf3Impl (r1) (r2)` in `r0`, within 197 CUs. -/
+theorem Divdf3.divdf3_impl :
+    Satisfies Builtins.Generated.program ((Builtins.Generated.entry "divdf3").getD 0)
+      Divdf3.divdf3ImplSpec :=
+  Divdf3.divdf3_impl_at _ _ divdf3_contains
+
+/-- The bytecode of `__divdf3` computes `divdf3Impl (r1) (r2)` in `r0` and uses exactly
+`divdf3CostOf (r1) (r2)` CUs. -/
+theorem Divdf3.divdf3_cu_exact :
+    Satisfies Builtins.Generated.program ((Builtins.Generated.entry "divdf3").getD 0)
+      Divdf3.divdf3ExactSpec :=
+  Divdf3.divdf3_cu_exact_at _ _ divdf3_contains
 
 /-- `__divdf3` meets `divdf3Spec`. -/
-theorem divdf3_verified : Verified Generated.program divdf3Entry (divdf3Sem.withBound divdf3Spec.cuBound) :=
-  show Verified Generated.program divdf3Entry divdf3Spec from {
-  sat := Divdf3.divdf3_impl.mono (fun _ _ => trivial)
-    (fun s s' _ h => by
-      show AgreesNaN (div (s.regs 1) (s.regs 2)) (s'.regs 0)
-      rw [show s'.regs 0 = Divdf3.divdf3Impl (s.regs 1) (s.regs 2) from h]
-      exact Divdf3.divdf3Impl_agrees _ _)
-    (fun _ _ _ h => h) (fun _ _ => Nat.le_refl _)
-  feasible := divdf3Spec_feasible
-  cuIndep := fun _ _ => rfl }
+theorem divdf3_verified :
+    Verified Generated.program divdf3Entry (divdf3Sem.withBound divdf3Spec.cuBound) :=
+  divdf3_verified_at _ _ divdf3_contains
 
 /-- Every build of `__divdf3` must meet `divdf3Sem`: this one does (within the harness bound). -/
 theorem divdf3_correct : Correct Generated.program divdf3Entry divdf3Sem :=
   divdf3_verified.correct
 
-/-! ## No vacuity -/
-
-/-- `1.0 / 3.0` (`0x3ff0000000000000 / 0x4008000000000000 = 0x3fd5555555555555`). -/
-def divdf3Witness : State :=
-  argState divdf3Entry 197 0x3ff0000000000000#64 0x4008000000000000#64 0 0
-
-/-- The result plus one. -/
-def divdf3PostPlusOne (s s' : State) : Prop :=
-  s'.regs 0 = div (s.regs 1) (s.regs 2) + 1
-
 /-- The post with the result plus one fails on `1.0 / 3.0` (the result is not a NaN). -/
 theorem divdf3_not_wrong_post :
     ¬ Correct Generated.program divdf3Entry { divdf3Sem with post := divdf3PostPlusOne } :=
-  have hp : divdf3Spec.pre divdf3Witness := (callEntry_frameOk (argState_callEntry Generated.program _ _ _ _ _ _))
-  Correct.refute_post (sp := divdf3Spec) divdf3_verified.sat divdf3_verified.cuIndep divdf3Witness
-    (fun _ => hp) (fun _ => hp) rfl (argState_frames _ _ _ _ _ _) fun _ s' h h' => by
-      dsimp only [divdf3Spec] at h
-      have hv : div 0x3ff0000000000000#64 0x4008000000000000#64 = 0x3fd5555555555555#64 := by
-        decide
-      have h1 : AgreesNaN (div 0x3ff0000000000000#64 0x4008000000000000#64) (s'.regs 0) := h
-      have h2 : s'.regs 0 = div 0x3ff0000000000000#64 0x4008000000000000#64 + 1 := h'
-      rw [hv] at h1 h2
-      rw [h2] at h1
-      revert h1; decide
+  divdf3_not_wrong_post_at _ _ divdf3_contains
 
 /-- No spec bound below 197 holds: the worst feasible input runs out of
 196 CUs, so the spec's bound is exact. -/
 theorem divdf3_not_cu196 :
     ¬ Satisfies Generated.program divdf3Entry { divdf3Spec with cuBound := fun _ => 196 } :=
-  Satisfies.refute_fault (Divdf3.Worst.witness 196) (callEntry_frameOk (argState_callEntry Generated.program _ _ _ _ _ _)) rfl (argState_frames _ _ _ _ _ _)
-    (Nat.le_refl _) Divdf3.Worst.faults
+  divdf3_not_cu196_at _ _ divdf3_contains
 
 end Builtins.Float

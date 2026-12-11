@@ -169,8 +169,8 @@ theorem roundExact32_tiny (s : Bool) (f : Nat) (h1 : 0 < f) (h2 : f < 2 ^ 52) :
   simp only [hq]
   rw [ite_eq_right (show ¬ ((-149 : Int) ≤ -1074) by omega),
     show ((-149 : Int) - -1074).toNat = 925 by omega,
-    shiftRightRNE_small f 925 (by decide) (Nat.lt_of_lt_of_le h2 (Nat.pow_le_pow_right
-      (by decide) (by decide))), ite_eq_right (by decide)]
+    shiftRightRNE_small f 925 (by decide) (Nat.lt_of_lt_of_le h2
+      (by apply Nat.pow_le_pow_right <;> decide)), ite_eq_right (by decide)]
   unfold Binary32.pack Binary32.zeroBits
   rw [ite_eq_left (by decide)]
   rfl

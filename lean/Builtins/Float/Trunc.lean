@@ -1,167 +1,50 @@
-import Sbpf.VcgenTac
-import Builtins.Generated.Program
+import Builtins.Float.Trunc.General
 import Builtins.Generated.Entries
-import Builtins.Float.Entry
-import Builtins.NoVacuity
-import Builtins.Float.Trunc.Spec
-import Builtins.Correct
-import Builtins.Float.RoundIntMath
+import Builtins.LinkHarness
 
 /-!
-# `trunc`: f64 round toward zero (proved)
+# `trunc` in the harness
 
-ABI (the harness wrapper's call site, `llvm-objdump -d` of
-`program-test/target/bpfel-unknown-none/release/libprogram_test.so`): the operand's
-IEEE-754 bit pattern in `r1`, the result's in `r0`; the wrapper reaches it through
-`callx` (the call site `Generated/Entries.lean` records). `trunc` is the libm symbol
-codegen calls for `f64::trunc`, `f64::fract`, `f64::div_euclid` (`docs/libcalls.md`); source `src/float/trunc.rs`.
-
-The bytecode, slots `e ..` of `Builtins.Generated.program` (`e = truncEntry`; an `lddw`
-takes two slots), with `E = (x >> 52) & 0x7ff` the biased exponent and `j = 0x432 - E`
-(`1074 - E`, wrapping, so `j < 52` is `1023 ≤ E ≤ 1074`):
-
-```
-e+0   r0 = r1
-e+1   r1 >>= 0x34
-e+2   r1 &= 0x7ff
-e+3   r2 = 0x432
-e+4   r2 -= r1
-e+5   r3 = 0x34
-e+6   if r3 > r2 goto +0x5
-e+7   if r1 > 0x432 goto +0x8
-e+8   r1 = -0x8000000000000000 ll
-e+10  r0 &= r1
-e+11  goto +0x4
-e+12  r1 = -0x2
-e+13  r1 <<= r2
-e+14  r1 &= r0
-e+15  r0 = r1
-e+16  exit
-```
-
-* `j < 52` (`1 ≤ |x| < 2^52`): `x &&& (-2 << j)`, the `j + 1` fraction bits cleared;
-* `E > 1074` (`|x| ≥ 2^52`, `±∞`, NaN): `x`;
-* else (`|x| < 1`): `x &&& 2^63`, `±0`.
-
-Contract (`truncSpec`, `Trunc/Spec.lean`): `r0 = keepNaN trunc r1`, the model's
-`roundToIntegral` in this direction (`Ieee754/Binary64/RoundToInt.lean`), and a NaN
-operand comes back unchanged, bit for bit (a signaling NaN is not quieted). Signed zeros
-are exact: a result that is zero has the sign of the operand. The function is a leaf
-with no load or store: empty footprint, no call-depth headroom needed.
-
-Proof, in two layers:
-
-1. `trunc_impl`: the bytecode computes `truncImpl`, a `BitVec 64` transcription whose
-   `if`s are its branches (`vcgen_tac`).
-2. `truncImpl_eq`: `truncImpl x = keepNaN trunc x` for every bit pattern, by the
-   range lemmas of `Builtins/Float/RoundIntMath.lean` (`keepNaN_general`,
-   `keepNaN_small`, `keepNaN_big`) and the bit-level ones (`and_mask`, `sub_mask`, …).
-
-`Satisfies.mono` combines them into `trunc_verified`.
-
-CU bound 12: every path but the "return the operand" one (9 CUs) takes exactly 12: `1 ≤ |x| < 2^52`
-(clear the fraction) and `|x| < 1` (`±0`). No vacuity (`Sbpf/NoVacuity.lean`): `trunc_not_wrong_post`
-refutes the post with the result plus one for every build; `trunc_cu_worst` shows that
-every operand with `1 ≤ |x| < 2^52` takes exactly 12 CUs, so `trunc_not_cu11` refutes the bound
-11 with the operand `1.5` (`program-test`'s `worst_cu` scenario).
+The link of `trunc`'s proofs (`Builtins/Float/Trunc/General.lean`, about any program that holds
+its code) to the harness program: its entry (`Generated/Entries.lean`), that the harness holds
+the code there (`trunc_contains`, decided on the bytes), and each theorem at that entry.
 -/
 
 namespace Builtins.Float
 
-open Sbpf Ieee754.Binary64
+open Sbpf
 
-/-- The bytecode of `trunc`, transcribed: each `if` is one of its branches, in order. -/
-def truncImpl (x : BitVec 64) : BitVec 64 :=
-  if 0x432#64 - ((x >>> 52) &&& 0x7ff#64) < 0x34#64 then
-    (0xfffffffffffffffe#64 <<< ((0x432#64 - ((x >>> 52) &&& 0x7ff#64)).toNat % 64)) &&& x
-  else if 0x432#64 < (x >>> 52) &&& 0x7ff#64 then x
-  else x &&& 0x8000000000000000#64
+/-- The entry slot of `trunc` in the harness program (`Generated/Entries.lean`). -/
+def truncEntry : Nat := (Generated.entry "trunc").getD 0
 
-/-- `truncSpec` with the post `r0 = truncImpl r1`: the bytecode is the transcription. -/
-def truncImplSpec : Spec :=
-  { truncSpec with post := fun s s' => s'.regs 0 = truncImpl (s.regs 1) }
+-- The extraction found the entry (otherwise `truncEntry` would be the `getD` default).
+#guard (Generated.entry "trunc").isSome
 
-/-- The bytecode computes `truncImpl` within 12 CUs. -/
-theorem trunc_impl : Satisfies Generated.program truncEntry truncImplSpec := by
-  vcgen_tac [truncImplSpec, truncSpec, truncEntry, truncImpl]
+/-- The harness holds the code of `trunc` at its entry. -/
+theorem trunc_contains : Contains Generated.program truncEntry Generated.Code.trunc :=
+  contains_of_chunks _ rfl (by decide) (by decide +kernel)
 
-/-- The transcription is the spec's result on every bit pattern. -/
-theorem truncImpl_eq (x : BitVec 64) : truncImpl x = keepNaN trunc x := by
-  unfold truncImpl trunc
-  by_cases hg : 0x432#64 - ((x >>> 52) &&& 0x7ff#64) < 0x34#64
-  · obtain ⟨h1, h2⟩ := (j_lt_iff x).1 hg
-    rw [ite_eq_left hg, keepNaN_general .towardZero x h1 h2 0 (by omega) (by simp [roundUp])]
-    apply BitVec.eq_of_toNat_eq
-    rw [j_toNat x h1 h2, and_mask _ (by omega), BitVec.toNat_ofNat,
-      show 1074 - x.toNat / 2 ^ 52 % 2 ^ 11 + 1 = 1075 - x.toNat / 2 ^ 52 % 2 ^ 11 by omega]
-    have := Nat.div_mul_le_self x.toNat (2 ^ (1075 - x.toNat / 2 ^ 52 % 2 ^ 11))
-    have := x.isLt
-    rw [Nat.zero_mul, Nat.add_zero]
-    exact (Nat.mod_eq_of_lt (by omega)).symm
-  · rw [ite_eq_right hg]
-    by_cases hb : 0x432#64 < (x >>> 52) &&& 0x7ff#64
-    · rw [ite_eq_left hb, keepNaN_big _ x ((e_gt_iff x).1 hb)]
-    · have h1 := mt (j_lt_iff x).2 hg
-      have h2 := mt (e_gt_iff x).2 hb
-      rw [ite_eq_right hb, keepNaN_small _ x (by omega)]
-      simp [roundUp, and_sign]
-
-/-- `truncSpec` is not vacuous: a real call entry meets its `pre` and bound (proved). -/
-theorem truncSpec_feasible : truncSpec.Feasible Generated.program truncEntry :=
-  feasible_of_entryState (cu := 1000)
-    (callEntry_frameOk (entryState_callEntry Generated.program _ _)) (by decide)
-
-/-- The semantics of `trunc`, the same for every build: `truncSpec` without its bound
-(`Builtins/Correct.lean`). -/
-def truncSem : SemSpec := truncSpec.sem
+theorem trunc_impl : Satisfies Generated.program truncEntry truncImplSpec :=
+  trunc_impl_at _ _ trunc_contains
 
 /-- `trunc` meets `truncSpec`: `trunc_impl` and `truncImpl_eq`. -/
 theorem trunc_verified :
     Verified Generated.program truncEntry (truncSem.withBound truncSpec.cuBound) :=
-  show Verified Generated.program truncEntry truncSpec from {
-  sat := trunc_impl.mono (fun _ h => h)
-    (fun s s' _ h => by simp only [truncImplSpec, truncSpec] at h ⊢; rw [h, truncImpl_eq])
-    (fun _ _ _ h => h) (fun _ _ => Nat.le_refl _)
-  feasible := truncSpec_feasible
-  cuIndep := fun _ _ => rfl }
+  trunc_verified_at _ _ trunc_contains
 
 /-- Every build of `trunc` must meet `truncSem`: this one does (within the harness bound). -/
 theorem trunc_correct : Correct Generated.program truncEntry truncSem :=
-  trunc_verified.correct
+  trunc_correct_at _ _ trunc_contains
 
-/-! ## No vacuity -/
-
-/-- The operands with `1 ≤ |x| < 2^52` (`j < 52`): the clearing path: exactly 12 CUs, the longest path
-(the conditions are the bytecode's branch tests). -/
-def truncCuSpec : Spec :=
-  { truncSpec with
-    pre := fun s => 12 ≤ s.cu ∧ 0x432#64 - ((s.regs 1 >>> 52) &&& 0x7ff#64) < 0x34#64
-    post := fun s s' => s'.cu + 12 = s.cu }
-
-theorem trunc_cu_worst : Satisfies Generated.program truncEntry truncCuSpec := by
-  vcgen_tac [truncCuSpec, truncSpec, truncEntry]
-
-/-- A concrete call: the operand `1.5` (`0x3ff8000000000000`), 12 CUs. -/
-def truncWitness : State := argState truncEntry 12 0x3ff8000000000000#64 0 0 0
-
-/-- The result plus one. -/
-def truncPostPlusOne (s s' : State) : Prop := s'.regs 0 = keepNaN trunc (s.regs 1) + 1
+theorem trunc_cu_worst : Satisfies Generated.program truncEntry truncCuSpec :=
+  trunc_cu_worst_at _ _ trunc_contains
 
 theorem trunc_not_wrong_post :
     ¬ Correct Generated.program truncEntry { truncSem with post := truncPostPlusOne } :=
-  have hp : truncSpec.pre truncWitness :=
-    (callEntry_frameOk (argState_callEntry Generated.program _ _ _ _ _ _))
-  Correct.refute_post (sp := truncSpec) trunc_verified.sat trunc_verified.cuIndep truncWitness
-    (fun _ => hp) (fun _ => hp) rfl (argState_frames _ _ _ _ _ _) fun _ s' h h' => by
-      simp only [truncSpec, truncPostPlusOne] at h h'
-      rw [h] at h'
-      simp at h'
+  trunc_not_wrong_post_at _ _ trunc_contains
 
 theorem trunc_not_cu11 :
     ¬ Satisfies Generated.program truncEntry { truncSpec with cuBound := fun _ => 11 } :=
-  trunc_cu_worst.refute_cu truncWitness
-    (callEntry_frameOk (argState_callEntry Generated.program _ _ _ _ _ _))
-    ⟨Nat.le_refl _, by decide⟩ rfl
-    (argState_frames _ _ _ _ _ _) (by decide) (by decide) (fun _ h => h) (by decide)
+  trunc_not_cu11_at _ _ trunc_contains
 
 end Builtins.Float

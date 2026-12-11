@@ -1,17 +1,17 @@
 import Sbpf.VcgenTac
 import Sbpf.VcSplit
-import Builtins.Generated.Program
-import Builtins.Generated.Entries
 import Builtins.Float.Cbrt.Spec
 import Builtins.Float.Cbrt.Impl
 import Builtins.Float.Cbrt.Tail
 import Builtins.Float.Cbrt.Norm
+import Builtins.Generated.Code.Cbrt
+import Builtins.Contains
 
 /-!
 # `cbrt`, layer 1: the bytecode computes `cbrtImpl`
 
-`cbrt_impl`: from its entry `e`, the bytecode returns `cbrtImpl r1`
-(`Builtins/Float/Cbrt/Impl.lean`) within 142 CUs, writing no memory. `vcgen` runs every
+`cbrt_impl_local`: from its entry `e`, the bytecode (its code alone, from slot 0) returns
+`cbrtImpl r1` (`Builtins/Float/Cbrt/Impl.lean`) within 142 CUs, writing no memory. `vcgen` runs every
 path, cut at
 
 * `e + 32`, the join after the normalization (a normal operand's at `e + 19 .. e + 31`, a
@@ -33,17 +33,21 @@ operand's `w` by `cbrt64_normal_range'` (`Builtins/Float/Cbrt/Norm.lean`), a sub
 by `omega` on each path of the binary search. The paths `omega` refutes are the infeasible
 ones of the search; of the others the costliest, through its last four steps, takes 34 CUs
 to `e + 32`. So the bound is `34 + 108 = 142`.
+`cbrt_impl_at` moves it to any program that holds the code.
 -/
 
 namespace Builtins.Float
 
 open Sbpf
 
+/-- The code of `cbrt` is a leaf: it stays in its slots and calls nothing. -/
+theorem cbrt_leaf : Generated.Code.cbrt.LeafOk := by leaf_ok
+
 /-- `cbrtSpec` with the post `r0 = cbrtImpl r1`. -/
 def cbrtImplSpec : Spec :=
   { cbrtSpec with post := fun s s' => s'.regs 0 = cbrtImpl (s.regs 1) }
 
-def cbrtAnnot (e : Nat) : Annot Generated.program where
+def cbrtAnnot (e : Nat) : Annot Generated.Code.cbrt.prog where
   cuts := [e + 32, e + 79, e + 98, e + 171]
   inv j :=
     if j = e + 32 then some fun s0 s => 4503599627370496 ≤ (s.regs 2).toNat ∧
@@ -89,8 +93,8 @@ set_option maxHeartbeats 4000000
 /-- The entry to the join `e + 32`: the normal operand, the subnormal binary search, the
 special operands. -/
 theorem cbrt_vc_entry :
-    EntryVC Generated.program cbrtEntry cbrtImplSpec (cbrtAnnot cbrtEntry) := by
-  vc_run [cbrtImplSpec, cbrtSpec, cbrtEntry, cbrtAnnot]
+    EntryVC Generated.Code.cbrt.prog 0 cbrtImplSpec (cbrtAnnot 0) := by
+  vc_run [cbrtImplSpec, cbrtSpec, cbrtAnnot]
   all_goals vcgen_split
   all_goals vcgen_destruct
   all_goals vcgen_canon
@@ -109,9 +113,9 @@ theorem cbrt_vc_entry :
                | rw [cbrtImpl, ite_eq_left hc, cbrtW, cbrtQ, cbrtShift])
 
 /-- The join `e + 32` to `e + 79`: the Newton steps and the step at full width. -/
-theorem cbrt_vc_32 : CutVC Generated.program cbrtEntry cbrtImplSpec (cbrtAnnot cbrtEntry)
-    (cbrtEntry + 32) := by
-  vc_run [cbrtImplSpec, cbrtSpec, cbrtEntry, cbrtAnnot]
+theorem cbrt_vc_32 : CutVC Generated.Code.cbrt.prog 0 cbrtImplSpec (cbrtAnnot 0)
+    (0 + 32) := by
+  vc_run [cbrtImplSpec, cbrtSpec, cbrtAnnot]
   all_goals vcgen_split
   all_goals vcgen_destruct
   all_goals vcgen_canon
@@ -121,9 +125,9 @@ theorem cbrt_vc_32 : CutVC Generated.program cbrtEntry cbrtImplSpec (cbrtAnnot c
              rw [← ht]; simp [cbrtTail, cbrtZ, cbrtNewton, cbrtStep64, cbrtDiv3])
 
 /-- `e + 79` to `e + 98`: `A`, `R` and `P`. -/
-theorem cbrt_vc_79 : CutVC Generated.program cbrtEntry cbrtImplSpec (cbrtAnnot cbrtEntry)
-    (cbrtEntry + 79) := by
-  vc_run [cbrtImplSpec, cbrtSpec, cbrtEntry, cbrtAnnot]
+theorem cbrt_vc_79 : CutVC Generated.Code.cbrt.prog 0 cbrtImplSpec (cbrtAnnot 0)
+    (0 + 79) := by
+  vc_run [cbrtImplSpec, cbrtSpec, cbrtAnnot]
   all_goals vcgen_split
   all_goals vcgen_destruct
   all_goals vcgen_canon
@@ -134,9 +138,9 @@ theorem cbrt_vc_79 : CutVC Generated.program cbrtEntry cbrtImplSpec (cbrtAnnot c
   all_goals (rename_i _ _ ht; rw [← ht]; simp only [cbrtTail1, cbrtA1])
 
 /-- `e + 98` to the exit: `B`, the final test and the packing. -/
-theorem cbrt_vc_98 : CutVC Generated.program cbrtEntry cbrtImplSpec (cbrtAnnot cbrtEntry)
-    (cbrtEntry + 98) := by
-  vc_run [cbrtImplSpec, cbrtSpec, cbrtEntry, cbrtAnnot]
+theorem cbrt_vc_98 : CutVC Generated.Code.cbrt.prog 0 cbrtImplSpec (cbrtAnnot 0)
+    (0 + 98) := by
+  vc_run [cbrtImplSpec, cbrtSpec, cbrtAnnot]
   all_goals vcgen_split
   all_goals vcgen_destruct
   all_goals vcgen_canon
@@ -146,14 +150,19 @@ theorem cbrt_vc_98 : CutVC Generated.program cbrtEntry cbrtImplSpec (cbrtAnnot c
 /-- The cut point after the function, past its last `goto` (`e + 171`): its invariant is
 `False`, so that the symbolic run of the `goto`'s dead fall-through stops there instead of
 executing the next function. -/
-theorem cbrt_vc_171 : CutVC Generated.program cbrtEntry cbrtImplSpec (cbrtAnnot cbrtEntry)
-    (cbrtEntry + 171) := by
+theorem cbrt_vc_171 : CutVC Generated.Code.cbrt.prog 0 cbrtImplSpec (cbrtAnnot 0)
+    (0 + 171) := by
   intro s0 _ _ s hinv
-  simp [Annot.invAt, cbrtAnnot, cbrtEntry] at hinv
+  simp [Annot.invAt, cbrtAnnot] at hinv
 
 /-- Layer 1: the bytecode computes `cbrtImpl r1` within 142 CUs. -/
-theorem cbrt_impl : Satisfies Generated.program cbrtEntry cbrtImplSpec :=
+theorem cbrt_impl_local : Satisfies Generated.Code.cbrt.prog 0 cbrtImplSpec :=
   vcgen_sound_split (by simp only [Sbpf.CutsAnnotated, cbrtAnnot]; decide) @cbrt_vc_entry
     ⟨@cbrt_vc_32, @cbrt_vc_79, @cbrt_vc_98, @cbrt_vc_171⟩
+
+/-- Layer 1, wherever a program holds the code. -/
+theorem cbrt_impl_at (p : Program) (e : Nat) (h : Contains p e Generated.Code.cbrt) :
+    Satisfies p e cbrtImplSpec :=
+  cbrt_impl_local.at_leaf cbrt_leaf h (by pc_free)
 
 end Builtins.Float

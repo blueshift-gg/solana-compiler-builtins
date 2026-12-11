@@ -1,27 +1,19 @@
 import Sbpf.Triple
-import Builtins.Generated.Program
-import Builtins.Generated.Entries
 import Ieee754.Binary64.Fma
 import Ieee754.Binary64.MinMax
 import Builtins.Correct
 
 /-!
-# `fma`: entry and spec
+# `fma`: spec
 
-The entry slot and the spec of `fma`, in a module of their own (the proof is
-`Builtins/Float/Fma.lean`), so that `lake exe spec-check` can test the spec against the
+The spec of `fma`, in a module of its own (the proof is `Builtins/Float/Fma/General.lean`,
+the entry slot `Builtins/Float/Fma.lean`), so that `lake exe spec-check` can test the spec against the
 bytecode without building any proof.
 -/
 
 namespace Builtins.Float
 
 open Sbpf Ieee754.Binary64
-
-/-- The entry slot of `fma` in the harness program (`Generated/Entries.lean`). -/
-def fmaEntry : Nat := (Generated.entry "fma").getD 0
-
--- The extraction found the entry (otherwise `fmaEntry` would be the `getD` default).
-#guard (Generated.entry "fma").isSome
 
 /-- The spec of `fma` (`f64::mul_add`): the `f64`s `x`, `y`, `z` in `r1`, `r2`, `r3`, the
 result in `r0`: IEEE 754-2019 `fusedMultiplyAdd` (`Binary64.fma`,

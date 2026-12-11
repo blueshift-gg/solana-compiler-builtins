@@ -6,7 +6,8 @@ import Builtins.Float.Divsf3.ExactObl
 /-!
 # `__divsf3`: the exact cost of every input (proved)
 
-`divsf3_cu_exact`: the bytecode of `__divsf3` returns `divsf3Impl a b` in `r0`, writes no
+`divsf3_cu_exact_local` (anywhere a program holds the code: `divsf3_cu_exact_at`): the
+bytecode of `__divsf3` returns `divsf3Impl a b` in `r0`, writes no
 memory, and uses exactly `divsf3CostOf a b` CUs (`Builtins/Float/Divsf3/Cost.lean`), from an
 entry with at least that many. The annotation (`Builtins/Float/Divsf3/ExactAnnot.lean`) has
 `divsf3_impl`'s eight cut points, each invariant with the CU clause
@@ -26,17 +27,16 @@ namespace Builtins.Float.Divsf3
 
 open Sbpf
 
--- The extraction found the entry (otherwise the proof would be about slot 0, the `getD`
--- default).
-#guard (Builtins.Generated.entry "divsf3").isSome
-
 /-- The bytecode of `__divsf3` computes `divsf3Impl (r1) (r2)` in `r0` and uses exactly
-`divsf3CostOf (r1) (r2)` CUs. -/
-theorem divsf3_cu_exact :
-    Satisfies Builtins.Generated.program ((Builtins.Generated.entry "divsf3").getD 0)
-      divsf3ExactSpec :=
+`divsf3CostOf (r1) (r2)` CUs (its code alone, from slot 0). -/
+theorem divsf3_cu_exact_local : Satisfies Builtins.Generated.Code.divsf3.prog 0 divsf3ExactSpec :=
   vcgen_sound_split (by simp only [Sbpf.CutsAnnotated, annX]; decide) @dsx_vc_entry
     ⟨@dsx_vc_18, @dsx_vc_29, @dsx_vc_45, @dsx_vc_81, @dsx_vc_101, @dsx_vc_110, @dsx_vc_122, @dsx_vc_136⟩
+
+/-- `divsf3_cu_exact_local`, wherever a program holds the code. -/
+theorem divsf3_cu_exact_at (p : Program) (e : Nat)
+    (h : Contains p e Builtins.Generated.Code.divsf3) : Satisfies p e divsf3ExactSpec :=
+  divsf3_cu_exact_local.at_leaf divsf3_leaf h (by pc_free)
 
 /-- The cost function on `__divsf3`'s worst input (84 CUs, `divsf3_not_cu83`) and on
 `3 / 2` (a normal quotient, 28 CUs). -/

@@ -1,15 +1,13 @@
 import Sbpf.Triple
-import Builtins.Generated.Program
-import Builtins.Generated.Entries
 import Ieee754.Binary32.Fmod
 import Builtins.Float.CmpSfSpec
 import Builtins.Correct
 
 /-!
-# `fmodf`: entry and spec
+# `fmodf`: spec
 
-The entry slot and the spec of `fmodf`, in a module of their own (the proof is
-`Builtins/Float/Fmodf.lean`), so that `lake exe spec-check` can test the spec against the
+The spec of `fmodf`, in a module of its own (the proof is `Builtins/Float/Fmodf/General.lean`, the
+entry slot `Builtins/Float/Fmodf.lean`), so that `lake exe spec-check` can test the spec against the
 bytecode without building any proof.
 
 The CU bound depends on the operands: the reduction loop runs over the exponent difference
@@ -19,11 +17,6 @@ The CU bound depends on the operands: the reduction loop runs over the exponent 
 namespace Builtins.Float
 
 open Sbpf Ieee754
-
-/-- The entry slot of `fmodf` in the harness program (`Generated/Entries.lean`). -/
-def fmodfEntry : Nat := (Generated.entry "fmodf").getD 0
-
-example : (Generated.entry "fmodf").isSome = true := by decide
 
 /-- `r` is the binary32 result `expected`, except that where `expected` is a NaN, `r` is
 any quiet NaN (all exponent bits and the quiet bit, bit 22, set; any sign and payload). -/

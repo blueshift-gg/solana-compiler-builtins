@@ -1,27 +1,19 @@
 import Sbpf.Triple
-import Builtins.Generated.Program
-import Builtins.Generated.Entries
 import Ieee754.Binary64.Sqrt
 import Ieee754.Binary64.MinMax
 import Builtins.Correct
 
 /-!
-# `sqrt`: entry and spec
+# `sqrt`: spec
 
-The entry slot and the spec of `sqrt`, in a module of their own (the proof is
-`Builtins/Float/Sqrt.lean`), so that `lake exe spec-check` can test the spec against the
+The spec of `sqrt`, in a module of its own (the proof is `Builtins/Float/Sqrt/General.lean`,
+the entry slot `Builtins/Float/Sqrt.lean`), so that `lake exe spec-check` can test the spec against the
 bytecode without building any proof.
 -/
 
 namespace Builtins.Float
 
 open Sbpf Ieee754.Binary64
-
-/-- The entry slot of `sqrt` in the harness program (`Generated/Entries.lean`). -/
-def sqrtEntry : Nat := (Generated.entry "sqrt").getD 0
-
--- The extraction found the entry (otherwise `sqrtEntry` would be the `getD` default).
-#guard (Generated.entry "sqrt").isSome
 
 /-- The spec of `sqrt`: the operand's bits in `r1`, the result's in `r0`: IEEE 754-2019
 `squareRoot` (`Ieee754/Binary64/Sqrt.lean`), correctly rounded, bit for bit (`-0 ↦ -0`),

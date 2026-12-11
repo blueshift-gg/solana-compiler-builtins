@@ -1,4 +1,6 @@
 import Builtins.Udivmod128
+import Builtins.Generated.Code.Divdf3
+import Builtins.Contains
 import Builtins.Float.Divdf3.Impl
 
 /-!
@@ -242,7 +244,7 @@ abbrev SubB (s0 : State) : Prop := expField (s0.regs 2) = 0#64
 
 /-! ### The annotation -/
 
-def ann (e : Nat) : Annot Builtins.Generated.program where
+def ann (e : Nat) : Annot Builtins.Generated.Code.divdf3.prog where
   cuts := [e + 50, e + 105, e + 113, e + 160, e + 168, e + 203, e + 212, e + 231, e + 250]
   inv := fun j =>
     if j = e + 50 then some I50 else if j = e + 105 then some I105
@@ -368,7 +370,10 @@ macro_rules
              simp only [Nat.shiftLeft_eq, Nat.shiftRight_eq_div_pow]
              omega))))
 
-/-- The entry slot (`e` above), short for the obligations' statements. -/
-scoped notation "e₀" => Option.getD (Builtins.Generated.entry "divdf3") 0
+/-- The entry slot (`e` above): the code alone, from slot 0 (`Code.divdf3.prog`). -/
+scoped notation "e₀" => (0 : Nat)
+
+/-- The code of `__divdf3` is a leaf: it stays in its slots and calls nothing. -/
+theorem divdf3_leaf : Builtins.Generated.Code.divdf3.LeafOk := by leaf_ok
 
 end Builtins.Float.Divdf3

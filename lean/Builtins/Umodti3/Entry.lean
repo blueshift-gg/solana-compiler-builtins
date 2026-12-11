@@ -17,7 +17,7 @@ set_option maxHeartbeats 1000000
 set_option Elab.async false
 
 -- entry
-theorem vc_entry : EntryVC Builtins.Generated.program e₀ spec (ann e₀) := by
+theorem vc_entry : EntryVC Builtins.Generated.Code.umodti3.prog e₀ spec (ann e₀) := by
   vc_goal [spec, ann]
   div_cut_entry
   all_goals cu_only (try (simp only [cuv_eq, LCost, RCost] at ⊢; clear_all; omega))
@@ -60,7 +60,7 @@ theorem vc_entry : EntryVC Builtins.Generated.program e₀ spec (ann e₀) := by
            | (rw [hN, hD] <;> (bv_nat; simp_all))))
 
 -- cut point e + 37
-theorem vc_37 : CutVC Builtins.Generated.program e₀ spec (ann e₀) (e₀ + 37) := by
+theorem vc_37 : CutVC Builtins.Generated.Code.umodti3.prog e₀ spec (ann e₀) (e₀ + 37) := by
   vc_goal [spec, ann]
   div_cut
   all_goals cu_only (try (simp only [cuv_eq, LCost, RCost] at ⊢; clear_all; omega))
@@ -77,7 +77,7 @@ theorem vc_37 : CutVC Builtins.Generated.program e₀ spec (ann e₀) (e₀ + 37
            omega))
 
 -- cut point e + 67
-theorem vc_67 : CutVC Builtins.Generated.program e₀ spec (ann e₀) (e₀ + 67) := by
+theorem vc_67 : CutVC Builtins.Generated.Code.umodti3.prog e₀ spec (ann e₀) (e₀ + 67) := by
   vc_goal [spec, ann]
   div_cut
   all_goals cu_only (try (simp only [cuv_eq, LCost, RCost] at ⊢; clear_all; omega))
@@ -94,7 +94,7 @@ theorem vc_67 : CutVC Builtins.Generated.program e₀ spec (ann e₀) (e₀ + 67
            | (have := (slt_m1_false _).mp ‹_›; simp only [Nat.reducePow] at this; omega)))
 
 -- cut point e + 93
-theorem vc_93 : CutVC Builtins.Generated.program e₀ spec (ann e₀) (e₀ + 93) := by
+theorem vc_93 : CutVC Builtins.Generated.Code.umodti3.prog e₀ spec (ann e₀) (e₀ + 93) := by
   vc_goal [spec, ann]
   div_cut
   all_goals cu_only (try (simp only [cuv_eq, LCost, RCost] at ⊢; clear_all; omega))
@@ -126,21 +126,21 @@ theorem vc_93 : CutVC Builtins.Generated.program e₀ spec (ann e₀) (e₀ + 93
           (by simp only [Nat.shiftLeft_eq, Nat.shiftRight_eq_div_pow]; bv_nat; omega))
 
 -- cut point e + 105
-theorem vc_105 : CutVC Builtins.Generated.program e₀ spec (ann e₀) (e₀ + 105) := by
+theorem vc_105 : CutVC Builtins.Generated.Code.umodti3.prog e₀ spec (ann e₀) (e₀ + 105) := by
   vc_goal [spec, ann]
   div_cut
   all_goals cu_only (try (simp only [cuv_eq, LCost, RCost] at ⊢; clear_all; omega))
   all_goals try (apply ‹Q33C _ _›; with_reducible assumption)
 
 -- cut point e + 134
-theorem vc_134 : CutVC Builtins.Generated.program e₀ spec (ann e₀) (e₀ + 134) := by
+theorem vc_134 : CutVC Builtins.Generated.Code.umodti3.prog e₀ spec (ann e₀) (e₀ + 134) := by
   vc_goal [spec, ann]
   div_cut
   all_goals cu_only (try (simp only [cuv_eq, LCost, RCost] at ⊢; clear_all; omega))
   all_goals try (apply ‹Q33C _ _›; with_reducible assumption)
 
 -- cut point e + 158
-theorem vc_158 : CutVC Builtins.Generated.program e₀ spec (ann e₀) (e₀ + 158) := by
+theorem vc_158 : CutVC Builtins.Generated.Code.umodti3.prog e₀ spec (ann e₀) (e₀ + 158) := by
   vc_goal [spec, ann]
   div_cut
   all_goals cu_only (try (simp only [cuv_eq, LCost, RCost] at ⊢; clear_all; omega))

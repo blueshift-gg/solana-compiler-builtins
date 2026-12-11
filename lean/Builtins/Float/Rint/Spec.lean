@@ -1,27 +1,19 @@
 import Sbpf.Triple
-import Builtins.Generated.Program
-import Builtins.Generated.Entries
 import Ieee754.Binary64.RoundToInt
 import Builtins.Float.RoundIntSpec
 import Builtins.Correct
 
 /-!
-# `rint`: entry and spec
+# `rint`: spec
 
-The entry slot and the spec of `rint`, in a module of their own (the proof is
-`Builtins/Float/Rint.lean`), so that `lake exe spec-check` can test the spec against the
+The spec of `rint`, in a module of its own (the proof is `Builtins/Float/Rint/General.lean`,
+the entry slot `Builtins/Float/Rint.lean`), so that `lake exe spec-check` can test the spec against the
 bytecode without building any proof.
 -/
 
 namespace Builtins.Float
 
 open Sbpf Ieee754.Binary64
-
-/-- The entry slot of `rint` in the harness program (`Generated/Entries.lean`). -/
-def rintEntry : Nat := (Generated.entry "rint").getD 0
-
--- The extraction found the entry (otherwise `rintEntry` would be the `getD` default).
-#guard (Generated.entry "rint").isSome
 
 /-- The spec of `rint`: the operand's bits in `r1`, the result's in `r0`: the model's
 `roundEven` (`Ieee754/Binary64/RoundToInt.lean`), a NaN operand unchanged (`keepNaN`). -/

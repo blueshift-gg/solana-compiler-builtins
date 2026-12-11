@@ -1,15 +1,16 @@
 import Sbpf.VcgenTac
 import Sbpf.VcSplit
-import Builtins.Generated.Program
-import Builtins.Generated.Entries
 import Builtins.Float.Sqrt.Spec
 import Builtins.Float.Sqrt.Impl
 import Builtins.Float.Sqrt.Steps
+import Builtins.Generated.Code.Sqrt
+import Builtins.Contains
 
 /-!
 # `sqrt`, layer 1: the spec and the annotation
 
-`sqrtImplSpec` says that from its entry `e` the bytecode returns `sqrtImpl r1`
+`sqrtImplSpec` says that from its entry `e` the bytecode (`Builtins.Generated.Code.sqrt`, run
+from slot `e = 0` of `Code.sqrt.prog`) returns `sqrtImpl r1`
 (`Builtins/Float/Sqrt/Impl.lean`) within 78 CUs, writing no memory. `sqrtAnnot` cuts
 every path at
 
@@ -39,11 +40,14 @@ namespace Builtins.Float
 
 open Sbpf
 
+/-- The code of `sqrt` is a leaf: it stays in its slots and calls nothing. -/
+theorem sqrt_leaf : Generated.Code.sqrt.LeafOk := by leaf_ok
+
 /-- `sqrtSpec` with the post `r0 = sqrtImpl r1`. -/
 def sqrtImplSpec : Spec :=
   { sqrtSpec with post := fun s s' => s'.regs 0 = sqrtImpl (s.regs 1) }
 
-def sqrtAnnot (e : Nat) : Annot Generated.program where
+def sqrtAnnot (e : Nat) : Annot Generated.Code.sqrt.prog where
   cuts := [e + 39, e + 56, e + 106]
   inv j :=
     if j = e + 39 then some fun s0 s => sqrtTail (s.regs 0) (s.regs 2) = sqrtImpl (s0.regs 1)

@@ -1,6 +1,4 @@
 import Sbpf.Triple
-import Builtins.Generated.Program
-import Builtins.Generated.Entries
 import Builtins.Float.F32Conv
 
 /-!

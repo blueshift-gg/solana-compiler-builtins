@@ -1,27 +1,20 @@
 import Sbpf.Triple
-import Builtins.Generated.Program
-import Builtins.Generated.Entries
 import Ieee754.Binary32.QNaN
 import Ieee754.Binary32.Fdim
 import Builtins.Float.CmpSfSpec
 import Builtins.Correct
 
 /-!
-# `fdimf`: entry and spec
+# `fdimf`: spec
 
-The entry slot and the spec of `fdimf`, in a module of their own (the proof is
-`Builtins/Float/Fdimf.lean`), so that `lake exe spec-check` can test the spec against the
+The spec of `fdimf`, in a module of its own (the proof is `Builtins/Float/Fdimf/General.lean`,
+the entry slot `Builtins/Float/Fdimf.lean`), so that `lake exe spec-check` can test the spec against the
 bytecode without building any proof.
 -/
 
 namespace Builtins.Float
 
 open Sbpf Ieee754
-
-/-- The entry slot of `fdimf` in the harness program (`Generated/Entries.lean`). -/
-def fdimfEntry : Nat := (Generated.entry "fdimf").getD 0
-
-example : (Generated.entry "fdimf").isSome = true := by decide
 
 /-- The spec of `fdimf` (f32 positive difference): the f32 operands in the low halves of
 `r1`, `r2` (`f32Arg`; the high halves may hold anything), the f32 result in `r0`,

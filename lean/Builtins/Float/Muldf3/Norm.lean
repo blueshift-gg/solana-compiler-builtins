@@ -17,9 +17,9 @@ open Sbpf
 set_option maxRecDepth 200000 in
 set_option maxHeartbeats 1000000 in
 /-- The obligation of the cut point `e + 167` (`a`'s `leading_zeros`), two subnormal operands. -/
-theorem vc_167_bs : CutVCIf Builtins.Generated.program e₀ muldf3ImplSpec (ann e₀) (e₀ + 167)
+theorem vc_167_bs : CutVCIf Builtins.Generated.Code.muldf3.prog e₀ muldf3ImplSpec (ann e₀) (e₀ + 167)
     (fun s0 _ => bothSub s0) := by
-  simp only [Sbpf.CutVCIf, Sbpf.reduceClosedGetD]
+  simp only [Sbpf.CutVCIf]
   intro s0 _ _ s hinv hQ
   mul_inv hinv I167
   have h8 := hinv.2.1
@@ -36,9 +36,9 @@ theorem vc_167_bs : CutVCIf Builtins.Generated.program e₀ muldf3ImplSpec (ann 
 set_option maxRecDepth 200000 in
 set_option maxHeartbeats 1000000 in
 /-- The obligation of the cut point `e + 167`, otherwise. -/
-theorem vc_167_nbs : CutVCIf Builtins.Generated.program e₀ muldf3ImplSpec (ann e₀) (e₀ + 167)
+theorem vc_167_nbs : CutVCIf Builtins.Generated.Code.muldf3.prog e₀ muldf3ImplSpec (ann e₀) (e₀ + 167)
     (fun s0 _ => ¬ bothSub s0) := by
-  simp only [Sbpf.CutVCIf, Sbpf.reduceClosedGetD]
+  simp only [Sbpf.CutVCIf]
   intro s0 _ _ s hinv hQ
   mul_inv hinv I167
   have h8 := hinv.2.1
@@ -52,9 +52,9 @@ theorem vc_167_nbs : CutVCIf Builtins.Generated.program e₀ muldf3ImplSpec (ann
 set_option maxRecDepth 200000 in
 set_option maxHeartbeats 1000000 in
 /-- The obligation of the cut point `e + 214`, two subnormal operands. -/
-theorem vc_214_bs : CutVCIf Builtins.Generated.program e₀ muldf3ImplSpec (ann e₀) (e₀ + 214)
+theorem vc_214_bs : CutVCIf Builtins.Generated.Code.muldf3.prog e₀ muldf3ImplSpec (ann e₀) (e₀ + 214)
     (fun s0 _ => bothSub s0) := by
-  simp only [Sbpf.CutVCIf, Sbpf.reduceClosedGetD]
+  simp only [Sbpf.CutVCIf]
   intro s0 _ _ s hinv hQ
   mul_inv hinv I214
   have h8 := hinv.2.1
@@ -73,9 +73,9 @@ theorem vc_214_bs : CutVCIf Builtins.Generated.program e₀ muldf3ImplSpec (ann 
 set_option maxRecDepth 200000 in
 set_option maxHeartbeats 1000000 in
 /-- The obligation of the cut point `e + 214`, otherwise: `a` is subnormal (the invariant), so `b` is not, and the path to `b`'s `leading_zeros` is not taken. -/
-theorem vc_214_nbs : CutVCIf Builtins.Generated.program e₀ muldf3ImplSpec (ann e₀) (e₀ + 214)
+theorem vc_214_nbs : CutVCIf Builtins.Generated.Code.muldf3.prog e₀ muldf3ImplSpec (ann e₀) (e₀ + 214)
     (fun s0 _ => ¬ bothSub s0) := by
-  simp only [Sbpf.CutVCIf, Sbpf.reduceClosedGetD]
+  simp only [Sbpf.CutVCIf]
   intro s0 _ _ s hinv hQ
   mul_inv hinv I214
   have h8 := hinv.2.1
@@ -90,9 +90,9 @@ theorem vc_214_nbs : CutVCIf Builtins.Generated.program e₀ muldf3ImplSpec (ann
 set_option maxRecDepth 200000 in
 set_option maxHeartbeats 1000000 in
 /-- The obligation of the cut point `e + 224` (`b`'s `leading_zeros`), two subnormal operands. -/
-theorem vc_224_bs : CutVCIf Builtins.Generated.program e₀ muldf3ImplSpec (ann e₀) (e₀ + 224)
+theorem vc_224_bs : CutVCIf Builtins.Generated.Code.muldf3.prog e₀ muldf3ImplSpec (ann e₀) (e₀ + 224)
     (fun s0 _ => bothSub s0) := by
-  simp only [Sbpf.CutVCIf, Sbpf.reduceClosedGetD]
+  simp only [Sbpf.CutVCIf]
   intro s0 _ _ s hinv hQ
   mul_inv hinv I224
   have hf := hinv.2 hQ
@@ -107,9 +107,9 @@ theorem vc_224_bs : CutVCIf Builtins.Generated.program e₀ muldf3ImplSpec (ann 
 set_option maxRecDepth 200000 in
 set_option maxHeartbeats 1000000 in
 /-- The obligation of the cut point `e + 224`, otherwise. -/
-theorem vc_224_nbs : CutVCIf Builtins.Generated.program e₀ muldf3ImplSpec (ann e₀) (e₀ + 224)
+theorem vc_224_nbs : CutVCIf Builtins.Generated.Code.muldf3.prog e₀ muldf3ImplSpec (ann e₀) (e₀ + 224)
     (fun s0 _ => ¬ bothSub s0) := by
-  simp only [Sbpf.CutVCIf, Sbpf.reduceClosedGetD]
+  simp only [Sbpf.CutVCIf]
   intro s0 _ _ s hinv hQ
   mul_inv hinv I224
   replace hinv := hinv.1
@@ -120,9 +120,9 @@ theorem vc_224_nbs : CutVCIf Builtins.Generated.program e₀ muldf3ImplSpec (ann
 set_option maxRecDepth 200000 in
 set_option maxHeartbeats 1000000 in
 /-- The obligation of the cut point `e + 269`, two subnormal operands. -/
-theorem vc_269_bs : CutVCIf Builtins.Generated.program e₀ muldf3ImplSpec (ann e₀) (e₀ + 269)
+theorem vc_269_bs : CutVCIf Builtins.Generated.Code.muldf3.prog e₀ muldf3ImplSpec (ann e₀) (e₀ + 269)
     (fun s0 _ => bothSub s0) := by
-  simp only [Sbpf.CutVCIf, Sbpf.reduceClosedGetD]
+  simp only [Sbpf.CutVCIf]
   intro s0 _ _ s hinv hQ
   mul_inv hinv I269
   have hf := hinv.2 hQ
@@ -138,9 +138,9 @@ theorem vc_269_bs : CutVCIf Builtins.Generated.program e₀ muldf3ImplSpec (ann 
 set_option maxRecDepth 200000 in
 set_option maxHeartbeats 1000000 in
 /-- The obligation of the cut point `e + 269`, otherwise. -/
-theorem vc_269_nbs : CutVCIf Builtins.Generated.program e₀ muldf3ImplSpec (ann e₀) (e₀ + 269)
+theorem vc_269_nbs : CutVCIf Builtins.Generated.Code.muldf3.prog e₀ muldf3ImplSpec (ann e₀) (e₀ + 269)
     (fun s0 _ => ¬ bothSub s0) := by
-  simp only [Sbpf.CutVCIf, Sbpf.reduceClosedGetD]
+  simp only [Sbpf.CutVCIf]
   intro s0 _ _ s hinv hQ
   mul_inv hinv I269
   replace hinv := hinv.1

@@ -17,9 +17,9 @@ set_option Elab.async false
 
 set_option maxRecDepth 200000 in
 set_option maxHeartbeats 2000000 in
-theorem mulsfx_vc_40 : CutVC Generated.program mulsf3Entry mulsf3ExactSpec
-    (mulsf3AnnX mulsf3Entry) (mulsf3Entry + 40) := by
-  simp only [CutVC, mulsf3Entry, Sbpf.reduceClosedGetD]
+theorem mulsfx_vc_40 : CutVC Generated.Code.mulsf3.prog 0 mulsf3ExactSpec
+    (mulsf3AnnX 0) (0 + 40) := by
+  simp only [CutVC]
   intro s0 hpre _ s hinv
   mulsfx_inv hinv MsI40
   simp only [mulsf3ExactSpec] at hpre

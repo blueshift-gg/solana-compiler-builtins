@@ -3,7 +3,8 @@ import Builtins.Float.Muldf3.ExactAnnot
 /-!
 # `__muldf3`: the exact cost of every input (proved)
 
-`muldf3_cu_exact`: the bytecode of `__muldf3` returns `muldf3Impl a b` in `r0`, writes no
+`muldf3_cu_exact_local` (anywhere a program holds the code: `muldf3_cu_exact_at`): the
+bytecode of `__muldf3` returns `muldf3Impl a b` in `r0`, writes no
 memory, and uses exactly `muldf3CostOf a b` CUs (`Builtins/Float/Muldf3/Cost.lean`), from an
 entry with at least that many. The annotation (`Builtins/Float/Muldf3/ExactAnnot.lean`) has
 `muldf3_impl`'s cut points; each invariant carries the CU clause `s.cu = s0.cu - cost + rest`
@@ -30,8 +31,8 @@ set_option Elab.async false
 set_option maxRecDepth 200000 in
 set_option maxHeartbeats 2000000 in
 /-- The entry obligation. -/
-theorem xvc_entry : EntryVC Builtins.Generated.program e₀ muldf3ExactSpec (annX e₀) := by
-  simp only [Sbpf.EntryVC, Sbpf.reduceClosedGetD]
+theorem xvc_entry : EntryVC Builtins.Generated.Code.muldf3.prog e₀ muldf3ExactSpec (annX e₀) := by
+  simp only [Sbpf.EntryVC]
   intro s0 hpre _
   have hge := muldf3CostOf_ge (s0.regs 1) (s0.regs 2)
   simp only [muldf3ExactSpec] at hpre ⊢
@@ -65,8 +66,8 @@ theorem xvc_entry : EntryVC Builtins.Generated.program e₀ muldf3ExactSpec (ann
 set_option maxRecDepth 200000 in
 set_option maxHeartbeats 2000000 in
 /-- The obligation of the cut point `e + 26`. -/
-theorem xvc_26 : CutVC Builtins.Generated.program e₀ muldf3ExactSpec (annX e₀) (e₀ + 26) := by
-  simp only [Sbpf.CutVC, Sbpf.reduceClosedGetD]
+theorem xvc_26 : CutVC Builtins.Generated.Code.muldf3.prog e₀ muldf3ExactSpec (annX e₀) (e₀ + 26) := by
+  simp only [Sbpf.CutVC]
   intro s0 hpre _ s hinv
   xmul_inv hinv XI26
   simp only [muldf3ExactSpec] at hpre
@@ -84,8 +85,8 @@ theorem xvc_26 : CutVC Builtins.Generated.program e₀ muldf3ExactSpec (annX e�
 set_option maxRecDepth 200000 in
 set_option maxHeartbeats 2000000 in
 /-- The obligation of the cut point `e + 77`. -/
-theorem xvc_77 : CutVC Builtins.Generated.program e₀ muldf3ExactSpec (annX e₀) (e₀ + 77) := by
-  simp only [Sbpf.CutVC, Sbpf.reduceClosedGetD]
+theorem xvc_77 : CutVC Builtins.Generated.Code.muldf3.prog e₀ muldf3ExactSpec (annX e₀) (e₀ + 77) := by
+  simp only [Sbpf.CutVC]
   intro s0 hpre _ s hinv
   xmul_inv hinv XI77
   simp only [muldf3ExactSpec] at hpre
@@ -111,8 +112,8 @@ theorem xvc_77 : CutVC Builtins.Generated.program e₀ muldf3ExactSpec (annX e�
 set_option maxRecDepth 200000 in
 set_option maxHeartbeats 2000000 in
 /-- The obligation of the cut point `e + 95`. -/
-theorem xvc_95 : CutVC Builtins.Generated.program e₀ muldf3ExactSpec (annX e₀) (e₀ + 95) := by
-  simp only [Sbpf.CutVC, Sbpf.reduceClosedGetD]
+theorem xvc_95 : CutVC Builtins.Generated.Code.muldf3.prog e₀ muldf3ExactSpec (annX e₀) (e₀ + 95) := by
+  simp only [Sbpf.CutVC]
   intro s0 hpre _ s hinv
   xmul_inv hinv XI95
   simp only [muldf3ExactSpec] at hpre
@@ -130,8 +131,8 @@ theorem xvc_95 : CutVC Builtins.Generated.program e₀ muldf3ExactSpec (annX e�
 set_option maxRecDepth 200000 in
 set_option maxHeartbeats 2000000 in
 /-- The obligation of the cut point `e + 167`. -/
-theorem xvc_167 : CutVC Builtins.Generated.program e₀ muldf3ExactSpec (annX e₀) (e₀ + 167) := by
-  simp only [Sbpf.CutVC, Sbpf.reduceClosedGetD]
+theorem xvc_167 : CutVC Builtins.Generated.Code.muldf3.prog e₀ muldf3ExactSpec (annX e₀) (e₀ + 167) := by
+  simp only [Sbpf.CutVC]
   intro s0 hpre _ s hinv
   xmul_inv hinv XI167
   simp only [muldf3ExactSpec] at hpre
@@ -147,8 +148,8 @@ theorem xvc_167 : CutVC Builtins.Generated.program e₀ muldf3ExactSpec (annX e�
 set_option maxRecDepth 200000 in
 set_option maxHeartbeats 2000000 in
 /-- The obligation of the cut point `e + 214`. -/
-theorem xvc_214 : CutVC Builtins.Generated.program e₀ muldf3ExactSpec (annX e₀) (e₀ + 214) := by
-  simp only [Sbpf.CutVC, Sbpf.reduceClosedGetD]
+theorem xvc_214 : CutVC Builtins.Generated.Code.muldf3.prog e₀ muldf3ExactSpec (annX e₀) (e₀ + 214) := by
+  simp only [Sbpf.CutVC]
   intro s0 hpre _ s hinv
   xmul_inv hinv XI214
   simp only [muldf3ExactSpec] at hpre
@@ -167,8 +168,8 @@ theorem xvc_214 : CutVC Builtins.Generated.program e₀ muldf3ExactSpec (annX e�
 set_option maxRecDepth 200000 in
 set_option maxHeartbeats 2000000 in
 /-- The obligation of the cut point `e + 224`. -/
-theorem xvc_224 : CutVC Builtins.Generated.program e₀ muldf3ExactSpec (annX e₀) (e₀ + 224) := by
-  simp only [Sbpf.CutVC, Sbpf.reduceClosedGetD]
+theorem xvc_224 : CutVC Builtins.Generated.Code.muldf3.prog e₀ muldf3ExactSpec (annX e₀) (e₀ + 224) := by
+  simp only [Sbpf.CutVC]
   intro s0 hpre _ s hinv
   xmul_inv hinv XI224
   simp only [muldf3ExactSpec] at hpre
@@ -186,8 +187,8 @@ theorem xvc_224 : CutVC Builtins.Generated.program e₀ muldf3ExactSpec (annX e�
 set_option maxRecDepth 200000 in
 set_option maxHeartbeats 2000000 in
 /-- The obligation of the cut point `e + 269`. -/
-theorem xvc_269 : CutVC Builtins.Generated.program e₀ muldf3ExactSpec (annX e₀) (e₀ + 269) := by
-  simp only [Sbpf.CutVC, Sbpf.reduceClosedGetD]
+theorem xvc_269 : CutVC Builtins.Generated.Code.muldf3.prog e₀ muldf3ExactSpec (annX e₀) (e₀ + 269) := by
+  simp only [Sbpf.CutVC]
   intro s0 hpre _ s hinv
   xmul_inv hinv XI269
   simp only [muldf3ExactSpec] at hpre
@@ -203,20 +204,19 @@ theorem xvc_269 : CutVC Builtins.Generated.program e₀ muldf3ExactSpec (annX e�
   xmul_finish
 
 /-- The cut point after the function: its invariant is `False`. -/
-theorem xvc_278 : CutVC Builtins.Generated.program e₀ muldf3ExactSpec (annX e₀) (e₀ + 278) := by
+theorem xvc_278 : CutVC Builtins.Generated.Code.muldf3.prog e₀ muldf3ExactSpec (annX e₀) (e₀ + 278) := by
   intro s0 _ _ s hinv
   simp [Annot.invAt, annX] at hinv
 
--- The extraction found the entry (otherwise the proofs would be about slot 0, the `getD`
--- default).
-#guard (Builtins.Generated.entry "muldf3").isSome
-
 /-- The bytecode of `__muldf3` computes `muldf3Impl (r1) (r2)` in `r0` and uses exactly
-`muldf3CostOf (r1) (r2)` CUs. -/
-theorem muldf3_cu_exact :
-    Satisfies Builtins.Generated.program ((Builtins.Generated.entry "muldf3").getD 0)
-      muldf3ExactSpec :=
+`muldf3CostOf (r1) (r2)` CUs (its code alone, from slot 0). -/
+theorem muldf3_cu_exact_local : Satisfies Builtins.Generated.Code.muldf3.prog 0 muldf3ExactSpec :=
   vcgen_sound_split (by simp only [Sbpf.CutsAnnotated, annX]; decide) @xvc_entry
     ⟨@xvc_26, @xvc_77, @xvc_95, @xvc_167, @xvc_214, @xvc_224, @xvc_269, @xvc_278⟩
+
+/-- `muldf3_cu_exact_local`, wherever a program holds the code. -/
+theorem muldf3_cu_exact_at (p : Program) (e : Nat)
+    (h : Contains p e Builtins.Generated.Code.muldf3) : Satisfies p e muldf3ExactSpec :=
+  muldf3_cu_exact_local.at_leaf muldf3_leaf h (by pc_free)
 
 end Builtins.Float.Muldf3

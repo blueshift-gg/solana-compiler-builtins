@@ -1,25 +1,18 @@
 import Sbpf.Triple
-import Builtins.Generated.Program
-import Builtins.Generated.Entries
 import Ieee754.Binary64.MinMax
 import Builtins.Correct
 
 /-!
-# `fdim`: entry and spec
+# `fdim`: spec
 
-The entry slot and the spec of `fdim`, in a module of their own (the proof is
-`Builtins/Float/Fdim.lean`), so that `lake exe spec-check` can test the spec against the bytecode
+The spec of `fdim`, in a module of its own (the proof is `Builtins/Float/Fdim/General.lean`, the
+entry slot `Builtins/Float/Fdim.lean`), so that `lake exe spec-check` can test the spec against the bytecode
 without building any proof.
 -/
 
 namespace Builtins.Float
 
 open Sbpf Ieee754.Binary64
-
-/-- The entry slot of `fdim` in the harness program (`Generated/Entries.lean`). -/
-def fdimEntry : Nat := (Generated.entry "fdim").getD 0
-
-example : (Generated.entry "fdim").isSome = true := by decide
 
 /-- The spec of `fdim`: inputs in `r1`, `r2` (any bits), result in `r0`: `a - b` rounded to
 nearest, ties to even, if `a > b`, `+0` if `a ≤ b` (`Binary64.fdim`,

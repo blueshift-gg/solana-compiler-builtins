@@ -1,25 +1,18 @@
 import Sbpf.Triple
-import Builtins.Generated.Program
-import Builtins.Generated.Entries
 import Ieee754.Binary32.IntConv
 import Builtins.Correct
 
 /-!
-# `__floatundisf`: entry and spec
+# `__floatundisf`: spec
 
-The entry slot and the spec of `__floatundisf`, in a module of their own (the proof is
-`Builtins/Float/Floatundisf.lean`), so that `lake exe spec-check` can test the spec against the
+The spec of `__floatundisf`, in a module of its own (the proof is
+`Builtins/Float/Floatundisf/General.lean`, the entry slot `Builtins/Float/Floatundisf.lean`), so that `lake exe spec-check` can test the spec against the
 bytecode without building any proof.
 -/
 
 namespace Builtins.Float
 
 open Sbpf Ieee754
-
-/-- The entry slot of `__floatundisf` in the harness program (`Generated/Entries.lean`). -/
-def floatundisfEntry : Nat := (Generated.entry "floatundisf").getD 0
-
-example : (Generated.entry "floatundisf").isSome = true := by decide
 
 /-- The spec of `__floatundisf` (u64 → f32, `x as f32`): the u64 in `r1`, the binary32
 result in `r0`, zero-extended (LLVM's callers take an `f32` result as zero-extended and use

@@ -1,7 +1,7 @@
 import Sbpf.Triple
 import Sbpf.NoVacuity
 import Sbpf.Vcgen
-import Builtins.NoVacuity
+import Builtins.Witness
 
 /-!
 # Concrete runs in two halves

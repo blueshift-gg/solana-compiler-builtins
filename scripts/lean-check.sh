@@ -60,8 +60,10 @@ fi
 seen=""
 queue=$(echo "$entries" | awk 'NF {print $1}' | sort -u)
 while [ -n "$queue" ]; do
-  m=$(echo "$queue" | head -n1)
-  queue=$(echo "$queue" | tail -n +2)
+  # Parameter expansion, not `echo | head`: with pipefail, `head` exiting before `echo` has
+  # written a queue larger than the pipe buffer fails the script with SIGPIPE (141).
+  m=${queue%%$'\n'*}
+  case "$queue" in *$'\n'*) queue=${queue#*$'\n'} ;; *) queue="" ;; esac
   case " $seen " in *" $m "*) continue ;; esac
   seen="$seen $m"
   f=$(mod_file "$m")

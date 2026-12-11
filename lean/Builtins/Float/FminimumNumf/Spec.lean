@@ -1,26 +1,19 @@
 import Sbpf.Triple
-import Builtins.Generated.Program
-import Builtins.Generated.Entries
 import Ieee754.Binary32.MinMax
 import Builtins.Float.CmpSfSpec
 import Builtins.Correct
 
 /-!
-# `fminimum_numf`: entry and spec
+# `fminimum_numf`: spec
 
-The entry slot and the spec of `fminimum_numf`, in a module of their own (the proof is
-`Builtins/Float/FminimumNumf.lean`), so that `lake exe spec-check` can test the spec against the bytecode
+The spec of `fminimum_numf`, in a module of its own (the proof is `Builtins/Float/FminimumNumf/General.lean`,
+the entry slot `Builtins/Float/FminimumNumf.lean`), so that `lake exe spec-check` can test the spec against the bytecode
 without building any proof.
 -/
 
 namespace Builtins.Float
 
 open Sbpf Ieee754
-
-/-- The entry slot of `fminimum_numf` in the harness program (`Generated/Entries.lean`). -/
-def fminimumNumfEntry : Nat := (Generated.entry "fminimum_numf").getD 0
-
-example : (Generated.entry "fminimum_numf").isSome = true := by decide
 
 /-- The spec of `fminimum_numf`: the f32 inputs in the low halves of `r1`, `r2` (`f32Arg`; the high
 halves may hold anything), the f32 result in `r0`, zero-extended (LLVM's callers use a

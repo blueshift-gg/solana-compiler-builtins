@@ -3,7 +3,8 @@ import Builtins.Float.Adddf3.Layer1
 /-!
 # `__adddf3` with its operands swapped: 2 CUs less (proved)
 
-`adddf3_impl_swap`: the bytecode of `__adddf3` meets `adddf3SwapSpec`, which is
+`adddf3_impl_swap_local` (anywhere a program holds the code: `adddf3_impl_swap_at`): the
+bytecode of `__adddf3` meets `adddf3SwapSpec`, which is
 `adddf3ImplSpec` (the result is `adddf3Impl a b`, no memory written) with the bound 234
 instead of 236 when `|a| < |b|` (the bits below the sign). Then the order test at
 `e + 17` swaps the operands, and takes both of its jumps (3 CUs, against 5 when it does
@@ -57,7 +58,7 @@ def adddf3SwapSpec : Spec :=
 set_option maxHeartbeats 800000 in
 /-- The entry obligation against `adddf3SwapSpec`'s bound: `adddf3_impl`'s (`vc_entry`), with
 the swapped path's cost bounded by `finiteCost_le_swap`. -/
-theorem vc_entry_swap : EntryVC Builtins.Generated.program e₀ adddf3SwapSpec (ann e₀) := by
+theorem vc_entry_swap : EntryVC Builtins.Generated.Code.adddf3.prog e₀ adddf3SwapSpec (ann e₀) := by
   vc_goal [adddf3SwapSpec, adddf3ImplSpec, ann]
   add_exec_entry
   all_goals vcgen_destruct
@@ -86,9 +87,7 @@ theorem vc_entry_swap : EntryVC Builtins.Generated.program e₀ adddf3SwapSpec (
 
 /-- `__adddf3` computes `adddf3Impl r1 r2` into `r0`, writes no memory, and takes at most
 234 CUs if `|r1| < |r2|`, else 236. -/
-theorem adddf3_impl_swap :
-    Satisfies Builtins.Generated.program ((Builtins.Generated.entry "adddf3").getD 0)
-      adddf3SwapSpec :=
+theorem adddf3_impl_swap_local : Satisfies Builtins.Generated.Code.adddf3.prog 0 adddf3SwapSpec :=
   vcgen_sound_split (by simp only [Sbpf.CutsAnnotated, ann]; decide) @vc_entry_swap
     ⟨@cutVC_of_fields _ _ adddf3ImplSpec adddf3SwapSpec _ _ rfl rfl rfl @vc_17,
       @cutVC_of_fields _ _ adddf3ImplSpec adddf3SwapSpec _ _ rfl rfl rfl @vc_22,
@@ -100,5 +99,10 @@ theorem adddf3_impl_swap :
       @cutVC_of_fields _ _ adddf3ImplSpec adddf3SwapSpec _ _ rfl rfl rfl @vc_252,
       @cutVC_of_fields _ _ adddf3ImplSpec adddf3SwapSpec _ _ rfl rfl rfl @vc_278,
       @cutVC_of_fields _ _ adddf3ImplSpec adddf3SwapSpec _ _ rfl rfl rfl @vc_318⟩
+
+/-- `adddf3_impl_swap_local`, wherever a program holds the code. -/
+theorem adddf3_impl_swap_at (p : Program) (e : Nat)
+    (h : Contains p e Builtins.Generated.Code.adddf3) : Satisfies p e adddf3SwapSpec :=
+  adddf3_impl_swap_local.at_leaf adddf3_leaf h (by pc_free)
 
 end Builtins.Float.Adddf3

@@ -1,6 +1,4 @@
 import Sbpf.VcgenTac
-import Builtins.Generated.Program
-import Builtins.Generated.Entries
 import Builtins.Correct
 
 /-!

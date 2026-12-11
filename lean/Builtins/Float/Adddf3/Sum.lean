@@ -16,25 +16,25 @@ set_option maxHeartbeats 800000
 set_option Elab.async false
 
 /-- `e + 150 → e + 252` (the sum and its carry) or `e + 196` (a difference). -/
-theorem vc_150 : CutVC Builtins.Generated.program e₀ adddf3ImplSpec (ann e₀) (e₀ + 150) := by
+theorem vc_150 : CutVC Builtins.Generated.Code.adddf3.prog e₀ adddf3ImplSpec (ann e₀) (e₀ + 150) := by
   vc_goal [adddf3ImplSpec, ann]
   add_exec
   add_close [addAligned, alignedCost]
 
 /-- `e + 196 → e + 252`: the difference (or the `+0` exit) and its renormalization. -/
-theorem vc_196 : CutVC Builtins.Generated.program e₀ adddf3ImplSpec (ann e₀) (e₀ + 196) := by
+theorem vc_196 : CutVC Builtins.Generated.Code.adddf3.prog e₀ adddf3ImplSpec (ann e₀) (e₀ + 196) := by
   vc_goal [adddf3ImplSpec, ann]
   add_exec
   add_close [addAligned, subCost]
 
 /-- `e + 252 → e + 278`: overflow to infinity (an `exit`) or the subnormal shift. -/
-theorem vc_252 : CutVC Builtins.Generated.program e₀ adddf3ImplSpec (ann e₀) (e₀ + 252) := by
+theorem vc_252 : CutVC Builtins.Generated.Code.adddf3.prog e₀ adddf3ImplSpec (ann e₀) (e₀ + 252) := by
   vc_goal [adddf3ImplSpec, ann]
   add_exec
   add_close [roundPack, roundPackCost]
 
 /-- `e + 278` to the `exit`: packing and rounding. -/
-theorem vc_278 : CutVC Builtins.Generated.program e₀ adddf3ImplSpec (ann e₀) (e₀ + 278) := by
+theorem vc_278 : CutVC Builtins.Generated.Code.adddf3.prog e₀ adddf3ImplSpec (ann e₀) (e₀ + 278) := by
   vc_goal [adddf3ImplSpec, ann]
   add_exec
   add_close [pack, packCost]

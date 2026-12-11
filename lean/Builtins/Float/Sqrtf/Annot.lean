@@ -1,10 +1,10 @@
 import Sbpf.VcgenTac
 import Sbpf.VcSplit
-import Builtins.Generated.Program
-import Builtins.Generated.Entries
 import Builtins.Float.Sqrtf.Spec
 import Builtins.Float.Sqrtf.Impl
 import Builtins.Float.Sqrt.Steps
+import Builtins.Generated.Code.Sqrtf
+import Builtins.Contains
 
 /-!
 # `sqrtf`, layer 1: the spec and the annotation
@@ -37,11 +37,14 @@ namespace Builtins.Float
 
 open Sbpf
 
+/-- The code of `sqrtf` is a leaf: it stays in its slots and calls nothing. -/
+theorem sqrtf_leaf : Generated.Code.sqrtf.LeafOk := by leaf_ok
+
 /-- `sqrtfSpec` with the post `r0 = sqrtfImpl r1`. -/
 def sqrtfImplSpec : Spec :=
   { sqrtfSpec with post := fun s s' => s'.regs 0 = sqrtfImpl (s.regs 1) }
 
-def sqrtfAnnot (e : Nat) : Annot Generated.program where
+def sqrtfAnnot (e : Nat) : Annot Generated.Code.sqrtf.prog where
   cuts := [e + 40, e + 85]
   inv j :=
     if j = e + 40 then some fun s0 s => sqrtfTail (s.regs 1) (s.regs 0) = sqrtfImpl (s0.regs 1)

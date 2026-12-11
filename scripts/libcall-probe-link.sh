@@ -38,7 +38,9 @@ trap 'rm -f "$log"' EXIT
 sbpf-linker "${args[@]}" --emit asm --fatal-errors false --dump-module "$ir" 2> "$log"
 status=$?
 expected='Error opening object file. Error detail: (Unknown file magic)'
-grep -v "$expected" "$log" >&2
+# Its note that solana-compiler-builtins was not linked is expected too (see above).
+not_linked='`solana-compiler-builtins` was not linked'
+grep -vF -e "$expected" -e "$not_linked" "$log" >&2
 if [ "$status" -ne 0 ]; then
   others=$(grep -i 'error' "$log" | grep -v "$expected")
   if [ -n "$others" ] || [ ! -s "$out" ] || [ ! -s "$ir/post-opt.ll" ]; then

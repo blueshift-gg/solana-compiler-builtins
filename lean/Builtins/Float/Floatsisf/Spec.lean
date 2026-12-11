@@ -1,25 +1,18 @@
 import Sbpf.Triple
-import Builtins.Generated.Program
-import Builtins.Generated.Entries
 import Ieee754.Binary32.IntConv
 import Builtins.Correct
 
 /-!
-# `__floatsisf`: entry and spec
+# `__floatsisf`: spec
 
-The entry slot and the spec of `__floatsisf`, in a module of their own (the proof is
-`Builtins/Float/Floatsisf.lean`), so that `lake exe spec-check` can test the spec against the
+The spec of `__floatsisf`, in a module of its own (the proof is
+`Builtins/Float/Floatsisf/General.lean`, the entry slot `Builtins/Float/Floatsisf.lean`), so that `lake exe spec-check` can test the spec against the
 bytecode without building any proof.
 -/
 
 namespace Builtins.Float
 
 open Sbpf Ieee754
-
-/-- The entry slot of `__floatsisf` in the harness program (`Generated/Entries.lean`). -/
-def floatsisfEntry : Nat := (Generated.entry "floatsisf").getD 0
-
-example : (Generated.entry "floatsisf").isSome = true := by decide
 
 /-- The spec of `__floatsisf` (i32 → f32, `x as f32`): the i32 in the low half of `r1`
 (the high half may hold anything: codegen's callers sign-extend, but a Rust call through an

@@ -1,16 +1,16 @@
 import Builtins.Float.Powisf2.ExactAnnot
 import Builtins.Float.Powisf2.CostBits
-import Builtins.Float.Muldf3.Annot
 
 /-!
 # `__powisf2`: the exact cost of every input (proved)
 
-`powisf2_cu_exact`: the bytecode of `__powisf2` returns `powisf2Impl a b` in `r0`, writes no
+`powisf2_cu_exact_local` (in its local program `powisf2Q`; anywhere a program holds the three
+codes: `powisf2_cu_exact_at`): the bytecode of `__powisf2` returns `powisf2Impl a b` in `r0`, writes no
 memory, and uses exactly `powisf2CostOf a b` CUs (`Builtins/Float/Powisf2/Cost.lean`): its
 own instructions and, for each call, the callee's exact cost on its operands
-(`Mulsf3.mulsf3_cu_exact`, `Divsf3.divsf3_cu_exact`). The annotation is in
+(`Mulsf3.mulsf3_cu_exact_at`, `Divsf3.divsf3_cu_exact_at`). The annotation is in
 `Builtins/Float/Powisf2/ExactAnnot.lean`. The entry is split on the exponent's sign
-(`Muldf3.EntryVC.of_cases`); at each loop head the mask register is `2^k`, `k` generalized
+(`psfEntryVC_of_cases`); at each loop head the mask register is `2^k`, `k` generalized
 (`powisfLog`), and the round's cost and result are unfolded once (`powisfTrailCostOf_step`,
 `powisfLoopCostOf_step`, `powisfTrail_step`, `powisfLoop_step`). Each obligation executes its
 paths with `psf_exec`, closes the result goals by deciding the round's tests with the path's,
@@ -27,9 +27,9 @@ set_option maxHeartbeats 4000000
 set_option linter.unusedSimpArgs false
 set_option Elab.async false
 
-theorem psx_entry_pos : Muldf3.EntryVCIf Builtins.Generated.program e₀ powisf2ExactSpec (annX e₀)
+theorem psx_entry_pos : Muldf3.EntryVCIf powisf2Q e₀ powisf2ExactSpec (annX e₀)
     (fun s0 => ¬ negB s0) := by
-  simp only [Muldf3.EntryVCIf, Sbpf.reduceClosedGetD]
+  simp only [Muldf3.EntryVCIf]
   intro s0 hpre hpc hs
   unfold negB at hs
   have hd : s0.frames.length + 1 < 64 := hpre.1.1
@@ -83,9 +83,9 @@ theorem psx_entry_pos : Muldf3.EntryVCIf Builtins.Generated.program e₀ powisf2
     psf_omega)
 
 
-theorem psx_entry_neg : Muldf3.EntryVCIf Builtins.Generated.program e₀ powisf2ExactSpec (annX e₀)
+theorem psx_entry_neg : Muldf3.EntryVCIf powisf2Q e₀ powisf2ExactSpec (annX e₀)
     negB := by
-  simp only [Muldf3.EntryVCIf, Sbpf.reduceClosedGetD]
+  simp only [Muldf3.EntryVCIf]
   intro s0 hpre hpc hs
   unfold negB at hs
   have hd : s0.frames.length + 1 < 64 := hpre.1.1
@@ -131,8 +131,8 @@ theorem psx_entry_neg : Muldf3.EntryVCIf Builtins.Generated.program e₀ powisf2
     psf_omega)
 
 
-theorem psx_vc_14 : CutVC Builtins.Generated.program e₀ powisf2ExactSpec (annX e₀) (e₀ + 14) := by
-  simp only [Sbpf.CutVC, Sbpf.reduceClosedGetD]
+theorem psx_vc_14 : CutVC powisf2Q e₀ powisf2ExactSpec (annX e₀) (e₀ + 14) := by
+  simp only [Sbpf.CutVC]
   intro s0 hpre hpc s hinv
   have hd : s0.frames.length + 1 < 64 := hpre.1.1
   have hr10 : (s0.regs 10).toNat + 4096 < 2 ^ 64 := hpre.1.2.1
@@ -189,8 +189,8 @@ theorem psx_vc_14 : CutVC Builtins.Generated.program e₀ powisf2ExactSpec (annX
     psf_omega)
 
 
-theorem psx_vc_23 : CutVC Builtins.Generated.program e₀ powisf2ExactSpec (annX e₀) (e₀ + 23) := by
-  simp only [Sbpf.CutVC, Sbpf.reduceClosedGetD]
+theorem psx_vc_23 : CutVC powisf2Q e₀ powisf2ExactSpec (annX e₀) (e₀ + 23) := by
+  simp only [Sbpf.CutVC]
   intro s0 hpre hpc s hinv
   have hd : s0.frames.length + 1 < 64 := hpre.1.1
   have hr10 : (s0.regs 10).toNat + 4096 < 2 ^ 64 := hpre.1.2.1
@@ -243,8 +243,8 @@ theorem psx_vc_23 : CutVC Builtins.Generated.program e₀ powisf2ExactSpec (annX
   all_goals try (rw [ite_eq_right ‹¬ nOf s0 &&& powisfMask k = 0#64›] at hcu; psf_omega)
 
 
-theorem psx_vc_45 : CutVC Builtins.Generated.program e₀ powisf2ExactSpec (annX e₀) (e₀ + 45) := by
-  simp only [Sbpf.CutVC, Sbpf.reduceClosedGetD]
+theorem psx_vc_45 : CutVC powisf2Q e₀ powisf2ExactSpec (annX e₀) (e₀ + 45) := by
+  simp only [Sbpf.CutVC]
   intro s0 hpre hpc s hinv
   have hd : s0.frames.length + 1 < 64 := hpre.1.1
   have hr10 : (s0.regs 10).toNat + 4096 < 2 ^ 64 := hpre.1.2.1
@@ -300,8 +300,8 @@ theorem psx_vc_45 : CutVC Builtins.Generated.program e₀ powisf2ExactSpec (annX
     first | rw [ite_eq_left rfl] at hcu | rw [ite_eq_left trivial] at hcu
     psf_omega)
 
-theorem psx_vc_55 : CutVC Builtins.Generated.program e₀ powisf2ExactSpec (annX e₀) (e₀ + 55) := by
-  simp only [Sbpf.CutVC, Sbpf.reduceClosedGetD]
+theorem psx_vc_55 : CutVC powisf2Q e₀ powisf2ExactSpec (annX e₀) (e₀ + 55) := by
+  simp only [Sbpf.CutVC]
   intro s0 hpre hpc s hinv
   have hd : s0.frames.length + 1 < 64 := hpre.1.1
   have hr10 : (s0.regs 10).toNat + 4096 < 2 ^ 64 := hpre.1.2.1
@@ -355,16 +355,23 @@ theorem psx_vc_55 : CutVC Builtins.Generated.program e₀ powisf2ExactSpec (annX
     psf_omega)
   all_goals try (rw [ite_eq_right ‹¬ nOf s0 &&& powisfMask k = 0#64›] at hcu; psf_omega)
 
--- The extraction found the entry (otherwise the proofs would be about slot 0, the `getD`
--- default).
-#guard (Builtins.Generated.entry "powisf2").isSome
-
-/-- `__powisf2` computes `powisf2Impl` and uses exactly `powisf2CostOf a b` CUs. -/
-theorem powisf2_cu_exact :
-    Satisfies Builtins.Generated.program ((Builtins.Generated.entry "powisf2").getD 0)
-      powisf2ExactSpec :=
+/-- `__powisf2` computes `powisf2Impl` and uses exactly `powisf2CostOf a b` CUs (its local
+program). -/
+theorem powisf2_cu_exact_local : Satisfies powisf2Q 0 powisf2ExactSpec :=
   vcgen_sound_split (by simp only [Sbpf.CutsAnnotated, annX]; decide)
-    (@Muldf3.EntryVC.of_cases _ _ _ _ _ @psx_entry_neg @psx_entry_pos)
+    (@psfEntryVC_of_cases _ _ _ _ _ @psx_entry_neg @psx_entry_pos)
     ⟨@psx_vc_14, @psx_vc_23, @psx_vc_45, @psx_vc_55⟩
+
+/-- `__powisf2` computes `powisf2Impl` and uses exactly `powisf2CostOf a b` CUs, in any program
+that holds its code at `e`, `__mulsf3`'s at `em` and `__divsf3`'s at `ed`, its calls reaching
+them. -/
+theorem powisf2_cu_exact_at (p : Program) (e em ed : Nat)
+    (h : Contains p e Builtins.Generated.Code.powisf2)
+    (hm : Contains p em Builtins.Generated.Code.mulsf3)
+    (hd : Contains p ed Builtins.Generated.Code.divsf3)
+    (hcm : ∀ k ∈ powisf2MulSites, CallsTo p (e + k) em) (hcd : CallsTo p (e + 69) ed) :
+    Satisfies p e powisf2ExactSpec :=
+  Satisfies.reloc (x := (⟨0, Builtins.Generated.Code.powisf2.len⟩, e))
+    (powisf2_link h hm hd hcm hcd) (by simp [powisf2Pieces]) (by pc_free) powisf2_cu_exact_local
 
 end Builtins.Float.Powisf2

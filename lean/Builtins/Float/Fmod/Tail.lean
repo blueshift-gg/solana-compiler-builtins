@@ -18,8 +18,8 @@ open Sbpf
 set_option maxHeartbeats 4000000
 
 theorem fmod_vc_73 :
-    CutVC Generated.program fmodEntry fmodImplSpec (fmodAnnot fmodEntry) (fmodEntry + 73) := by
-  vc_run [fmodImplSpec, fmodSpec, fmodAnnot, fmodEntry, fmodRest, fmodV73]
+    CutVC Generated.Code.fmod.prog 0 fmodImplSpec (fmodAnnot 0) (0 + 73) := by
+  vc_run [fmodImplSpec, fmodSpec, fmodAnnot, fmodRest, fmodV73]
   rename_i s0 hpre hpc s hinv
   obtain ⟨h4, h5, hr⟩ := hinv
   rw [fmodReduce_last (by bv_omega) (by bv_omega)] at hr

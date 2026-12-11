@@ -15,6 +15,6 @@ open Sbpf
 -- One heavy proof at a time (not elaborated in parallel), to bound the memory.
 set_option Elab.async false
 
-memcmp_worst memcmp_cu_worst_word2 "memcmp" 16 23 15 [0, 8] [8, 9, 10, 11, 12, 13, 14, 15]
+memcmp_worst memcmp_cu_worst_word2 16 23 15 [0, 8] [8, 9, 10, 11, 12, 13, 14, 15]
 
 end Builtins.Mem

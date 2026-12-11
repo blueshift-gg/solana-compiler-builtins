@@ -18,8 +18,8 @@ open Sbpf
 set_option maxRecDepth 200000 in
 set_option maxHeartbeats 1000000 in
 /-- The entry obligation, two subnormal (or zero) operands: both exponent fields are `0` (`expOf_eq_zero_of_abs_lt`), so the entry takes the special-case branch at `e + 21` (20 CUs to `e + 77`). -/
-theorem vc_entry_bs : EntryVCIf Builtins.Generated.program e₀ muldf3ImplSpec (ann e₀) bothSub := by
-  simp only [EntryVCIf, Sbpf.reduceClosedGetD]
+theorem vc_entry_bs : EntryVCIf Builtins.Generated.Code.muldf3.prog e₀ muldf3ImplSpec (ann e₀) bothSub := by
+  simp only [EntryVCIf]
   intro s0 _ _ hQ
   have hEa := expOf_eq_zero_of_abs_lt hQ.1
   have hEb := expOf_eq_zero_of_abs_lt hQ.2
@@ -32,9 +32,9 @@ theorem vc_entry_bs : EntryVCIf Builtins.Generated.program e₀ muldf3ImplSpec (
 set_option maxRecDepth 200000 in
 set_option maxHeartbeats 1000000 in
 /-- The entry obligation, otherwise. -/
-theorem vc_entry_nbs : EntryVCIf Builtins.Generated.program e₀ muldf3ImplSpec (ann e₀)
+theorem vc_entry_nbs : EntryVCIf Builtins.Generated.Code.muldf3.prog e₀ muldf3ImplSpec (ann e₀)
     (fun s0 => ¬ bothSub s0) := by
-  simp only [EntryVCIf, Sbpf.reduceClosedGetD]
+  simp only [EntryVCIf]
   intro s0 _ _ hQ
   mul_exec [ann, I26, I77, var2, muldf3Impl, muldf3Front, expOf, signOf, expSpecial,
     sum_elim_ite, hQ]
@@ -42,9 +42,9 @@ theorem vc_entry_nbs : EntryVCIf Builtins.Generated.program e₀ muldf3ImplSpec 
 set_option maxRecDepth 200000 in
 set_option maxHeartbeats 1000000 in
 /-- The obligation of the cut point `e + 77`, two subnormal (or zero) operands. -/
-theorem vc_77_bs : CutVCIf Builtins.Generated.program e₀ muldf3ImplSpec (ann e₀) (e₀ + 77)
+theorem vc_77_bs : CutVCIf Builtins.Generated.Code.muldf3.prog e₀ muldf3ImplSpec (ann e₀) (e₀ + 77)
     (fun s0 _ => bothSub s0) := by
-  simp only [Sbpf.CutVCIf, Sbpf.reduceClosedGetD]
+  simp only [Sbpf.CutVCIf]
   intro s0 _ _ s hinv hQ
   mul_inv hinv I77
   have h0 := hinv.1
@@ -68,9 +68,9 @@ theorem vc_77_bs : CutVCIf Builtins.Generated.program e₀ muldf3ImplSpec (ann e
 set_option maxRecDepth 200000 in
 set_option maxHeartbeats 1000000 in
 /-- The obligation of the cut point `e + 77`, otherwise. -/
-theorem vc_77_nbs : CutVCIf Builtins.Generated.program e₀ muldf3ImplSpec (ann e₀) (e₀ + 77)
+theorem vc_77_nbs : CutVCIf Builtins.Generated.Code.muldf3.prog e₀ muldf3ImplSpec (ann e₀) (e₀ + 77)
     (fun s0 _ => ¬ bothSub s0) := by
-  simp only [Sbpf.CutVCIf, Sbpf.reduceClosedGetD]
+  simp only [Sbpf.CutVCIf]
   intro s0 _ _ s hinv hQ
   mul_inv hinv I77
   have h0 := hinv.1

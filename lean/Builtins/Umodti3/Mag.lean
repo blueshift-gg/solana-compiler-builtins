@@ -1,4 +1,4 @@
-import Builtins.Umodti3
+import Builtins.Umodti3.General
 import Builtins.Udivti3.Mag
 
 /-!
@@ -38,7 +38,7 @@ theorem T37_ge (s0 : State) : 240 ≤ T37 s0 := by unfold T37; omega
 set_option maxHeartbeats 1000000 in
 set_option Elab.async false in
 /-- The entry obligation against `specT`: `vc_entry`'s paths, against `T37`. -/
-theorem vc_entry_T : EntryVC Builtins.Generated.program e₀ specT (ann e₀) := by
+theorem vc_entry_T : EntryVC Builtins.Generated.Code.umodti3.prog e₀ specT (ann e₀) := by
   vc_goal [specT, spec, ann]
   div_cut_entry [specT]
   all_goals cu_only (try (simp only [cuv_eq, LCost, RCost] at ⊢; have := T37_ge s0; clear_all; omega))
@@ -84,7 +84,7 @@ theorem specT_pre (s : State) (h : specT.pre s) : spec.pre s := h
 
 /-- `__umodti3` meets `specT`: at most `T37` CUs. The cut points' obligations are
 `satisfies`' (`cutVC_of_pre`; `@` keeps the elaborator from unfolding the `CutVC` goals). -/
-theorem satisfiesT : Satisfies Builtins.Generated.program e₀ specT :=
+theorem satisfiesT_local : Satisfies Builtins.Generated.Code.umodti3.prog e₀ specT :=
   vcgen_sound_split (by simp only [Sbpf.CutsAnnotated, ann]; decide) @vc_entry_T
     ⟨@cutVC_of_pre _ _ spec specT _ _ specT_pre rfl rfl @vc_37,
       @cutVC_of_pre _ _ spec specT _ _ specT_pre rfl rfl @vc_67,
@@ -112,6 +112,12 @@ theorem satisfiesT : Satisfies Builtins.Generated.program e₀ specT :=
       @cutVC_of_pre _ _ spec specT _ _ specT_pre rfl rfl @vc_488,
       @cutVC_of_pre _ _ spec specT _ _ specT_pre rfl rfl @vc_528,
       @cutVC_of_pre _ _ spec specT _ _ specT_pre rfl rfl @vc_550⟩
+
+/-- `satisfiesT_local`, wherever a program holds the code. -/
+theorem satisfiesT_at (p : Program) (e : Nat) (h : Contains p e Builtins.Generated.Code.umodti3) :
+    Satisfies p e specT :=
+  satisfiesT_local.at_leaf umodti3_leaf h fun _ _ =>
+    ⟨Iff.rfl, fun _ => Iff.rfl, rfl, by with_unfolding_all rfl⟩
 
 /-! ## On magnitudes -/
 

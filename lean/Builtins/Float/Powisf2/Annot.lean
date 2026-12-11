@@ -1,7 +1,6 @@
 import Sbpf.VcgenTac
 import Sbpf.VcSplit
-import Builtins.Generated.Program
-import Builtins.Generated.Entries
+import Builtins.Float.Powisf2.Local
 import Builtins.Float.Powisf2.Impl
 import Builtins.Float.Powisf2.Spec
 import Builtins.Float.Powisf2.Bits
@@ -9,7 +8,8 @@ import Builtins.Float.Powisf2.Bits
 /-!
 # `__powisf2`, layer 1: the loop invariants
 
-The bytecode of `__powisf2` (entry `e`) and the invariants of its four loop heads, which
+The bytecode of `__powisf2` (entry `e`; `e = 0` in its local program `powisf2Q`, with
+`__mulsf3`'s code at slot 84 and `__divsf3`'s at slot 245) and the invariants of its four loop heads, which
 `Builtins/Float/Powisf2/ExactAnnot.lean` completes with the CU clauses into the annotation of
 `powisf2_cu_exact` (`Builtins/Float/Powisf2/Exact.lean`): the function returns
 `powisf2Impl a b` (`Builtins/Float/Powisf2/Impl.lean`) for `a = r1` and `b` the low half of
@@ -45,8 +45,9 @@ namespace Builtins.Float.Powisf2
 
 open Sbpf Ieee754.Binary32
 
-/-- The entry slot of `__powisf2` (`Generated/Entries.lean`). -/
-scoped notation "e₀" => Option.getD (Builtins.Generated.entry "powisf2") 0
+/-- The entry slot of `__powisf2`: its code from slot 0 of its local program (`powisf2Q`,
+`Builtins/Float/Powisf2/Local.lean`). -/
+scoped notation "e₀" => (0 : Nat)
 
 /-- The result of the entry state `s0`. -/
 abbrev res (s0 : State) : BitVec 64 := powisf2Impl (s0.regs 1) ((s0.regs 2).setWidth 32)

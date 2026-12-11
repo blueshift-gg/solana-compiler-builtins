@@ -16,8 +16,8 @@ set_option linter.unusedSimpArgs false
 set_option maxHeartbeats 1000000
 set_option Elab.async false
 
-theorem dsx_vc_18 : CutVC Builtins.Generated.program e₀ divsf3ExactSpec (annX e₀) (e₀ + 18) := by
-  simp only [CutVC, Sbpf.reduceClosedGetD]
+theorem dsx_vc_18 : CutVC Builtins.Generated.Code.divsf3.prog e₀ divsf3ExactSpec (annX e₀) (e₀ + 18) := by
+  simp only [CutVC]
   intro s0 hpre _ s hinv
   simp only [divsf3ExactSpec] at hpre
   divsfx_inv hinv DsI18
@@ -43,8 +43,8 @@ theorem dsx_vc_18 : CutVC Builtins.Generated.program e₀ divsf3ExactSpec (annX 
     | (exfalso; bv_omega; done)
     | (simp [Sbpf.toNat_sub', -BitVec.toNat_sub]; done)
 
-theorem dsx_vc_45 : CutVC Builtins.Generated.program e₀ divsf3ExactSpec (annX e₀) (e₀ + 45) := by
-  simp only [CutVC, Sbpf.reduceClosedGetD]
+theorem dsx_vc_45 : CutVC Builtins.Generated.Code.divsf3.prog e₀ divsf3ExactSpec (annX e₀) (e₀ + 45) := by
+  simp only [CutVC]
   intro s0 hpre _ s hinv
   simp only [divsf3ExactSpec] at hpre
   divsfx_inv hinv DsI45
@@ -59,8 +59,8 @@ theorem dsx_vc_45 : CutVC Builtins.Generated.program e₀ divsf3ExactSpec (annX 
   all_goals divsf_clear_cu
   all_goals assumption
 
-theorem dsx_vc_101 : CutVC Builtins.Generated.program e₀ divsf3ExactSpec (annX e₀) (e₀ + 101) := by
-  simp only [CutVC, Sbpf.reduceClosedGetD]
+theorem dsx_vc_101 : CutVC Builtins.Generated.Code.divsf3.prog e₀ divsf3ExactSpec (annX e₀) (e₀ + 101) := by
+  simp only [CutVC]
   intro s0 hpre _ s hinv
   simp only [divsf3ExactSpec] at hpre
   divsfx_inv hinv DsI101
@@ -88,8 +88,8 @@ theorem dsx_vc_101 : CutVC Builtins.Generated.program e₀ divsf3ExactSpec (annX
     | (exfalso; bv_omega; done)
     | (simp only [← BitVec.shiftLeft_add]; done)
 
-theorem dsx_vc_110 : CutVC Builtins.Generated.program e₀ divsf3ExactSpec (annX e₀) (e₀ + 110) := by
-  simp only [CutVC, Sbpf.reduceClosedGetD]
+theorem dsx_vc_110 : CutVC Builtins.Generated.Code.divsf3.prog e₀ divsf3ExactSpec (annX e₀) (e₀ + 110) := by
+  simp only [CutVC]
   intro s0 hpre _ s hinv
   simp only [divsf3ExactSpec] at hpre
   divsfx_inv hinv DsI110
@@ -121,8 +121,8 @@ theorem dsx_vc_110 : CutVC Builtins.Generated.program e₀ divsf3ExactSpec (annX
     | (exfalso; bv_omega; done)
     | (simp only [← BitVec.shiftLeft_add]; done)
 
-theorem dsx_vc_122 : CutVC Builtins.Generated.program e₀ divsf3ExactSpec (annX e₀) (e₀ + 122) := by
-  simp only [CutVC, Sbpf.reduceClosedGetD]
+theorem dsx_vc_122 : CutVC Builtins.Generated.Code.divsf3.prog e₀ divsf3ExactSpec (annX e₀) (e₀ + 122) := by
+  simp only [CutVC]
   intro s0 hpre _ s hinv
   simp only [divsf3ExactSpec] at hpre
   divsfx_inv hinv DsI122
@@ -156,7 +156,7 @@ theorem dsx_vc_122 : CutVC Builtins.Generated.program e₀ divsf3ExactSpec (annX
     | (exfalso; bv_omega; done)
     | (simp only [← BitVec.shiftLeft_add]; done)
 
-theorem dsx_vc_136 : CutVC Builtins.Generated.program e₀ divsf3ExactSpec (annX e₀) (e₀ + 136) := by
+theorem dsx_vc_136 : CutVC Builtins.Generated.Code.divsf3.prog e₀ divsf3ExactSpec (annX e₀) (e₀ + 136) := by
   intro s0 _ _ s hinv
   simp [Annot.invAt, annX] at hinv
 

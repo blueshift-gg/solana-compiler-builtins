@@ -1,26 +1,19 @@
 import Sbpf.Triple
-import Builtins.Generated.Program
-import Builtins.Generated.Entries
 import Ieee754.Binary32
 import Builtins.Float.CmpSfSpec
 import Builtins.Correct
 
 /-!
-# `__truncdfsf2`: entry and spec
+# `__truncdfsf2`: spec
 
-The entry slot and the spec of `__truncdfsf2`, in a module of their own (the proof is
-`Builtins/Float/Truncdfsf2.lean`), so that `lake exe spec-check` can test the spec against
+The spec of `__truncdfsf2`, in a module of its own (the proof is
+`Builtins/Float/Truncdfsf2/General.lean`, the entry slot `Builtins/Float/Truncdfsf2.lean`), so that `lake exe spec-check` can test the spec against
 the bytecode without building any proof.
 -/
 
 namespace Builtins.Float
 
 open Sbpf Ieee754
-
-/-- The entry slot of `__truncdfsf2` in the harness program (`Generated/Entries.lean`). -/
-def truncdfsf2Entry : Nat := (Generated.entry "truncdfsf2").getD 0
-
-example : (Generated.entry "truncdfsf2").isSome = true := by decide
 
 /-- The spec of `__truncdfsf2` (f64 → f32, `x as f32`): the f64 input in `r1` (any bits),
 the binary32 result in `r0`, zero-extended: LLVM's callers take an `f32` result as

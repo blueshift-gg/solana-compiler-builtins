@@ -1,25 +1,18 @@
 import Sbpf.Triple
-import Builtins.Generated.Program
-import Builtins.Generated.Entries
 import Ieee754.Binary64
 import Builtins.Correct
 
 /-!
-# `__gedf2`: entry and spec
+# `__gedf2`: spec
 
-The entry slot and the spec of `__gedf2`, in a module of their own (the proof is
-`Builtins/Float/Gedf2.lean`), so that `lake exe spec-check` can test the spec against the bytecode
+The spec of `__gedf2`, in a module of its own (the proof is
+`Builtins/Float/Gedf2/General.lean`, the entry slot `Builtins/Float/Gedf2.lean`), so that `lake exe spec-check` can test the spec against the bytecode
 without building any proof.
 -/
 
 namespace Builtins.Float
 
 open Sbpf Ieee754.Binary64
-
-/-- The entry slot of `__gedf2` in the harness program (`Generated/Entries.lean`). -/
-def gedf2Entry : Nat := (Generated.entry "gedf2").getD 0
-
-example : (Generated.entry "gedf2").isSome = true := by decide
 
 /-- The spec of `__gedf2`: inputs in `r1`, `r2` (any bits), result in `r0`. -/
 def gedf2Spec : Spec where

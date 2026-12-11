@@ -1,26 +1,19 @@
 import Sbpf.Triple
-import Builtins.Generated.Program
-import Builtins.Generated.Entries
 import Ieee754.Binary32.IntConv
 import Builtins.Float.CmpSfSpec
 import Builtins.Correct
 
 /-!
-# `__fixsfdi`: entry and spec
+# `__fixsfdi`: spec
 
-The entry slot and the spec of `__fixsfdi`, in a module of their own (the proof is
-`Builtins/Float/Fixsfdi.lean`), so that `lake exe spec-check` can test the spec against the
+The spec of `__fixsfdi`, in a module of its own (the proof is
+`Builtins/Float/Fixsfdi/General.lean`, the entry slot `Builtins/Float/Fixsfdi.lean`), so that `lake exe spec-check` can test the spec against the
 bytecode without building any proof.
 -/
 
 namespace Builtins.Float
 
 open Sbpf Ieee754
-
-/-- The entry slot of `__fixsfdi` in the harness program (`Generated/Entries.lean`). -/
-def fixsfdiEntry : Nat := (Generated.entry "fixsfdi").getD 0
-
-example : (Generated.entry "fixsfdi").isSome = true := by decide
 
 /-- The spec of `__fixsfdi` (f32 → i64, `x as i64`): the f32 input in the low half of
 `r1` (`f32Arg`; the high half may hold anything), the i64 result in `r0`: Rust's saturating

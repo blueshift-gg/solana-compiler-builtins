@@ -1,224 +1,48 @@
-import Sbpf.VcgenTac
-import Sbpf.VcSplit
-import Builtins.Generated.Program
+import Builtins.Float.Floatuntisf.General
 import Builtins.Generated.Entries
-import Builtins.Float.Entry
-import Builtins.Float.FromInt128.Math
-import Builtins.NoVacuity
-import Builtins.Float.Floatuntisf.Spec
-import Builtins.Correct
+import Builtins.LinkHarness
 
 /-!
-# `__floatuntisf`: u128 to f32 (proved)
+# `__floatuntisf` in the harness
 
-ABI: the u128 in `r1` (low half) and `r2` (high half), as LLVM's callers pass it; the
-f32 result comes back zero-extended in `r0`.
-
-Contract: `r0 = (Binary32.ofNat128 (r2 ++ r1)).setWidth 64`, the u128 rounded to the nearest
-f32, ties to even (`0 ↦ +0`; `+∞` from `2^128 - 2^103`, as Rust's `as f32`).
-
-The bytecode (`e = floatuntisfEntry`) is `__floatuntidf`'s with other constants
-(`src/float/fromi128.rs`'s `u128_bits::<23, 189>`): the exponent bases `0xbd` (`hi = 0`) and
-`0xfd`, the significand `top >> 40`, the dropped bits `top << 24`, and the exponent field
-`<< 23`. A rounding carry from `2^128 - 2^103` up rolls the exponent field to `255`, the
-infinity's bits.
-
-Proof: as `Float/Floatuntidf.lean`, layer 1 against `ftiImpl 23 0xbd 0xfd` at the same cut
-points, layer 2 `untisfImpl_eq` from `fti32_val` (which also bounds the result below
-`2^31`, so its zero extension is the register).
-
-No vacuity: `floatuntisf_not_wrong_post`, and `floatuntisf_not_cu47` (`2^64` with 47 CUs).
+The link of `__floatuntisf`'s proofs (`Builtins/Float/Floatuntisf/General.lean`, about any program that holds
+its code) to the harness program: its entry (`Generated/Entries.lean`), that the harness holds
+the code there (`floatuntisf_contains`, decided on the bytes), and each theorem at that entry.
 -/
 
 namespace Builtins.Float
 
-open Sbpf Ieee754
+open Sbpf
 
-theorem floatuntisfSpec_feasible : floatuntisfSpec.Feasible Generated.program floatuntisfEntry :=
-  feasible_of_entryState (cu := 1000) (callEntry_frameOk (entryState_callEntry Generated.program _ _)) (by decide)
+/-- The entry slot of `__floatuntisf` in the harness program (`Generated/Entries.lean`). -/
+def floatuntisfEntry : Nat := (Generated.entry "floatuntisf").getD 0
 
+-- The extraction found the entry (otherwise `floatuntisfEntry` would be the `getD` default).
+#guard (Generated.entry "floatuntisf").isSome
 
-/-- `floatuntisfSpec` with the post `r0 = ftiImpl …`: the bytecode is the transcription. -/
-def floatuntisfImplSpec : Spec :=
-  { floatuntisfSpec with
-    post := fun s s' => s'.regs 0 = ftiImpl 23 0xbd#64 0xfd#64 (s.regs 1) (s.regs 2) }
-
-/-- The cut points at the joins of the search on the low half (`e + 9` … `e + 21`, `w = r2`,
-`hi = 0`) and on the high half (`e + 32` … `e + 44`, `w = r4`), and the tail `e + 59`. The
-invariant: the rest of `ftiImpl` on the live registers is the result; the variant: the
-longest remaining path. -/
-def untisfAnnot (e : Nat) : Annot Generated.program where
-  cuts := [e + 9, e + 12, e + 15, e + 18, e + 21, e + 32, e + 35, e + 38, e + 41, e + 44, e + 59]
-  inv j :=
-    if j = e + 9 then some fun s0 s =>
-      ftiS16 (ftiLoK 23 0xbd#64 (s.regs 1)) (s.regs 2) (s.regs 3) = ftiImpl 23 0xbd#64 0xfd#64 (s0.regs 1) (s0.regs 2)
-    else if j = e + 12 then some fun s0 s =>
-      ftiS8 (ftiLoK 23 0xbd#64 (s.regs 1)) (s.regs 2) (s.regs 3) = ftiImpl 23 0xbd#64 0xfd#64 (s0.regs 1) (s0.regs 2)
-    else if j = e + 15 then some fun s0 s =>
-      ftiS4 (ftiLoK 23 0xbd#64 (s.regs 1)) (s.regs 2) (s.regs 3) = ftiImpl 23 0xbd#64 0xfd#64 (s0.regs 1) (s0.regs 2)
-    else if j = e + 18 then some fun s0 s =>
-      ftiS2 (ftiLoK 23 0xbd#64 (s.regs 1)) (s.regs 2) (s.regs 3) = ftiImpl 23 0xbd#64 0xfd#64 (s0.regs 1) (s0.regs 2)
-    else if j = e + 21 then some fun s0 s =>
-      ftiS1 (ftiLoK 23 0xbd#64 (s.regs 1)) (s.regs 2) (s.regs 3) = ftiImpl 23 0xbd#64 0xfd#64 (s0.regs 1) (s0.regs 2)
-    else if j = e + 32 then some fun s0 s =>
-      ftiS16 (ftiHiK 23 0xfd#64 (s.regs 1) (s.regs 2)) (s.regs 4) (s.regs 3) = ftiImpl 23 0xbd#64 0xfd#64 (s0.regs 1) (s0.regs 2)
-    else if j = e + 35 then some fun s0 s =>
-      ftiS8 (ftiHiK 23 0xfd#64 (s.regs 1) (s.regs 2)) (s.regs 4) (s.regs 3) = ftiImpl 23 0xbd#64 0xfd#64 (s0.regs 1) (s0.regs 2)
-    else if j = e + 38 then some fun s0 s =>
-      ftiS4 (ftiHiK 23 0xfd#64 (s.regs 1) (s.regs 2)) (s.regs 4) (s.regs 3) = ftiImpl 23 0xbd#64 0xfd#64 (s0.regs 1) (s0.regs 2)
-    else if j = e + 41 then some fun s0 s =>
-      ftiS2 (ftiHiK 23 0xfd#64 (s.regs 1) (s.regs 2)) (s.regs 4) (s.regs 3) = ftiImpl 23 0xbd#64 0xfd#64 (s0.regs 1) (s0.regs 2)
-    else if j = e + 44 then some fun s0 s =>
-      ftiS1 (ftiHiK 23 0xfd#64 (s.regs 1) (s.regs 2)) (s.regs 4) (s.regs 3) = ftiImpl 23 0xbd#64 0xfd#64 (s0.regs 1) (s0.regs 2)
-    else if j = e + 59 then some fun s0 s =>
-      ftiTail 23 (s.regs 1) (s.regs 3) (s.regs 0) = ftiImpl 23 0xbd#64 0xfd#64 (s0.regs 1) (s0.regs 2)
-    else none
-  variant j :=
-    if j = e + 9 then some fun _ _ => 31
-    else if j = e + 12 then some fun _ _ => 28
-    else if j = e + 15 then some fun _ _ => 25
-    else if j = e + 18 then some fun _ _ => 22
-    else if j = e + 21 then some fun _ _ => 19
-    else if j = e + 32 then some fun _ _ => 41
-    else if j = e + 35 then some fun _ _ => 38
-    else if j = e + 38 then some fun _ _ => 35
-    else if j = e + 41 then some fun _ _ => 32
-    else if j = e + 44 then some fun _ _ => 29
-    else if j = e + 59 then some fun _ _ => 14
-    else none
-
-set_option Elab.async false
-
-theorem untisf_vc_entry :
-    EntryVC Generated.program floatuntisfEntry floatuntisfImplSpec (untisfAnnot floatuntisfEntry) := by
-  vc_run [floatuntisfImplSpec, floatuntisfSpec, floatuntisfEntry, untisfAnnot]
-  all_goals vcgen_split
-  all_goals vcgen_destruct
-  all_goals vcgen_canon
-  all_goals simp_all [ftiImpl, ftiSearch]
-
-theorem untisf_vc_9 : CutVC Generated.program floatuntisfEntry floatuntisfImplSpec
-    (untisfAnnot floatuntisfEntry) (floatuntisfEntry + 9) := by
-  vc_run [floatuntisfImplSpec, floatuntisfSpec, floatuntisfEntry, untisfAnnot]
-  fti_close
-
-theorem untisf_vc_12 : CutVC Generated.program floatuntisfEntry floatuntisfImplSpec
-    (untisfAnnot floatuntisfEntry) (floatuntisfEntry + 12) := by
-  vc_run [floatuntisfImplSpec, floatuntisfSpec, floatuntisfEntry, untisfAnnot]
-  fti_close
-
-theorem untisf_vc_15 : CutVC Generated.program floatuntisfEntry floatuntisfImplSpec
-    (untisfAnnot floatuntisfEntry) (floatuntisfEntry + 15) := by
-  vc_run [floatuntisfImplSpec, floatuntisfSpec, floatuntisfEntry, untisfAnnot]
-  fti_close
-
-theorem untisf_vc_18 : CutVC Generated.program floatuntisfEntry floatuntisfImplSpec
-    (untisfAnnot floatuntisfEntry) (floatuntisfEntry + 18) := by
-  vc_run [floatuntisfImplSpec, floatuntisfSpec, floatuntisfEntry, untisfAnnot]
-  fti_close
-
-theorem untisf_vc_21 : CutVC Generated.program floatuntisfEntry floatuntisfImplSpec
-    (untisfAnnot floatuntisfEntry) (floatuntisfEntry + 21) := by
-  vc_run [floatuntisfImplSpec, floatuntisfSpec, floatuntisfEntry, untisfAnnot]
-  fti_close
-
-theorem untisf_vc_32 : CutVC Generated.program floatuntisfEntry floatuntisfImplSpec
-    (untisfAnnot floatuntisfEntry) (floatuntisfEntry + 32) := by
-  vc_run [floatuntisfImplSpec, floatuntisfSpec, floatuntisfEntry, untisfAnnot]
-  fti_close
-
-theorem untisf_vc_35 : CutVC Generated.program floatuntisfEntry floatuntisfImplSpec
-    (untisfAnnot floatuntisfEntry) (floatuntisfEntry + 35) := by
-  vc_run [floatuntisfImplSpec, floatuntisfSpec, floatuntisfEntry, untisfAnnot]
-  fti_close
-
-theorem untisf_vc_38 : CutVC Generated.program floatuntisfEntry floatuntisfImplSpec
-    (untisfAnnot floatuntisfEntry) (floatuntisfEntry + 38) := by
-  vc_run [floatuntisfImplSpec, floatuntisfSpec, floatuntisfEntry, untisfAnnot]
-  fti_close
-
-theorem untisf_vc_41 : CutVC Generated.program floatuntisfEntry floatuntisfImplSpec
-    (untisfAnnot floatuntisfEntry) (floatuntisfEntry + 41) := by
-  vc_run [floatuntisfImplSpec, floatuntisfSpec, floatuntisfEntry, untisfAnnot]
-  fti_close
-
-theorem untisf_vc_44 : CutVC Generated.program floatuntisfEntry floatuntisfImplSpec
-    (untisfAnnot floatuntisfEntry) (floatuntisfEntry + 44) := by
-  vc_run [floatuntisfImplSpec, floatuntisfSpec, floatuntisfEntry, untisfAnnot]
-  fti_close
-
-theorem untisf_vc_59 : CutVC Generated.program floatuntisfEntry floatuntisfImplSpec
-    (untisfAnnot floatuntisfEntry) (floatuntisfEntry + 59) := by
-  vc_run [floatuntisfImplSpec, floatuntisfSpec, floatuntisfEntry, untisfAnnot]
-  fti_close
+/-- The harness holds the code of `__floatuntisf` at its entry. -/
+theorem floatuntisf_contains : Contains Generated.program floatuntisfEntry Generated.Code.floatuntisf :=
+  contains_of_chunks _ rfl (by decide) (by decide +kernel)
 
 /-- Layer 1: the bytecode computes `ftiImpl` within 48 CUs. -/
 theorem floatuntisf_impl : Satisfies Generated.program floatuntisfEntry floatuntisfImplSpec :=
-  vcgen_sound_split (by simp only [Sbpf.CutsAnnotated, untisfAnnot]; decide) @untisf_vc_entry
-    ⟨@untisf_vc_9, @untisf_vc_12, @untisf_vc_15, @untisf_vc_18, @untisf_vc_21, @untisf_vc_32,
-      @untisf_vc_35, @untisf_vc_38, @untisf_vc_41, @untisf_vc_44, @untisf_vc_59⟩
-
-/-! ## Layer 2 -/
-
-/-- The transcription is the model, zero-extended, on all `2^128` inputs. -/
-theorem untisfImpl_eq (lo hi : BitVec 64) :
-    ftiImpl 23 0xbd#64 0xfd#64 lo hi = (Binary32.ofNat128 (hi ++ lo)).setWidth 64 := by
-  have hv := fti32_val false lo hi
-  have hlt := hv.1
-  unfold Binary32.ofNat128
-  rw [BitVec.toNat_append_eq_mul_add, hv.2]
-  apply BitVec.eq_of_toNat_eq
-  simp only [BitVec.toNat_setWidth, BitVec.toNat_ofNat, Binary32.signBit, Bool.false_eq_true,
-    ite_false, Nat.zero_add]
-  omega
-
-/-- The semantics of `__floatuntisf`, the same for every build. -/
-def floatuntisfSem : SemSpec := floatuntisfSpec.sem
+  floatuntisf_impl_at _ _ floatuntisf_contains
 
 theorem floatuntisf_verified :
     Verified Generated.program floatuntisfEntry (floatuntisfSem.withBound floatuntisfSpec.cuBound) :=
-  show Verified Generated.program floatuntisfEntry floatuntisfSpec from {
-  sat := floatuntisf_impl.mono (fun _ h => h)
-    (fun s s' _ h => by
-      simp only [floatuntisfImplSpec, floatuntisfSpec] at h ⊢; rw [h, untisfImpl_eq])
-    (fun _ _ _ h => h) (fun _ _ => Nat.le_refl _)
-  feasible := floatuntisfSpec_feasible
-  cuIndep := fun _ _ => rfl }
+  floatuntisf_verified_at _ _ floatuntisf_contains
 
 /-- Every build of `__floatuntisf` must meet `floatuntisfSem`: this one does. -/
 theorem floatuntisf_correct : Correct Generated.program floatuntisfEntry floatuntisfSem :=
-  floatuntisf_verified.correct
-
-/-! ## No vacuity -/
-
-/-- A concrete call: `2^64` (`lo = 0`, `hi = 1`), 48 CUs. -/
-def floatuntisfWitness : State := argState floatuntisfEntry 48 0#64 1#64 0 0
-
-def floatuntisfPostPlusOne (s s' : State) : Prop :=
-  s'.regs 0 = (Binary32.ofNat128 (s.regs 2 ++ s.regs 1)).setWidth 64 + 1
+  floatuntisf_correct_at _ _ floatuntisf_contains
 
 theorem floatuntisf_not_wrong_post :
     ¬ Correct Generated.program floatuntisfEntry
       { floatuntisfSem with post := floatuntisfPostPlusOne } :=
-  have hp : floatuntisfSpec.pre floatuntisfWitness :=
-    (callEntry_frameOk (argState_callEntry Generated.program _ _ _ _ _ _))
-  Correct.refute_post (sp := floatuntisfSpec) floatuntisf_verified.sat floatuntisf_verified.cuIndep
-    floatuntisfWitness (fun _ => hp) (fun _ => hp) rfl (argState_frames _ _ _ _ _ _)
-    fun _ s' h h' => by
-      simp only [floatuntisfSpec, floatuntisfPostPlusOne] at h h'
-      rw [h] at h'
-      simp at h'
-
-/-- With 47 CUs the input `2^64` (every step of the high word's search shifts, no sticky
-bit) runs out before it returns. -/
-theorem floatuntisf_faults :
-    (runRet Generated.program 300 (argState floatuntisfEntry 47 0#64 1#64 0 0)).isFault = true := by
-  rw [runRet, runDepth_eq_runDepthV]; decide +kernel
+  floatuntisf_not_wrong_post_at _ _ floatuntisf_contains
 
 theorem floatuntisf_not_cu47 :
     ¬ Satisfies Generated.program floatuntisfEntry { floatuntisfSpec with cuBound := fun _ => 47 } :=
-  Satisfies.refute_fault (argState floatuntisfEntry 47 0#64 1#64 0 0)
-    (callEntry_frameOk (argState_callEntry Generated.program _ _ _ _ _ _)) rfl
-    (argState_frames _ _ _ _ _ _) (Nat.le_refl _) floatuntisf_faults
+  floatuntisf_not_cu47_at _ _ floatuntisf_contains
 
 end Builtins.Float

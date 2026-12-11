@@ -19,11 +19,11 @@ set_option maxRecDepth 200000
 set_option maxHeartbeats 4000000
 set_option Elab.async false
 
-theorem vc_118 : CutVC Builtins.Generated.program e₀ fmaImplSpec (fmaAnnot e₀) (e₀ + 118) := by
+theorem vc_118 : CutVC Builtins.Generated.Code.fma.prog e₀ fmaImplSpec (fmaAnnot e₀) (e₀ + 118) := by
   simp only [Sbpf.CutVC, Sbpf.reduceClosedGetD]
   intro s0 _ _ s hinv
   fma_inv hinv I118
-  mul_exec [fmaAnnot, fmaImplSpec, fmaSpec, I188, ← hinv]
+  muldf3_exec [fmaAnnot, fmaImplSpec, fmaSpec, I188, ← hinv]
   all_goals clear hinv
   fma_close [fmaAlignP, Fmaf.fmafJam]
 

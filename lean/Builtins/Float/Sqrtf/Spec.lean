@@ -1,27 +1,19 @@
 import Sbpf.Triple
-import Builtins.Generated.Program
-import Builtins.Generated.Entries
 import Ieee754.Binary32.Sqrt
 import Builtins.Float.CmpSfSpec
 import Builtins.Correct
 
 /-!
-# `sqrtf`: entry and spec
+# `sqrtf`: spec
 
-The entry slot and the spec of `sqrtf`, in a module of their own (the proof is
-`Builtins/Float/Sqrtf.lean`), so that `lake exe spec-check` can test the spec against the
+The spec of `sqrtf`, in a module of its own (the proof is `Builtins/Float/Sqrtf/General.lean`,
+the entry slot `Builtins/Float/Sqrtf.lean`), so that `lake exe spec-check` can test the spec against the
 bytecode without building any proof.
 -/
 
 namespace Builtins.Float
 
 open Sbpf Ieee754
-
-/-- The entry slot of `sqrtf` in the harness program (`Generated/Entries.lean`). -/
-def sqrtfEntry : Nat := (Generated.entry "sqrtf").getD 0
-
--- The extraction found the entry (otherwise `sqrtfEntry` would be the `getD` default).
-#guard (Generated.entry "sqrtf").isSome
 
 /-- The spec of `sqrtf`: the `f32` in the low half of `r1` (`f32Arg`; the high half may
 hold anything), the result in `r0`, zero-extended: IEEE 754-2019 `squareRoot`

@@ -5,10 +5,11 @@ import Builtins.Float.Fmodf.Cost
 /-!
 # `fmodf`, layer 1: the bytecode computes `fmodfImpl`
 
-`fmodf_impl`: from every call entry, the bytecode of `fmodf` returns `fmodfImpl r1 r2`
+`fmodf_impl_local`: from every call entry, the bytecode of `fmodf` (its code alone, from slot
+0) returns `fmodfImpl r1 r2`
 (`Builtins/Float/Fmodf/Impl.lean`) in `r0` within `fmodfCost r1 r2` CUs. The obligations
 of the annotation (`Builtins/Float/Fmodf/Annot.lean`), one theorem each, assembled by
-`vcgen_sound_split`:
+`vcgen_sound_split`, and `fmodf_impl_at` moves it to any program that holds the code:
 
 * the entry: the early exits (each result is `fmodfImpl` on its branch conditions) and the
   paths into the loop and the tail (the invariant is `fmodfImpl`'s last stage on the
@@ -26,8 +27,8 @@ open Sbpf
 set_option maxHeartbeats 4000000
 
 theorem fmodf_vc_entry :
-    EntryVC Generated.program fmodfEntry fmodfImplSpec (fmodfAnnot fmodfEntry) := by
-  vc_run [fmodfImplSpec, fmodfSpec, fmodfAnnot, fmodfEntry, fmodfRest]
+    EntryVC Generated.Code.fmodf.prog 0 fmodfImplSpec (fmodfAnnot 0) := by
+  vc_run [fmodfImplSpec, fmodfSpec, fmodfAnnot, fmodfRest]
   rename_i s0 hpre hpc
   have hc := fmodfCost_ge (s0.regs 1) (s0.regs 2)
   all_goals vcgen_split
@@ -45,8 +46,8 @@ theorem fmodf_vc_entry :
     | ((try simp only [← BitVec.not_lt] at *); simp [fmodfImpl, *]; done)
 
 theorem fmodf_vc_42 :
-    CutVC Generated.program fmodfEntry fmodfImplSpec (fmodfAnnot fmodfEntry) (fmodfEntry + 42) := by
-  vc_run [fmodfImplSpec, fmodfSpec, fmodfAnnot, fmodfEntry, fmodfRest, fmodfV42, fmodfV46]
+    CutVC Generated.Code.fmodf.prog 0 fmodfImplSpec (fmodfAnnot 0) (0 + 42) := by
+  vc_run [fmodfImplSpec, fmodfSpec, fmodfAnnot, fmodfRest, fmodfV42, fmodfV46]
   rename_i s0 hpre hpc s hinv
   obtain ⟨h4, h5, hr⟩ := hinv
   rw [fmodfReduce_step h4] at hr
@@ -57,8 +58,8 @@ theorem fmodf_vc_42 :
   all_goals vcgen_solve
 
 theorem fmodf_vc_46 :
-    CutVC Generated.program fmodfEntry fmodfImplSpec (fmodfAnnot fmodfEntry) (fmodfEntry + 46) := by
-  vc_run [fmodfImplSpec, fmodfSpec, fmodfAnnot, fmodfEntry, fmodfRest, fmodfV46]
+    CutVC Generated.Code.fmodf.prog 0 fmodfImplSpec (fmodfAnnot 0) (0 + 46) := by
+  vc_run [fmodfImplSpec, fmodfSpec, fmodfAnnot, fmodfRest, fmodfV46]
   rename_i s0 hpre hpc s hinv
   obtain ⟨h4, h5, hr⟩ := hinv
   rw [fmodfReduce_last (by bv_omega)] at hr
@@ -81,7 +82,12 @@ theorem fmodfAnnot_cuts (e : Nat) : CutsAnnotated (fmodfAnnot e) := by
   rcases hj with rfl | rfl <;> simp [fmodfAnnot]
 
 /-- Layer 1: the bytecode computes `fmodfImpl` within `fmodfCost` CUs. -/
-theorem fmodf_impl : Satisfies Generated.program fmodfEntry fmodfImplSpec :=
+theorem fmodf_impl_local : Satisfies Generated.Code.fmodf.prog 0 fmodfImplSpec :=
   vcgen_sound_split (fmodfAnnot_cuts _) @fmodf_vc_entry ⟨@fmodf_vc_42, @fmodf_vc_46⟩
+
+/-- Layer 1, wherever a program holds the code. -/
+theorem fmodf_impl_at (p : Program) (e : Nat) (h : Contains p e Generated.Code.fmodf) :
+    Satisfies p e fmodfImplSpec :=
+  fmodf_impl_local.at_leaf fmodf_leaf h (by pc_free)
 
 end Builtins.Float

@@ -4,7 +4,7 @@ import Builtins.Mem.Common
 # `memcpy`: spec
 
 The spec of `memcpy`, in a module of its own (the proof is
-`Builtins/Mem/Memcpy.lean`), so that `lake exe spec-check` can test the spec against the
+`Builtins/Mem/Memcpy/General.lean`), so that `lake exe spec-check` can test the spec against the
 bytecode without building any proof.
 -/
 

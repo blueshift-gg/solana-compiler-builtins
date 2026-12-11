@@ -1,7 +1,7 @@
 import Sbpf.VcgenTac
 import Sbpf.VcSplit
-import Builtins.Generated.Program
-import Builtins.Generated.Entries
+import Builtins.Generated.Code.Divsf3
+import Builtins.Contains
 import Builtins.Float.Divsf3.Impl
 
 /-!
@@ -175,7 +175,7 @@ that neither the closers nor the kernel unfold it on a symbolic state. -/
 /-- The CUs still needed at `e + 29`: 12 to `e + 81`, then `V81`. -/
 @[irreducible] def V29 (s0 _ : State) : Nat := if SubA s0 then 69 else 54
 
-def ann (e : Nat) : Annot Builtins.Generated.program where
+def ann (e : Nat) : Annot Builtins.Generated.Code.divsf3.prog where
   cuts := [e + 18, e + 29, e + 45, e + 81, e + 101, e + 110, e + 122, e + 136]
   inv j :=
     if j = e + 18 then some I18
@@ -198,7 +198,11 @@ def ann (e : Nat) : Annot Builtins.Generated.program where
     else if j = e + 136 then some fun _ _ => 0
     else none
 
-/-- The entry slot (`e` above), short for the obligations' statements. -/
-scoped notation "e₀" => Option.getD (Builtins.Generated.entry "divsf3") 0
+/-- The entry slot (`e` above), short for the obligations' statements: the code alone, from
+slot 0 (`Code.divsf3.prog`). -/
+scoped notation "e₀" => (0 : Nat)
+
+/-- The code of `__divsf3` is a leaf: it stays in its slots and calls nothing. -/
+theorem divsf3_leaf : Builtins.Generated.Code.divsf3.LeafOk := by leaf_ok
 
 end Builtins.Float.Divsf3

@@ -108,7 +108,7 @@ def XRem (s0 s : State) : Nat :=
 
 /-- `ann`'s cut points, with the invariants `XI…` and the exact variants `XV…`, and `e + 278`
 (after the last `goto`) with invariant `False`. -/
-def annX (e : Nat) : Annot Builtins.Generated.program where
+def annX (e : Nat) : Annot Builtins.Generated.Code.muldf3.prog where
   cuts := [e + 26, e + 77, e + 95, e + 167, e + 214, e + 224, e + 269, e + 278]
   inv := fun j =>
     if j = e + 26 then some XI26 else if j = e + 77 then some XI77

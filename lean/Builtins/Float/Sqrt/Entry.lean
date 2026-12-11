@@ -13,8 +13,8 @@ open Sbpf
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 4000000 in
 theorem sqrt_vc_entry :
-    EntryVC Generated.program sqrtEntry sqrtImplSpec (sqrtAnnot sqrtEntry) := by
-  vc_run [sqrtImplSpec, sqrtSpec, sqrtEntry, sqrtAnnot]
+    EntryVC Generated.Code.sqrt.prog 0 sqrtImplSpec (sqrtAnnot 0) := by
+  vc_run [sqrtImplSpec, sqrtSpec, sqrtAnnot]
   sqrt_close
 
 end Builtins.Float

@@ -1,11 +1,11 @@
 import Sbpf.VcgenTac
 import Sbpf.VcSplit
-import Builtins.Generated.Program
-import Builtins.Generated.Entries
 import Builtins.Float.Cbrtf.Spec
 import Builtins.Float.Cbrtf.Impl
 import Builtins.Float.Cbrtf.Steps
 import Builtins.Float.Cbrtf.Norm
+import Builtins.Generated.Code.Cbrtf
+import Builtins.Contains
 
 /-!
 # `cbrtf`, layer 1: the spec and the annotation
@@ -38,11 +38,14 @@ namespace Builtins.Float
 
 open Sbpf
 
+/-- The code of `cbrtf` is a leaf: it stays in its slots and calls nothing. -/
+theorem cbrtf_leaf : Generated.Code.cbrtf.LeafOk := by leaf_ok
+
 /-- `cbrtfSpec` with the post `r0 = cbrtfImpl r1`. -/
 def cbrtfImplSpec : Spec :=
   { cbrtfSpec with post := fun s s' => s'.regs 0 = cbrtfImpl (s.regs 1) }
 
-def cbrtfAnnot (e : Nat) : Annot Generated.program where
+def cbrtfAnnot (e : Nat) : Annot Generated.Code.cbrtf.prog where
   cuts := [e + 42, e + 97]
   inv j :=
     if j = e + 42 then some fun s0 s => 549755813888 ≤ (s.regs 2).toNat ∧

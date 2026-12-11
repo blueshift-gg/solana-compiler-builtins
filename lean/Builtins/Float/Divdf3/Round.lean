@@ -91,7 +91,7 @@ macro_rules
 -- cut point e + 168: the long division. The bytecode tests `numerator < denominator` and
 -- `remainder >= denominator` twice each, so half of its 16 paths are contradictory. The
 -- `udiv`s' zero-divisor aborts are excluded by `dsolve` (`(D >> 21) + 1 ≠ 0`).
-theorem vc_168 : CutVC Builtins.Generated.program e₀ divdf3ImplSpec (ann e₀) (e₀ + 168) := by
+theorem vc_168 : CutVC Builtins.Generated.Code.divdf3.prog e₀ divdf3ImplSpec (ann e₀) (e₀ + 168) := by
   dv_run_v [divdf3ImplSpec, ann, I168, I203, Keep]
   all_goals (
     first
@@ -108,7 +108,7 @@ theorem vc_168 : CutVC Builtins.Generated.program e₀ divdf3ImplSpec (ann e₀)
   all_goals try (split <;> first | rfl | (with_reducible contradiction) | (exfalso; bv_contra))
 
 -- cut point e + 203: `shift = 2` or `3 - exponent`; `shift >= 64` returns the signed zero
-theorem vc_203 : CutVC Builtins.Generated.program e₀ divdf3ImplSpec (ann e₀) (e₀ + 203) := by
+theorem vc_203 : CutVC Builtins.Generated.Code.divdf3.prog e₀ divdf3ImplSpec (ann e₀) (e₀ + 203) := by
   dv_run_v [divdf3ImplSpec, ann, I203, I212, Keep]
   all_goals (
     first
@@ -129,7 +129,7 @@ theorem vc_203 : CutVC Builtins.Generated.program e₀ divdf3ImplSpec (ann e₀)
     simp only [zext32]; with_reducible assumption)
 
 -- cut point e + 212: `significand`, `discarded`, `halfway`, and the rounding increment
-theorem vc_212 : CutVC Builtins.Generated.program e₀ divdf3ImplSpec (ann e₀) (e₀ + 212) := by
+theorem vc_212 : CutVC Builtins.Generated.Code.divdf3.prog e₀ divdf3ImplSpec (ann e₀) (e₀ + 212) := by
   dv_run_v [divdf3ImplSpec, ann, I212, I231, Keep]
   all_goals try simp only [amt_shift, amt_halfway] at *
   all_goals try simp only [roundedSig, shl, lshr, quotient, remainder, ne_eq, sub_eq_zero_iff']
@@ -145,7 +145,7 @@ theorem vc_212 : CutVC Builtins.Generated.program e₀ divdf3ImplSpec (ann e₀)
            first | (exfalso; bv_contra) | (with_reducible contradiction)))
 
 -- cut point e + 231: `exponent >= 0x7ff` returns infinity, else pack
-theorem vc_231 : CutVC Builtins.Generated.program e₀ divdf3ImplSpec (ann e₀) (e₀ + 231) := by
+theorem vc_231 : CutVC Builtins.Generated.Code.divdf3.prog e₀ divdf3ImplSpec (ann e₀) (e₀ + 231) := by
   dv_run_v [divdf3ImplSpec, ann, I231, Keep]
   all_goals (
     have hn : specialCase (s0.regs 1) (s0.regs 2) = none := by with_reducible assumption

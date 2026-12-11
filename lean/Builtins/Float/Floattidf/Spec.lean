@@ -1,13 +1,11 @@
 import Sbpf.Triple
-import Builtins.Generated.Program
-import Builtins.Generated.Entries
 import Ieee754.Binary64.FromInt128
 import Builtins.Correct
 
 /-!
-# `__floattidf`: entry and spec
+# `__floattidf`: spec
 
-The entry slot and the spec of `__floattidf` (i128 → f64, `x as f64`), in a module of their own (the proof
+The spec of `__floattidf` (i128 → f64, `x as f64`), in a module of their own (the proof
 is `Builtins/Float/Floattidf.lean`), so that `lake exe spec-check` can test the spec against the
 bytecode without building any proof.
 -/
@@ -15,11 +13,6 @@ bytecode without building any proof.
 namespace Builtins.Float
 
 open Sbpf Ieee754.Binary64
-
-/-- The entry slot of `__floattidf` in the harness program (`Generated/Entries.lean`). -/
-def floattidfEntry : Nat := (Generated.entry "floattidf").getD 0
-
-example : (Generated.entry "floattidf").isSome = true := by decide
 
 /-- The spec of `__floattidf`: the i128 `r2:r1` (high:low, as LLVM's callers pass it; any bits), the result's bits in `r0`: the rounding to nearest, ties to even (`ofInt128`; `0 ↦ +0`, always finite). -/
 def floattidfSpec : Spec where

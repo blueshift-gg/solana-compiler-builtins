@@ -1,7 +1,5 @@
 import Sbpf.VcgenTac
 import Sbpf.VcSplit
-import Builtins.Generated.Program
-import Builtins.Generated.Entries
 import Builtins.Float.Entry
 import Builtins.Lemmas.Mul64
 import Builtins.Lemmas.Div64

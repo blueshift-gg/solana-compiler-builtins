@@ -1,26 +1,19 @@
 import Sbpf.Triple
-import Builtins.Generated.Program
-import Builtins.Generated.Entries
 import Ieee754.Binary32.QNaN
 import Builtins.Float.CmpSfSpec
 import Builtins.Correct
 
 /-!
-# `__subsf3`: entry and spec
+# `__subsf3`: spec
 
-The entry slot and the spec of `__subsf3`, in a module of their own (the proof is
-`Builtins/Float/Subsf3.lean`), so that `lake exe spec-check` can test the spec against the
+The spec of `__subsf3`, in a module of its own (the proof is `Builtins/Float/Subsf3/General.lean`,
+the entry slot `Builtins/Float/Subsf3.lean`), so that `lake exe spec-check` can test the spec against the
 bytecode without building any proof.
 -/
 
 namespace Builtins.Float
 
 open Sbpf Ieee754
-
-/-- The entry slot of `__subsf3` in the harness program (`Generated/Entries.lean`). -/
-def subsf3Entry : Nat := (Generated.entry "subsf3").getD 0
-
-example : (Generated.entry "subsf3").isSome = true := by decide
 
 /-- The spec of `__subsf3` (f32 `a - b`): as `__addsf3`'s, with `Binary32.sub` (`a + (-b)`):
 the f32 operands in the low halves of `r1`, `r2` (the high halves may hold anything), the

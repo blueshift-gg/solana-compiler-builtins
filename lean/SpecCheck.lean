@@ -1,4 +1,6 @@
 import Std.Data.HashMap
+import Builtins.Generated.Program
+import Builtins.Generated.Entries
 import Ieee754.Gen
 import Builtins.Float.Adddf3.Spec
 import Builtins.Float.Subdf3.Spec

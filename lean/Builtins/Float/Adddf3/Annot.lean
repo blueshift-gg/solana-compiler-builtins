@@ -1,11 +1,13 @@
 import Builtins.Float.Adddf3.Cost
 import Builtins.Udivmod128
+import Builtins.Generated.Code.Adddf3
+import Builtins.Contains
 
 /-!
 # `__adddf3`: the annotation for `adddf3_impl`
 
 `adddf3_impl` (`Builtins/Float/Adddf3/Layer1.lean`) proves that the shipped bytecode of
-`__adddf3` (entry slot `e = Generated.entry "adddf3"`, 250 CUs on its longest syntactic
+`__adddf3` (`Builtins.Generated.Code.adddf3`, from slot `e = 0` of its local program, 250 CUs on its longest syntactic
 path, 236 on its most expensive feasible one, 17,728 paths from the entry to an `exit`) computes the transcription `adddf3Impl`
 (`Builtins/Float/Adddf3/Impl.lean`). This file has the annotation `ann` (cut points,
 invariants, variants), the lemmas the obligations need, and the tactics that execute and
@@ -235,7 +237,7 @@ stage of the transcription applied to the live registers". `e + 318` is the slot
 the function's last instruction (a `goto` back to `e + 17`): `simp` would execute the
 not-taken continuation of that `goto` into the next function, so the cut point stops it
 there, with invariant `False`. -/
-def ann (e : Nat) : Annot Builtins.Generated.program where
+def ann (e : Nat) : Annot Builtins.Generated.Code.adddf3.prog where
   cuts := [e + 17, e + 22, e + 87, e + 142, e + 150, e + 165, e + 196, e + 252, e + 278, e + 318]
   inv := fun j =>
     if j = e + 17 then some I17 else if j = e + 22 then some I22
@@ -450,7 +452,10 @@ scoped macro "add_close_entry" : tactic => `(tactic| (
          | exact BitVec.and_comm _ _
          | (exfalso; simp_all [BitVec.xor_comm]; done))))
 
-/-- The entry slot. -/
-scoped notation "e₀" => Option.getD (Builtins.Generated.entry "adddf3") 0
+/-- The entry slot: the code alone, from slot 0 (`Code.adddf3.prog`). -/
+scoped notation "e₀" => (0 : Nat)
+
+/-- The code of `__adddf3` is a leaf: it stays in its slots and calls nothing. -/
+theorem adddf3_leaf : Builtins.Generated.Code.adddf3.LeafOk := by leaf_ok
 
 end Builtins.Float.Adddf3

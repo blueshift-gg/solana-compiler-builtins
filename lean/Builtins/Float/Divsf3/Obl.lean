@@ -16,7 +16,7 @@ namespace Builtins.Float.Divsf3
 set_option maxHeartbeats 1000000
 set_option Elab.async false
 
-theorem vc_18 : CutVC Builtins.Generated.program e₀ divsf3ImplSpec (ann e₀) (e₀ + 18) := by
+theorem vc_18 : CutVC Builtins.Generated.Code.divsf3.prog e₀ divsf3ImplSpec (ann e₀) (e₀ + 18) := by
   vc_goal [divsf3ImplSpec, ann]
   vcgen_exec [divsf3ImplSpec, ann, I18, I45]
   all_goals vcgen_split
@@ -43,7 +43,7 @@ theorem vc_18 : CutVC Builtins.Generated.program e₀ divsf3ImplSpec (ann e₀) 
     | (exfalso; bv_omega; done)
     | (simp [Sbpf.toNat_sub', -BitVec.toNat_sub]; done)
 
-theorem vc_45 : CutVC Builtins.Generated.program e₀ divsf3ImplSpec (ann e₀) (e₀ + 45) := by
+theorem vc_45 : CutVC Builtins.Generated.Code.divsf3.prog e₀ divsf3ImplSpec (ann e₀) (e₀ + 45) := by
   vc_goal [divsf3ImplSpec, ann]
   vcgen_exec [divsf3ImplSpec, ann, I45, I81]
   all_goals vcgen_split
@@ -51,7 +51,7 @@ theorem vc_45 : CutVC Builtins.Generated.program e₀ divsf3ImplSpec (ann e₀) 
   all_goals vcgen_canon
   all_goals assumption
 
-theorem vc_101 : CutVC Builtins.Generated.program e₀ divsf3ImplSpec (ann e₀) (e₀ + 101) := by
+theorem vc_101 : CutVC Builtins.Generated.Code.divsf3.prog e₀ divsf3ImplSpec (ann e₀) (e₀ + 101) := by
   vc_goal [divsf3ImplSpec, ann]
   vcgen_exec [divsf3ImplSpec, ann, I101, I110]
   all_goals vcgen_split
@@ -72,7 +72,7 @@ theorem vc_101 : CutVC Builtins.Generated.program e₀ divsf3ImplSpec (ann e₀)
     | (exfalso; bv_omega; done)
     | (simp only [← BitVec.shiftLeft_add]; done)
 
-theorem vc_110 : CutVC Builtins.Generated.program e₀ divsf3ImplSpec (ann e₀) (e₀ + 110) := by
+theorem vc_110 : CutVC Builtins.Generated.Code.divsf3.prog e₀ divsf3ImplSpec (ann e₀) (e₀ + 110) := by
   vc_goal [divsf3ImplSpec, ann]
   vcgen_exec [divsf3ImplSpec, ann, I110, I18, I122]
   all_goals vcgen_split
@@ -98,7 +98,7 @@ theorem vc_110 : CutVC Builtins.Generated.program e₀ divsf3ImplSpec (ann e₀)
     | (exfalso; bv_omega; done)
     | (simp only [← BitVec.shiftLeft_add]; done)
 
-theorem vc_122 : CutVC Builtins.Generated.program e₀ divsf3ImplSpec (ann e₀) (e₀ + 122) := by
+theorem vc_122 : CutVC Builtins.Generated.Code.divsf3.prog e₀ divsf3ImplSpec (ann e₀) (e₀ + 122) := by
   vc_goal [divsf3ImplSpec, ann]
   vcgen_exec [divsf3ImplSpec, ann, I122, I18]
   all_goals vcgen_split
@@ -125,7 +125,7 @@ theorem vc_122 : CutVC Builtins.Generated.program e₀ divsf3ImplSpec (ann e₀)
     | (exfalso; bv_omega; done)
     | (simp only [← BitVec.shiftLeft_add]; done)
 
-theorem vc_136 : CutVC Builtins.Generated.program e₀ divsf3ImplSpec (ann e₀) (e₀ + 136) := by
+theorem vc_136 : CutVC Builtins.Generated.Code.divsf3.prog e₀ divsf3ImplSpec (ann e₀) (e₀ + 136) := by
   intro s0 _ _ s hinv
   simp [Annot.invAt, ann] at hinv
 

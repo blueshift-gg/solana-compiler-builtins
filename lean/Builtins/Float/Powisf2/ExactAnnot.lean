@@ -1,6 +1,7 @@
 import Builtins.Float.Powisf2.Annot
 import Builtins.Float.Mulsf3.Exact
 import Builtins.Float.Divsf3.Exact
+import Builtins.Float.Muldf3.Simp
 
 /-!
 # `__powisf2`: the exact cost, the spec and the annotation
@@ -10,8 +11,8 @@ import Builtins.Float.Divsf3.Exact
 loop heads and their invariants (`Builtins/Float/Powisf2/Annot.lean`), each with the CU clause
 `s.cu + cost = s0.cu + rest`, `rest` the cost of the rest of the loops on the live registers
 (`powisfTrailCostOf`, `powisfLoopCostOf`). The calls are summarized by the exact specs of
-`__mulsf3` and `__divsf3` (`Mulsf3.mulsf3_cu_exact`, `Divsf3.divsf3_cu_exact`), so each call
-costs its callee's exact cost on its operands. The variant is the CUs left minus the CUs the
+`__mulsf3` and `__divsf3` (`Mulsf3.mulsf3_cu_exact_at`, `Divsf3.divsf3_cu_exact_at`, at their slots in the local
+program `powisf2Q`), so each call costs its callee's exact cost on its operands. The variant is the CUs left minus the CUs the
 return will leave (`PsRem`), as for `__powidf2`.
 -/
 
@@ -48,17 +49,19 @@ def XI55 (s0 s : State) : Prop :=
 cost behind `cuv`, which nothing unfolds). -/
 def PsRem (s0 s : State) : Nat := s.cu - (s0.cu - Builtins.Udivmod128.cuv (pcost s0))
 
-/-- `__mulsf3`'s exact spec as a call summary. -/
-def mulCall : CallSpec Builtins.Generated.program :=
-  ⟨(Builtins.Generated.entry "mulsf3").getD 0, Mulsf3.mulsf3ExactSpec, Mulsf3.mulsf3_cu_exact⟩
+/-- `__mulsf3`'s exact spec as a call summary: its code at slot 84 of the local program
+(`Generated.Code.powisf2.len`, a literal so that the call's target matches it). -/
+def mulCall : CallSpec powisf2Q :=
+  ⟨84, Mulsf3.mulsf3ExactSpec, Mulsf3.mulsf3_cu_exact_at _ _ powisf2Q_mulsf3⟩
 
-/-- `__divsf3`'s exact spec as a call summary. -/
-def divCall : CallSpec Builtins.Generated.program :=
-  ⟨(Builtins.Generated.entry "divsf3").getD 0, Divsf3.divsf3ExactSpec, Divsf3.divsf3_cu_exact⟩
+/-- `__divsf3`'s exact spec as a call summary: its code at slot 245 of the local program
+(`Generated.Code.powisf2.len + Generated.Code.mulsf3.len`). -/
+def divCall : CallSpec powisf2Q :=
+  ⟨245, Divsf3.divsf3ExactSpec, Divsf3.divsf3_cu_exact_at _ _ powisf2Q_divsf3⟩
 
 /-- The loop heads with the invariants `XI…`, the variant `PsRem`, and the exact specs of the
 callees. -/
-def annX (e : Nat) : Annot Builtins.Generated.program where
+def annX (e : Nat) : Annot powisf2Q where
   cuts := [e + 14, e + 23, e + 45, e + 55]
   inv := fun j =>
     if j = e + 14 then some XI14 else if j = e + 23 then some XI23
@@ -69,6 +72,12 @@ def annX (e : Nat) : Annot Builtins.Generated.program where
       some mulCall
     else if j = e + 69 then some divCall
     else none
+
+/-- The entry obligation, from its two cases (`Muldf3.EntryVC.of_cases`). -/
+theorem psfEntryVC_of_cases {p : Program} {entry : Nat} {sp : Spec} {a : Annot p}
+    (Q : State → Prop) (h : Muldf3.EntryVCIf p entry sp a Q)
+    (h' : Muldf3.EntryVCIf p entry sp a fun s0 => ¬ Q s0) : EntryVC p entry sp a :=
+  Muldf3.EntryVC.of_cases Q h h'
 
 /-- The exponent is negative (the entry's case split). -/
 def negB (s0 : State) : Prop := ((s0.regs 2).setWidth 32).toInt < 0

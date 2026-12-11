@@ -179,9 +179,12 @@ fingerprint-check:
 		exit 1; \
 	fi
 
-# Build the Lean proofs and enforce the no-sorry/axiom rules on lean/proved.txt.
+# Build the Lean proofs and every Lean executable, failing on any warning (--wfail;
+# lake replays an up-to-date module's warnings, so they fail every run), then enforce
+# the no-sorry/axiom rules on lean/proved.txt.
 lean:
-	@cd lean && lake build && ../scripts/lean-check.sh
+	@cd lean && lake build --wfail && lake build --wfail ieee-check spec-check cu-bound spec-print \
+		&& ../scripts/lean-check.sh
 
 # Differential test of the Lean model (Sbpf, from the sbpf-lean dependency)
 # against solana-sbpf 0.23.0: sbpf-lean's regression cases, the coverage sweep

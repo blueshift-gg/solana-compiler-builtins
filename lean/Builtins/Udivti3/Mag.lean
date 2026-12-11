@@ -1,4 +1,4 @@
-import Builtins.Udivti3
+import Builtins.Udivti3.General
 
 /-!
 # `__udivti3` on magnitudes of `i128` values: at most 241 CUs (proved)
@@ -77,7 +77,7 @@ set_option maxHeartbeats 1000000 in
 set_option Elab.async false in
 /-- The entry obligation against `specMag`: `vc_entry`'s paths, with `ml = 0` (`n_hi ≤ 2^63`)
 and `qb = 1` on the path to the quotient paths' first cut point. -/
-theorem vc_entry_mag : EntryVC Builtins.Generated.program e₀ specMag (ann e₀) := by
+theorem vc_entry_mag : EntryVC Builtins.Generated.Code.udivti3.prog e₀ specMag (ann e₀) := by
   vc_goal [specMag, spec, ann]
   div_cut_entry [specMag]
   all_goals cu_only (try (simp only [cuv_eq, LCost, RCost] at ⊢; have := qb_le s0; clear_all; omega))
@@ -166,7 +166,7 @@ theorem specMag_pre (s : State) (h : specMag.pre s) : spec.pre s := h.1
 /-- `__udivti3` meets `specMag`: at most 241 CUs on dividends with `n_hi ≤ 2^63` (240 off the
 quotient paths). The cut points' obligations are `satisfies`' (`cutVC_of_pre`; `@` keeps the
 elaborator from unfolding the `CutVC` goals). -/
-theorem satisfiesMag : Satisfies Builtins.Generated.program e₀ specMag :=
+theorem satisfiesMag_local : Satisfies Builtins.Generated.Code.udivti3.prog e₀ specMag :=
   vcgen_sound_split (by simp only [Sbpf.CutsAnnotated, ann]; decide) @vc_entry_mag
     ⟨@cutVC_of_pre _ _ spec specMag _ _ specMag_pre rfl rfl @vc_35,
       @cutVC_of_pre _ _ spec specMag _ _ specMag_pre rfl rfl @vc_65,
@@ -194,5 +194,11 @@ theorem satisfiesMag : Satisfies Builtins.Generated.program e₀ specMag :=
       @cutVC_of_pre _ _ spec specMag _ _ specMag_pre rfl rfl @vc_499,
       @cutVC_of_pre _ _ spec specMag _ _ specMag_pre rfl rfl @vc_544,
       @cutVC_of_pre _ _ spec specMag _ _ specMag_pre rfl rfl @vc_555⟩
+
+/-- `satisfiesMag_local`, wherever a program holds the code. -/
+theorem satisfiesMag_at (p : Program) (e : Nat) (h : Contains p e Builtins.Generated.Code.udivti3) :
+    Satisfies p e specMag :=
+  satisfiesMag_local.at_leaf udivti3_leaf h fun _ _ =>
+    ⟨Iff.rfl, fun _ => Iff.rfl, rfl, by with_unfolding_all rfl⟩
 
 end Builtins.Udivti3

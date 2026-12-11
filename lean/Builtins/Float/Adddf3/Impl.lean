@@ -1,6 +1,4 @@
 import Sbpf.Triple
-import Builtins.Generated.Program
-import Builtins.Generated.Entries
 
 /-!
 # `__adddf3`: the transcription of `src/float/adddf3.rs`

@@ -1,25 +1,18 @@
 import Sbpf.Triple
-import Builtins.Generated.Program
-import Builtins.Generated.Entries
 import Ieee754.Binary64
 import Builtins.Correct
 
 /-!
-# `__muldf3`: entry and spec
+# `__muldf3`: spec
 
-The entry slot and the spec of `__muldf3`, in a module of their own (the proof is
-`Builtins/Float/Muldf3.lean`), so that `lake exe spec-check` can test the spec against the bytecode
+The spec of `__muldf3`, in a module of its own (the proof is `Builtins/Float/Muldf3/General.lean`,
+the entry slot `Builtins/Float/Muldf3.lean`), so that `lake exe spec-check` can test the spec against the bytecode
 without building any proof.
 -/
 
 namespace Builtins.Float
 
 open Sbpf Ieee754.Binary64
-
-/-- The entry slot of `__muldf3` in the harness program (`Generated/Entries.lean`). -/
-def muldf3Entry : Nat := (Generated.entry "muldf3").getD 0
-
-example : (Generated.entry "muldf3").isSome = true := by decide
 
 /-- The spec of `__muldf3`: inputs in `r1`, `r2` (any bits), result in `r0`. -/
 def muldf3Spec : Spec where

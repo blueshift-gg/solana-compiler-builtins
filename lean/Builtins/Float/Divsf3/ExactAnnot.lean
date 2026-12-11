@@ -52,7 +52,7 @@ def DsRem (s0 s : State) : Nat :=
   s.cu - (s0.cu - Builtins.Udivmod128.cuv (divsf3CostOf (s0.regs 1) (s0.regs 2)))
 
 /-- `ann`'s cut points with the invariants `DsI…` and the variant `DsRem`. -/
-def annX (e : Nat) : Annot Builtins.Generated.program where
+def annX (e : Nat) : Annot Builtins.Generated.Code.divsf3.prog where
   cuts := [e + 18, e + 29, e + 45, e + 81, e + 101, e + 110, e + 122, e + 136]
   inv j :=
     if j = e + 18 then some DsI18

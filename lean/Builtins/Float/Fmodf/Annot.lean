@@ -1,11 +1,14 @@
 import Sbpf.VcSplit
 import Builtins.Float.Fmodf.Spec
 import Builtins.Float.Fmodf.Impl
+import Builtins.Generated.Code.Fmodf
+import Builtins.Contains
 
 /-!
 # `fmodf`: the layer-1 annotation
 
-The cut points of `fmodf`'s bytecode (`e = fmodfEntry`), each with the invariant "the rest
+The cut points of `fmodf`'s bytecode (`Builtins.Generated.Code.fmodf`, from slot `e = 0` of
+`Code.fmodf.prog`), each with the invariant "the rest
 of the transcription on the live registers is the result" (`fmodfRest`: the remainder
 `r1`, the exponent difference left `r5`, the divisor `my = r0 ≠ 0`, `ey = r4` and the sign
 `sx = r3`) and the CUs still needed:
@@ -20,6 +23,9 @@ The function ends in its `exit` (`e + 79`), so no cut point is needed after it.
 namespace Builtins.Float
 
 open Sbpf
+
+/-- The code of `fmodf` is a leaf: it stays in its slots and calls nothing. -/
+theorem fmodf_leaf : Generated.Code.fmodf.LeafOk := by leaf_ok
 
 /-- `fmodfNormMax` by cases, for `omega`. -/
 theorem fmodfNormMax_cases (e : Nat) :
@@ -41,7 +47,7 @@ def fmodfV46 (s : State) : Nat := fmodfNormMax (s.regs 4).toNat
 /-- The CUs from `e + 42` on, at most: 4 per step left. -/
 def fmodfV42 (s : State) : Nat := 4 * ((s.regs 5).toNat / 40) + fmodfV46 s
 
-def fmodfAnnot (e : Nat) : Annot Generated.program where
+def fmodfAnnot (e : Nat) : Annot Generated.Code.fmodf.prog where
   cuts := [e + 42, e + 46]
   inv j :=
     if j = e + 42 then some fun s0 s =>

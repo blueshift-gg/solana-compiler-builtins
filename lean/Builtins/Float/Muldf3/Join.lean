@@ -18,9 +18,9 @@ open Sbpf
 set_option maxRecDepth 200000 in
 set_option maxHeartbeats 1000000 in
 /-- The obligation of the cut point `e + 26`, two subnormal operands: the exponent reaching `e + 95` is in `[-2048, -948]`. -/
-theorem vc_26_bs : CutVCIf Builtins.Generated.program e₀ muldf3ImplSpec (ann e₀) (e₀ + 26)
+theorem vc_26_bs : CutVCIf Builtins.Generated.Code.muldf3.prog e₀ muldf3ImplSpec (ann e₀) (e₀ + 26)
     (fun s0 _ => bothSub s0) := by
-  simp only [Sbpf.CutVCIf, Sbpf.reduceClosedGetD]
+  simp only [Sbpf.CutVCIf]
   intro s0 _ _ s hinv hQ
   mul_inv hinv I26
   have hf := hinv.2 hQ
@@ -36,9 +36,9 @@ theorem vc_26_bs : CutVCIf Builtins.Generated.program e₀ muldf3ImplSpec (ann e
 set_option maxRecDepth 200000 in
 set_option maxHeartbeats 1000000 in
 /-- The obligation of the cut point `e + 26`, otherwise. -/
-theorem vc_26_nbs : CutVCIf Builtins.Generated.program e₀ muldf3ImplSpec (ann e₀) (e₀ + 26)
+theorem vc_26_nbs : CutVCIf Builtins.Generated.Code.muldf3.prog e₀ muldf3ImplSpec (ann e₀) (e₀ + 26)
     (fun s0 _ => ¬ bothSub s0) := by
-  simp only [Sbpf.CutVCIf, Sbpf.reduceClosedGetD]
+  simp only [Sbpf.CutVCIf]
   intro s0 _ _ s hinv hQ
   mul_inv hinv I26
   replace hinv := hinv.1
@@ -48,9 +48,9 @@ theorem vc_26_nbs : CutVCIf Builtins.Generated.program e₀ muldf3ImplSpec (ann 
 set_option maxRecDepth 200000 in
 set_option maxHeartbeats 1000000 in
 /-- The obligation of the cut point `e + 95`, two subnormal operands: only the flush to `±0` is reachable (`flush_of`). -/
-theorem vc_95_bs : CutVCIf Builtins.Generated.program e₀ muldf3ImplSpec (ann e₀) (e₀ + 95)
+theorem vc_95_bs : CutVCIf Builtins.Generated.Code.muldf3.prog e₀ muldf3ImplSpec (ann e₀) (e₀ + 95)
     (fun s0 _ => bothSub s0) := by
-  simp only [Sbpf.CutVCIf, Sbpf.reduceClosedGetD]
+  simp only [Sbpf.CutVCIf]
   intro s0 _ _ s hinv hQ
   mul_inv hinv I95
   have hf := hinv.2
@@ -63,9 +63,9 @@ theorem vc_95_bs : CutVCIf Builtins.Generated.program e₀ muldf3ImplSpec (ann e
 set_option maxRecDepth 200000 in
 set_option maxHeartbeats 1000000 in
 /-- The obligation of the cut point `e + 95`, otherwise. -/
-theorem vc_95_nbs : CutVCIf Builtins.Generated.program e₀ muldf3ImplSpec (ann e₀) (e₀ + 95)
+theorem vc_95_nbs : CutVCIf Builtins.Generated.Code.muldf3.prog e₀ muldf3ImplSpec (ann e₀) (e₀ + 95)
     (fun s0 _ => ¬ bothSub s0) := by
-  simp only [Sbpf.CutVCIf, Sbpf.reduceClosedGetD]
+  simp only [Sbpf.CutVCIf]
   intro s0 _ _ s hinv hQ
   mul_inv hinv I95
   replace hinv := hinv.1

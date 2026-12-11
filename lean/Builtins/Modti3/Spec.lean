@@ -1,13 +1,11 @@
 import Sbpf.Triple
-import Builtins.Generated.Program
-import Builtins.Generated.Entries
 import Builtins.Correct
 
 /-!
-# `__modti3`: entry and spec
+# `__modti3`: spec
 
-The entry slot and the spec of `__modti3`, in a module of their own (the proof is
-`Builtins/Modti3.lean`), so that `lake exe spec-check` can test the spec against the
+The spec of `__modti3`, in a module of its own (the proof is `Builtins/Modti3/General.lean`, the entry
+slot `Builtins/Modti3.lean`), so that `lake exe spec-check` can test the spec against the
 bytecode without building any proof.
 
 **ABI** (the harness call site, as `__umodti3`'s): `a = r2:r1` (hi:lo), `b = r4:r3`, the
@@ -24,9 +22,6 @@ the post is an equation on `Int`, with no wrap.
 namespace Builtins.Modti3
 
 open Sbpf
-
-/-- The entry slot of `__modti3` in the harness program (`Generated/Entries.lean`). -/
-def entry : Nat := (Generated.entry "modti3").getD 0
 
 /-- The dividend `r2:r1` as a 128-bit two's complement value. -/
 def A (s : State) : BitVec 128 := s.regs 2 ++ s.regs 1

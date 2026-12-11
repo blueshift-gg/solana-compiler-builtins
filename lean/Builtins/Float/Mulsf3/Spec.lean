@@ -1,28 +1,20 @@
 import Sbpf.Triple
-import Builtins.Generated.Program
-import Builtins.Generated.Entries
 import Ieee754.Binary32
 import Ieee754.Binary32.QNaN
 import Builtins.Float.CmpSfSpec
 import Builtins.Correct
 
 /-!
-# `__mulsf3`: entry and spec
+# `__mulsf3`: spec
 
-The entry slot and the spec of `__mulsf3`, in a module of their own (the proof is
-`Builtins/Float/Mulsf3.lean`), so that `lake exe spec-check` can test the spec against the
+The spec of `__mulsf3`, in a module of its own (the proof is `Builtins/Float/Mulsf3/General.lean`,
+the entry slot `Builtins/Float/Mulsf3.lean`), so that `lake exe spec-check` can test the spec against the
 bytecode without building any proof.
 -/
 
 namespace Builtins.Float
 
 open Sbpf Ieee754
-
-/-- The entry slot of `__mulsf3` in the harness program (`Generated/Entries.lean`). -/
-def mulsf3Entry : Nat := (Generated.entry "mulsf3").getD 0
-
--- The extraction found the entry (otherwise `mulsf3Entry` would be the `getD` default).
-#guard (Generated.entry "mulsf3").isSome
 
 /-- The spec of `__mulsf3`: the `f32` operands in the low halves of `r1` and `r2`
 (`f32Arg`; the high halves may hold anything), the result in `r0`, zero-extended:

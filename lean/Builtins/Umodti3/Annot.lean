@@ -1,11 +1,12 @@
 import Builtins.Udivmod128.Mag
+import Builtins.Generated.Code.Umodti3
 
 /-!
 # `__umodti3`: u128 remainder, the spec and the annotation
 
-The shipped bytecode of `__umodti3` (entry slot `e = Generated.entry "umodti3"`), proved
-against `spec` by `vcgen_sound_split` with 26 cut points (`umodti3_verified` in
-`Builtins/Umodti3.lean`; each obligation is a theorem of its own, in
+The shipped bytecode of `__umodti3` (`Builtins.Generated.Code.umodti3`, from slot `e = 0` of
+its code alone, `Code.umodti3.prog`), proved against `spec` by `vcgen_sound_split` with 26 cut points
+(`umodti3_verified_at` in `Builtins/Umodti3/General.lean`; each obligation is a theorem of its own, in
 `Builtins/Umodti3/{Entry,Q33,D64,Q64}.lean`). As in `__udivti3`, every slot below
 and every cut point in `ann` is relative to `e`, and the invariants are named by that
 offset.
@@ -546,7 +547,7 @@ def I528 (s0 s : State) : Prop :=
 it; `bcmp`'s entry today):
 a cut point with invariant `False`, as in `__udivti3`. -/
 
-def ann (e : Nat) : Annot Builtins.Generated.program where
+def ann (e : Nat) : Annot Builtins.Generated.Code.umodti3.prog where
   cuts := [e + 37, e + 67, e + 93, e + 105, e + 134, e + 158, e + 178, e + 183, e + 223, e + 236,
            e + 270, e + 289, e + 314, e + 329, e + 352, e + 359, e + 374,
            e + 394, e + 412, e + 438, e + 446, e + 460, e + 476, e + 488, e + 528, e + 550]
@@ -627,7 +628,8 @@ macro_rules
   all_goals regs_subst
   all_goals try dsolve))
 
-/-- The entry slot (`e` above), short for the obligations' statements. -/
-scoped notation "e₀" => Option.getD (Builtins.Generated.entry "umodti3") 0
+/-- The entry slot (`e` above), short for the obligations' statements: the code alone, from
+slot 0 (`Code.umodti3.prog`). -/
+scoped notation "e₀" => (0 : Nat)
 
 end Builtins.Umodti3

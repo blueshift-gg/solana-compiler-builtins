@@ -6,8 +6,8 @@ import Builtins.Mem.Memcmp.Annot
 `memcmpCost n` (`Annot.lean`) is the bound of `memcmpSpec`. This file sets up the proofs
 that the bytecode reaches it on every inline path class: for `1 ≤ n ≤ 32`, a concrete worst
 input uses exactly `memcmpCost n` CUs (`memcmpCuWorstSpec`). The proofs themselves are in
-`Memcmp/WorstByte.lean`, `Memcmp/WorstWord.lean` (and the same for `bcmp`), and
-`Memcmp.lean` refutes the bound one lower from them.
+`Memcmp/WorstByte.lean`, `Memcmp/WorstWord.lean`, on the code alone (`Code.memcmp.prog`, from
+slot 0), and `Memcmp/General.lean` refutes the bound one lower from them.
 
 ## The worst input
 
@@ -79,7 +79,7 @@ def memcmpSpentB (d i : Nat) : Nat :=
 
 /-- The cut points of `memcmpAnnot`, with invariants that pin the worst input's state
 and the CUs spent, and variants the CUs left. -/
-def memcmpWorstAnnot (d e : Nat) : Annot Builtins.Generated.program where
+def memcmpWorstAnnot (d e : Nat) : Annot Generated.Code.memcmp.prog where
   cuts := [e + 11, e + 65]
   fuel := 56
   inv j := if j = e + 11 then some fun s0 s =>
@@ -156,16 +156,16 @@ macro_rules
     all_goals vcgen_canon
     all_goals first | vcgen_solve | (simp [mmStackStart]; omega)))
 
-/-- `memcmp_worst name "fn" lo hi d [w…] [b…]` declares `name : Satisfies … (memcmpCuWorstSpec
-lo hi d)` at the entry of `fn` (`"memcmp"` or `"bcmp"`). `[w…]` and `[b…]` are the values
+/-- `memcmp_worst name lo hi d [w…] [b…]` declares `name : Satisfies Generated.Code.memcmp.prog 0
+(memcmpCuWorstSpec lo hi d)` (the code alone, from slot 0). `[w…]` and `[b…]` are the values
 of `i` at the word and byte loop heads. The obligations are theorems of their own, so that
 the memory of one is freed before the next: `name_entry`; `name_word<w>` for each word
 loop case (the largest, up to 55 instructions each) and `name_word` joining them;
 `name_byte`, all byte loop cases (at most 12 instructions each). -/
-syntax (name := memcmpWorst) "memcmp_worst " ident str num num num " [" num,* "]" " [" num,* "]" : command
+syntax (name := memcmpWorst) "memcmp_worst " ident num num num " [" num,* "]" " [" num,* "]" : command
 
 macro_rules
-  | `(memcmp_worst $nm $f $lo $hi $d [$ws,*] [$bs,*]) => do
+  | `(memcmp_worst $nm $lo $hi $d [$ws,*] [$bs,*]) => do
     let ne := Lean.mkIdentFrom nm (nm.getId.appendAfter "_entry")
     let nw := Lean.mkIdentFrom nm (nm.getId.appendAfter "_word")
     let nb := Lean.mkIdentFrom nm (nm.getId.appendAfter "_byte")
@@ -174,35 +174,35 @@ macro_rules
     cmds := cmds.push (← `(
       -- About 55k heartbeats (Lean 4.36); the cap leaves 4x headroom.
       set_option maxHeartbeats 250000 in
-      theorem $ne:ident : EntryVC Builtins.Generated.program ((Builtins.Generated.entry $f).getD 0)
-          (memcmpCuWorstSpec $lo $hi $d) (memcmpWorstAnnot $d ((Builtins.Generated.entry $f).getD 0)) := by
+      theorem $ne:ident : EntryVC Generated.Code.memcmp.prog 0
+          (memcmpCuWorstSpec $lo $hi $d) (memcmpWorstAnnot $d 0) := by
         memcmp_worst_entry))
     for (w, n) in ws.getElems.zip nws do
       cmds := cmds.push (← `(
         -- At most 500k heartbeats (Lean 4.36); the cap leaves 4x headroom.
         set_option maxHeartbeats 2000000 in
-        theorem $n:ident : CutVCIf Builtins.Generated.program ((Builtins.Generated.entry $f).getD 0)
-            (memcmpCuWorstSpec $lo $hi $d) (memcmpWorstAnnot $d ((Builtins.Generated.entry $f).getD 0))
-            ((Builtins.Generated.entry $f).getD 0 + 11) fun _ s => (s.regs 0).toNat = $w := by
+        theorem $n:ident : CutVCIf Generated.Code.memcmp.prog 0
+            (memcmpCuWorstSpec $lo $hi $d) (memcmpWorstAnnot $d 0)
+            (0 + 11) fun _ s => (s.regs 0).toNat = $w := by
           memcmp_worst_case))
     let exacts ← nws.mapM fun n => `(tactic| exact @$n)
     cmds := cmds.push (← `(
-      theorem $nw:ident : CutVC Builtins.Generated.program ((Builtins.Generated.entry $f).getD 0)
-          (memcmpCuWorstSpec $lo $hi $d) (memcmpWorstAnnot $d ((Builtins.Generated.entry $f).getD 0))
-          ((Builtins.Generated.entry $f).getD 0 + 11) := by
+      theorem $nw:ident : CutVC Generated.Code.memcmp.prog 0
+          (memcmpCuWorstSpec $lo $hi $d) (memcmpWorstAnnot $d 0)
+          (0 + 11) := by
         memcmp_worst_cover [$ws,*]
         $[$exacts]*))
     cmds := cmds.push (← `(
       -- At most 280k heartbeats (Lean 4.36); the cap leaves 4x headroom.
       set_option maxHeartbeats 1200000 in
-      theorem $nb:ident : CutVC Builtins.Generated.program ((Builtins.Generated.entry $f).getD 0)
-          (memcmpCuWorstSpec $lo $hi $d) (memcmpWorstAnnot $d ((Builtins.Generated.entry $f).getD 0))
-          ((Builtins.Generated.entry $f).getD 0 + 65) := by
+      theorem $nb:ident : CutVC Generated.Code.memcmp.prog 0
+          (memcmpCuWorstSpec $lo $hi $d) (memcmpWorstAnnot $d 0)
+          (0 + 65) := by
         memcmp_worst_cover [$bs,*]
         all_goals memcmp_worst_case))
     cmds := cmds.push (← `(
       /-- The worst input with the first difference at `d` uses exactly `memcmpCost n` CUs. -/
-      theorem $nm:ident : Satisfies Builtins.Generated.program ((Builtins.Generated.entry $f).getD 0)
+      theorem $nm:ident : Satisfies Generated.Code.memcmp.prog 0
           (memcmpCuWorstSpec $lo $hi $d) :=
         vcgen_sound_split (by simp only [CutsAnnotated, memcmpWorstAnnot]; decide) @$ne ⟨@$nw, @$nb⟩))
     return Lean.mkNullNode cmds

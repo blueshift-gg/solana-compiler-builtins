@@ -1,13 +1,11 @@
 import Sbpf.Triple
-import Builtins.Generated.Program
-import Builtins.Generated.Entries
 import Builtins.Correct
 
 /-!
-# `__divti3`: entry and spec
+# `__divti3`: spec
 
-The entry slot and the spec of `__divti3`, in a module of their own (the proof is
-`Builtins/Divti3.lean`), so that `lake exe spec-check` can test the spec against the
+The spec of `__divti3`, in a module of its own (the proof is `Builtins/Divti3/General.lean`, the entry
+slot `Builtins/Divti3.lean`), so that `lake exe spec-check` can test the spec against the
 bytecode without building any proof.
 
 **ABI** (the harness call site, as `__udivti3`'s): `a = r2:r1` (hi:lo), `b = r4:r3`, the
@@ -18,15 +16,12 @@ the precondition excludes no operands. LLVM's `sdiv` leaves `b = 0` and `i128::M
 undefined, and Rust checks both before it divides (`/` panics, `checked_div` and
 `wrapping_div` branch); here they are defined anyway: `Int.tdiv a 0 = 0`, and
 `i128::MIN / -1 = 2^127` wraps to `i128::MIN` (`BitVec.ofInt`). Every other quotient fits,
-so the wrap changes nothing there (`divti3_toInt` in `Builtins/Divti3.lean`).
+so the wrap changes nothing there (`divti3_toInt` in `Builtins/Divti3/General.lean`).
 -/
 
 namespace Builtins.Divti3
 
 open Sbpf
-
-/-- The entry slot of `__divti3` in the harness program (`Generated/Entries.lean`). -/
-def entry : Nat := (Generated.entry "divti3").getD 0
 
 /-- The dividend `r2:r1` as a 128-bit two's complement value. -/
 def A (s : State) : BitVec 128 := s.regs 2 ++ s.regs 1

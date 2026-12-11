@@ -1,10 +1,12 @@
 import Builtins.Mem.Common
 import Sbpf.VcSplit
+import Builtins.Generated.Code.Memcmp
+import Builtins.Contains
 
 /-!
 # `memcmp` (`src/mem/memcmp.rs`): spec, annotation and proof scripts
 
-## CFG (83 slots from the entry `e`; `bcmp` has the same body at its own entry)
+## CFG (`Builtins.Generated.Code.memcmp`, 83 slots from the entry `e`; `bcmp`'s code is the same)
 
 ```
 e+0      if r3 > 32 goto e+75                    -- syscall path
@@ -59,6 +61,10 @@ namespace Builtins.Mem
 
 open Sbpf
 
+/-- The code of `memcmp` is a leaf: it stays in its slots and calls nothing (its `call` is
+a syscall). -/
+theorem memcmp_leaf : Generated.Code.memcmp.LeafOk := by leaf_ok
+
 def memcmpCost (n : Nat) : Nat :=
   if 32 < n then 9 + memOpCost n else if n = 0 then 8 else if n < 8 then 10 + 9 * n else 77 + 55 * (n / 8)
 
@@ -70,7 +76,7 @@ def memcmpSpec : Spec where
   cuBound s := memcmpCost (s.regs 3).toNat
 
 /-- Cut points: the word compare at `e + 11`, the byte compare at `e + 65`. -/
-def memcmpAnnot (e : Nat) : Annot Builtins.Generated.program where
+def memcmpAnnot (e : Nat) : Annot Generated.Code.memcmp.prog where
   cuts := [e + 11, e + 65]
   inv j := if j = e + 11 then some fun s0 s =>
       s.regs 1 = s0.regs 1 ∧ s.regs 2 = s0.regs 2 ∧ s.regs 3 = s0.regs 3 ∧ s.mem = s0.mem ∧
@@ -90,16 +96,15 @@ def memcmpAnnot (e : Nat) : Annot Builtins.Generated.program where
 
 /-! ### The proof
 
-`memcmp_tac e` proves `memcmpSpec` for the `memcmp` body at entry slot `e` (a closed term
-such as `(Generated.entry "memcmp").getD 0`, which `reduceClosedGetD` evaluates; no slot
-literal). `memcmp` and `bcmp` share it: their bodies are byte-identical (checked in
-`Bcmp.lean`), and every jump is relative. It proves the three obligations in one theorem,
-which takes about 5 GB to elaborate, so `memcmp_sat` and `bcmp_sat_memcmp` prove them one
-by one instead (`vcgen_sound_split`), with the same scripts (`memcmp_entry_tac`,
-`memcmp_word_tac`, `memcmp_byte_tac`) on the goals `memcmp_run` leaves. The word loop's
-obligation, the largest, is split once more, on whether the two words are equal
-(`WordsEq`, `CutVC.of_cases`), and each half is a module of its own (`Memcmp/WordEq.lean`,
-`Memcmp/WordNe.lean`, and the same for `bcmp`). -/
+`memcmp_tac e` proves `memcmpSpec` for the code of `memcmp` alone (`Code.memcmp.prog`) at
+entry slot `e = 0`. `memcmp` and `bcmp` share the proofs: their codes are the same (`bcmp_code`,
+`Bcmp/General.lean`), so `bcmp`'s theorems are `memcmp`'s, moved to `bcmp`'s entry. It proves
+the three obligations in one theorem, which takes about 5 GB to elaborate, so
+`memcmp_sat_local` proves them one by one instead (`vcgen_sound_split`), with the same scripts
+(`memcmp_entry_tac`, `memcmp_word_tac`, `memcmp_byte_tac`) on the goals `memcmp_run` leaves.
+The word loop's obligation, the largest, is split once more, on whether the two words are
+equal (`WordsEq`, `CutVC.of_cases`), and each half is a module of its own
+(`Memcmp/WordEq.lean`, `Memcmp/WordNe.lean`). -/
 
 /-- The entry: the syscall path, and the inline paths to the two loops. -/
 syntax (name := memcmpEntryTac) "memcmp_entry_tac" : tactic
