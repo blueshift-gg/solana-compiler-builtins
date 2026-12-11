@@ -69,6 +69,7 @@ LEAN = os.path.join(ROOT, "lean")
 LAKE = os.path.join(LEAN, ".lake")
 CONFIG = ["lean-toolchain", "lakefile.toml", "lake-manifest.json"]
 LIBS = ("Builtins", "Ieee754")
+SCRIPTS = ("CheckAxioms.lean", "ProveSoDeps.lean")
 
 
 def die(msg):
@@ -102,7 +103,8 @@ def load():
         if rel == ".":
             dirnames[:] = [d for d in dirnames if d not in (".lake", "ProveSo")]
         for f in files:
-            if not f.endswith(".lean") or (rel == "." and f == "CheckAxioms.lean"):
+            # Scripts `make lean` runs with `lake env lean`; Lake builds no .olean for them.
+            if not f.endswith(".lean") or (rel == "." and f in SCRIPTS):
                 continue
             path = os.path.normpath(os.path.join(rel, f))
             mods[path[:-5].replace(os.sep, ".")] = path
