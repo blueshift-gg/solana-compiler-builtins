@@ -1,31 +1,13 @@
-import Sbpf.Triple
-import Builtins.Generated.Program
+import Builtins.Float.Gtdf2.General
 import Builtins.Generated.Entries
-import Ieee754.Binary64
-import Builtins.Float.Entry
+import Builtins.LinkHarness
 
 /-!
-# `__gtdf2`: f64 comparison, `a > b` (spec; proof pending)
+# `__gtdf2` in the harness
 
-ABI (the harness wrapper's call site, `llvm-objdump` of
-`program-test/target/bpfel-unknown-none/release/libprogram_test.so`): `a` and `b` are
-passed as their IEEE-754 bit patterns, `a` in `r1` and `b` in `r2`
-(`ldxdw r2, [r10 - 0x18]; ldxdw r1, [r10 - 0x20]` right before the `callx r9` at slot
-401), and the result comes back in `r0` (stored with `stxdw [r10 - 0x10], r0` right
-after the call).
-
-Contract: the libgcc predicate contract: `r0`, read as a signed 64-bit integer, is
-`> 0` exactly when `a > b` (`Binary64.gt`), which is false when either operand is NaN
-(`+0 > -0` does not hold). Also, `r0` is `-1`, `0` or
-`1` as a 64-bit value (sign-extended), so a caller that reads only the low 32 bits as
-an `i32`, as LLVM types the comparison libcalls, gets the same answer. Which of the
-three is returned is pinned only through the predicate.
-
-The function is a leaf: no `call`/`callx` and no load or store, so its footprint is
-empty and it needs no call-depth headroom.
-
-`gtdf2_verified` is **pending** (`sorry` in its `sat` field). It is not in `proved.txt`, and no module
-listed there may import this file.
+The link of `__gtdf2`'s proofs (`Builtins/Float/Gtdf2/General.lean`, about any program that holds
+its code) to the harness program: its entry (`Generated/Entries.lean`), that the harness holds
+the code there (`gtdf2_contains`, decided on the bytes), and each theorem at that entry.
 -/
 
 namespace Builtins.Float
@@ -35,29 +17,35 @@ open Sbpf Ieee754.Binary64
 /-- The entry slot of `__gtdf2` in the harness program (`Generated/Entries.lean`). -/
 def gtdf2Entry : Nat := (Generated.entry "gtdf2").getD 0
 
-example : (Generated.entry "gtdf2").isSome = true := by decide
+-- The extraction found the entry (otherwise `gtdf2Entry` would be the `getD` default).
+#guard (Generated.entry "gtdf2").isSome
 
-/-- The spec of `__gtdf2`: inputs in `r1`, `r2` (any bits), result in `r0`. -/
-def gtdf2Spec : Spec where
-  pre _ := True
-  post s s' := (s'.regs 0 = -1 ∨ s'.regs 0 = 0 ∨ s'.regs 0 = 1) ∧
-    (0 < (s'.regs 0).toInt ↔ gt (s.regs 1) (s.regs 2) = true)
-  writes _ _ := False
-  -- The longest path through the body, which is loop-free (every jump is forward),
-  -- counting 1 CU per executed instruction (`lddw` is one). `lake exe spec-check`
-  -- recomputes this from the bytecode and fails if it differs, and also runs the
-  -- bytecode against the bound.
-  cuBound _ := 22
+/-- The harness holds the code of `__gtdf2` at its entry. -/
+theorem gtdf2_contains : Contains Generated.program gtdf2Entry Generated.Code.gtdf2 :=
+  contains_of_chunks _ rfl (by decide) (by decide +kernel)
 
-/-- `gtdf2Spec` is not vacuous: a real call entry meets its `pre` and bound (proved). -/
-theorem gtdf2Spec_feasible : gtdf2Spec.Feasible Generated.program gtdf2Entry :=
-  feasible_of_entryState (cu := 1000) trivial (by decide)
+/-- `__gtdf2` computes `cmpGtGe r1 r2` within 22 CUs, writing no memory. -/
+theorem gtdf2_impl : Satisfies Generated.program gtdf2Entry gtdf2ImplSpec :=
+  gtdf2_impl_at _ _ gtdf2_contains
 
-/-- `__gtdf2` meets `gtdf2Spec`. **Pending**: only `sat` is open; feasibility and CU
-independence are proved. -/
-theorem gtdf2_verified : Verified Generated.program gtdf2Entry gtdf2Spec where
-  sat := sorry  -- TODO(prover)
-  feasible := gtdf2Spec_feasible
-  cuIndep := fun _ _ => rfl
+/-- `__gtdf2` meets `gtdf2Spec`: layer 1 (`gtdf2_impl`) and layer 2
+(`cmpGtGe_range`, `cmpGtGe_gt`). -/
+theorem gtdf2_verified : Verified Generated.program gtdf2Entry (gtdf2Sem.withBound gtdf2Spec.cuBound) :=
+  gtdf2_verified_at _ _ gtdf2_contains
+
+/-- Every build of `__gtdf2` must meet `gtdf2Sem`: this one does (within the harness bound). -/
+theorem gtdf2_correct : Correct Generated.program gtdf2Entry gtdf2Sem :=
+  gtdf2_correct_at _ _ gtdf2_contains
+
+theorem gtdf2_cu_worst : Satisfies Generated.program gtdf2Entry gtdf2CuSpec :=
+  gtdf2_cu_worst_at _ _ gtdf2_contains
+
+theorem gtdf2_not_wrong_post :
+    ¬ Correct Generated.program gtdf2Entry { gtdf2Sem with post := gtdf2PostPlusOne } :=
+  gtdf2_not_wrong_post_at _ _ gtdf2_contains
+
+theorem gtdf2_not_cu21 :
+    ¬ Satisfies Generated.program gtdf2Entry { gtdf2Spec with cuBound := fun _ => 21 } :=
+  gtdf2_not_cu21_at _ _ gtdf2_contains
 
 end Builtins.Float

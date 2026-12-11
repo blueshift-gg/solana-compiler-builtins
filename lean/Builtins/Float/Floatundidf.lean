@@ -1,26 +1,13 @@
-import Sbpf.Triple
-import Builtins.Generated.Program
+import Builtins.Float.Floatundidf.General
 import Builtins.Generated.Entries
-import Ieee754.Binary64
-import Builtins.Float.Entry
+import Builtins.LinkHarness
 
 /-!
-# `__floatundidf`: u64 to f64 (spec; proof pending)
+# `__floatundidf` in the harness
 
-ABI (the harness wrapper's call site, `llvm-objdump` of
-`program-test/target/bpfel-unknown-none/release/libprogram_test.so`): the integer is passed
-in `r1` (`ldxdw r1, [r10 - 0x18]` right before the `callx r9`
-at slot 242), and the result's bit pattern comes back in `r0` (stored with
-`stxdw [r10 - 0x10], r0` right after the call).
-
-Contract: `r0` is the bit pattern of the unsigned 64-bit integer `r1` rounded to the
-nearest f64, ties to even (`Binary64.ofNat64`; never NaN, `0 ↦ +0`).
-
-The function is a leaf: no `call`/`callx` and no load or store, so its footprint is
-empty and it needs no call-depth headroom.
-
-`floatundidf_verified` is **pending** (`sorry` in its `sat` field). It is not in `proved.txt`, and no module
-listed there may import this file.
+The link of `__floatundidf`'s proofs (`Builtins/Float/Floatundidf/General.lean`, about any program that holds
+its code) to the harness program: its entry (`Generated/Entries.lean`), that the harness holds
+the code there (`floatundidf_contains`, decided on the bytes), and each theorem at that entry.
 -/
 
 namespace Builtins.Float
@@ -30,28 +17,38 @@ open Sbpf Ieee754.Binary64
 /-- The entry slot of `__floatundidf` in the harness program (`Generated/Entries.lean`). -/
 def floatundidfEntry : Nat := (Generated.entry "floatundidf").getD 0
 
-example : (Generated.entry "floatundidf").isSome = true := by decide
+-- The extraction found the entry (otherwise `floatundidfEntry` would be the `getD` default).
+#guard (Generated.entry "floatundidf").isSome
 
-/-- The spec of `__floatundidf`: inputs in `r1` (any bits), result in `r0`. -/
-def floatundidfSpec : Spec where
-  pre _ := True
-  post s s' := s'.regs 0 = ofNat64 (s.regs 1)
-  writes _ _ := False
-  -- The longest path through the body, which is loop-free (every jump is forward),
-  -- counting 1 CU per executed instruction (`lddw` is one). `lake exe spec-check`
-  -- recomputes this from the bytecode and fails if it differs, and also runs the
-  -- bytecode against the bound.
-  cuBound _ := 58
+/-- The harness holds the code of `__floatundidf` at its entry. -/
+theorem floatundidf_contains : Contains Generated.program floatundidfEntry Generated.Code.floatundidf :=
+  contains_of_chunks _ rfl (by decide) (by decide +kernel)
 
-/-- `floatundidfSpec` is not vacuous: a real call entry meets its `pre` and bound (proved). -/
-theorem floatundidfSpec_feasible : floatundidfSpec.Feasible Generated.program floatundidfEntry :=
-  feasible_of_entryState (cu := 1000) trivial (by decide)
+/-- Layer 1: the bytecode computes `floatundidfImplSpec` (symbolic execution of both paths). -/
+theorem floatundidf_impl : Satisfies Generated.program floatundidfEntry floatundidfImplSpec :=
+  floatundidf_impl_at _ _ floatundidf_contains
 
-/-- `__floatundidf` meets `floatundidfSpec`. **Pending**: only `sat` is open; feasibility and CU
-independence are proved. -/
-theorem floatundidf_verified : Verified Generated.program floatundidfEntry floatundidfSpec where
-  sat := sorry  -- TODO(prover)
-  feasible := floatundidfSpec_feasible
-  cuIndep := fun _ _ => rfl
+/-- `__floatundidf` meets `floatundidfSpec`. -/
+theorem floatundidf_verified : Verified Generated.program floatundidfEntry (floatundidfSem.withBound floatundidfSpec.cuBound) :=
+  floatundidf_verified_at _ _ floatundidf_contains
+
+/-- Every build of `__floatundidf` must meet `floatundidfSem`: this one does (within the harness bound). -/
+theorem floatundidf_correct : Correct Generated.program floatundidfEntry floatundidfSem :=
+  floatundidf_correct_at _ _ floatundidf_contains
+
+/-- Every run costs exactly what `floatundidfCuSpec` says. -/
+theorem floatundidf_cu_exact : Satisfies Generated.program floatundidfEntry floatundidfCuSpec :=
+  floatundidf_cu_exact_at _ _ floatundidf_contains
+
+/-- The post with the result plus one fails on the input `1`. -/
+theorem floatundidf_not_wrong_post :
+    ¬ Correct Generated.program floatundidfEntry
+      { floatundidfSem with post := floatundidfPostPlusOne } :=
+  floatundidf_not_wrong_post_at _ _ floatundidf_contains
+
+/-- The nonzero path takes exactly 58 CUs, so the bound 57 fails. -/
+theorem floatundidf_not_cu57 :
+    ¬ Satisfies Generated.program floatundidfEntry { floatundidfSpec with cuBound := fun _ => 57 } :=
+  floatundidf_not_cu57_at _ _ floatundidf_contains
 
 end Builtins.Float

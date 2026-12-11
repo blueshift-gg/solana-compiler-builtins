@@ -8,8 +8,93 @@
 //! - `__adddf3`, `__subdf3`, `__muldf3`, `__divdf3`, `__negdf2`,
 //!   `__floatundidf`: bit-exact, any NaN where the host gives a NaN;
 //! - `__fixunsdfdi`: Rust's saturating `as u64`;
+//! - `__fixdfdi`: Rust's saturating `as i64`;
+//! - `__floatdidf`, `__floatsidf`, `__floatunsidf`: bit-exact (`as f64` of
+//!   the `i64`, and of the low 32 bits as `i32` or `u32`);
 //! - `__gedf2` / `__gtdf2`: the libgcc predicate contract,
-//!   `(ret >= 0) == (a >= b)` and `(ret > 0) == (a > b)`.
+//!   `(ret >= 0) == (a >= b)` and `(ret > 0) == (a > b)`;
+//! - `__ledf2`, `__ltdf2`, `__eqdf2`, `__nedf2`: compiler-builtins' exact
+//!   value (`-1`, `0`, `1` from `partial_cmp`, `1` if unordered), and the
+//!   caller's predicate (`< 0`, `<= 0`, `== 0`, `!= 0`);
+//! - `__unorddf2`: exactly `1` if either operand is NaN, else `0`;
+//! - `floor`, `ceil`, `trunc`, `round`, `rint`: bit-exact against the host's
+//!   `floor`, `ceil`, `trunc`, `round`, `round_ties_even`, except that a NaN
+//!   must come back unchanged, bit for bit;
+//! - `fminimum_num`, `fmaximum_num`, `fminimum`, `fmaximum`, `fdim`: the
+//!   IEEE 754-2019 / C23 references of `program_test::host::minmax`
+//!   (`-0 < +0`), bit-exact, a quiet NaN where the reference gives a NaN;
+//! - `fmod`, `fmodf` (operands in the low halves): the host's `%`, bit-exact,
+//!   a quiet NaN where the host gives a NaN;
+//! - the f32 comparisons `__gesf2` … `__unordsf2`: as their f64 twins, the
+//!   operands travelling in the low halves of `a`'s and `b`'s bits;
+//! - `__extendsfdf2` (f32 in the low half of `a`'s bits) and `__truncdfsf2`:
+//!   bit-exact against the host's `as`, any NaN where the host gives a NaN.
+//!   `float_model_full` runs `__extendsfdf2` on every f32, the f32
+//!   comparisons on every pair of f32 exponents;
+//! - `__fixunssfdi`, `__fixsfdi` (f32 in the low half of `a`'s bits): Rust's
+//!   saturating `as u64`, `as i64`; `__floatunsisf`, `__floatsisf` (the
+//!   integer in the low half), `__floatundisf`, `__floatdisf` (in all of
+//!   `a`'s bits): bit-exact against the host's `as f32`. `float_model_full`
+//!   runs the four with a 32-bit input on every input.
+//! - `__fixunsdfti`, `__fixdfti`, `__fixunssfti`, `__fixsfti` (f32 in the low
+//!   half of `a`'s bits): Rust's saturating `as u128`, `as i128`, exactly.
+//!   `float_model_full` runs the f32 two on every f32.
+//! - `__floatuntidf`, `__floattidf`, `__floatuntisf`, `__floattisf` (the
+//!   low half of the 128-bit input in `a`'s bits, the high half in `b`'s):
+//!   bit-exact against the host's `as f64`, `as f32`. `float_model_full`
+//!   runs every bit length with dropped bits near the midpoints of both.
+//! - `fminimum_numf`, `fmaximum_numf`, `fminimumf`, `fmaximumf` (f32s in
+//!   the low halves): the references of `program_test::host::minmaxf`,
+//!   bit-exact, the result zero-extended, a quiet NaN where the reference
+//!   gives a NaN.
+//! - `floorf`, `ceilf`, `truncf`, `roundf`, `rintf` (f32 in the low half of
+//!   `a`'s bits): as their f64 twins, bit-exact, a NaN unchanged.
+//!   `float_model_full` runs them on every f32.
+//! - `sqrt`, `sqrtf` (f32 in the low half of `a`'s bits, result zero-extended):
+//!   bit-exact against `program_test::builtins::{sqrt, sqrtf}::reference`
+//!   (the host's square root, a NaN quieted, any other negative input the
+//!   canonical quiet NaN). `float_model_full` runs `sqrtf` on every f32.
+//! - `__divsf3` (f32s in the low halves): bit-exact against the host's f32
+//!   `/`, zero-extended, every NaN exactly `f32::NAN`.
+//! - `__mulsf3` (f32s in the low halves of `a`'s and `b`'s bits, result
+//!   zero-extended): bit-exact against the host's f32 `*`, a quiet NaN with
+//!   a zero high half where the host gives a NaN. `float_model_full` runs it
+//!   on every pair of f32 exponents.
+//! - `__powisf2` (the f32 in the low half of `a`'s bits, the `i32` exponent
+//!   in the low half of `b`'s): bit-exact against compiler-rt's square and
+//!   multiply with the host's f32 `*` and `/`
+//!   (`program_test::builtins::powisf2::powi`), zero-extended, a quiet NaN
+//!   with a zero high half where it gives a NaN; the sweep visits every
+//!   biased exponent of the base.
+//! - `__addsf3`, `__subsf3` (f32s in the low halves of `a`'s and `b`'s bits):
+//!   the result register zero-extended, its low half bit-exact against the
+//!   host's `f32` `+` and `-`, a quiet NaN where the host gives a NaN.
+//! - `fdimf` (likewise): the host's `a - b` if `a > b`, `+0` if `a <= b`, a
+//!   quiet NaN if either operand is NaN.
+//! - `cbrtf` (f32 in the low half of `a`'s bits, result zero-extended):
+//!   bit-exact against `program_test::builtins::cbrtf::reference`, the exact,
+//!   correctly rounded cube root (the host's `cbrtf` need not be correctly
+//!   rounded), `±0` and `±∞` unchanged, a NaN quieted. `float_model_full`
+//!   runs it on every f32.
+//! - `cbrt`: bit-exact against `program_test::builtins::cbrt::reference`,
+//!   the exact, correctly rounded cube root (the host's `cbrt` need not be
+//!   correctly rounded), `±0` and `±∞` unchanged, a NaN quieted.
+//! - `fmaf` (`x`, `y` in the low halves of `a`'s and `b`'s bits, `z` in the
+//!   high half of `b`'s, the result zero-extended): bit-exact against
+//!   `program_test::builtins::fmaf::reference` (the host's `mul_add`, a NaN
+//!   as `f32::NAN`), on draws aimed at cancellations and at the product's
+//!   rounding midpoints. `float_model_full` runs `x · y + 0` on every pair of
+//!   f32 exponents.
+//! - `fma`: bit-exact against `program_test::builtins::fma::reference` (the
+//!   host's `mul_add`), any NaN where it is a NaN; `z` travels next to the
+//!   draw's `x`, `y` in `FMA_Z`. The families aim at cancellations, at the
+//!   product's rounding midpoints and at nearby exponents; `float_model_full`
+//!   runs `x · y + 0` on every pair of exponents.
+//!
+//! - `__powidf2` (the `i32` exponent in the low half of `b`'s bits):
+//!   bit-exact against compiler-rt's square and multiply with the host's `*`
+//!   and `/` (`program_test::builtins::powidf2::powi`), any NaN where it gives
+//!   a NaN; the sweep visits every biased exponent of the base.
 //!
 //! Each builtin draws from several input families (see `BUILTINS`): the
 //! `f64class` draw, uniformly random exponent pairs with edge significands,
@@ -34,6 +119,21 @@
 #[path = "../../src/float/adddf3.rs"]
 mod adddf3;
 #[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/addsf3.rs"]
+mod addsf3;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/cbrt.rs"]
+mod cbrt;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/cbrtf.rs"]
+mod cbrtf;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/ceil.rs"]
+mod ceil;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/ceilf.rs"]
+mod ceilf;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
 #[path = "../../src/float/cmp.rs"]
 mod cmp;
 #[allow(clippy::all, dead_code, unexpected_cfgs)]
@@ -43,11 +143,68 @@ mod common;
 #[path = "../../src/float/divdf3.rs"]
 mod divdf3;
 #[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/divsf3.rs"]
+mod divsf3;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/eqdf2.rs"]
+mod eqdf2;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/fdim.rs"]
+mod fdim;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/fdimf.rs"]
+mod fdimf;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/fixdfdi.rs"]
+mod fixdfdi;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/fixdfti.rs"]
+mod fixdfti;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
 #[path = "../../src/float/fixunsdfdi.rs"]
 mod fixunsdfdi;
 #[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/fixunsdfti.rs"]
+mod fixunsdfti;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/floatdidf.rs"]
+mod floatdidf;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/floatsidf.rs"]
+mod floatsidf;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
 #[path = "../../src/float/floatundidf.rs"]
 mod floatundidf;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/floatunsidf.rs"]
+mod floatunsidf;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/floor.rs"]
+mod floor;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/floorf.rs"]
+mod floorf;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/fma.rs"]
+mod fma;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/fmaximum.rs"]
+mod fmaximum;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/fmaximum_num.rs"]
+mod fmaximum_num;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/fminimum.rs"]
+mod fminimum;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/fminimum_num.rs"]
+mod fminimum_num;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/fmod.rs"]
+mod fmod;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/fmodf.rs"]
+mod fmodf;
 #[allow(clippy::all, dead_code, unexpected_cfgs)]
 #[path = "../../src/float/gedf2.rs"]
 mod gedf2;
@@ -55,16 +212,161 @@ mod gedf2;
 #[path = "../../src/float/gtdf2.rs"]
 mod gtdf2;
 #[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/ledf2.rs"]
+mod ledf2;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/ltdf2.rs"]
+mod ltdf2;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/minmax.rs"]
+mod minmax;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
 #[path = "../../src/float/muldf3.rs"]
 mod muldf3;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/mulsf3.rs"]
+mod mulsf3;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/nedf2.rs"]
+mod nedf2;
 #[allow(clippy::all, dead_code, unexpected_cfgs)]
 #[path = "../../src/float/negdf2.rs"]
 mod negdf2;
 #[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/powidf2.rs"]
+mod powidf2;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/rint.rs"]
+mod rint;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/rintf.rs"]
+mod rintf;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/round.rs"]
+mod round;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/roundf.rs"]
+mod roundf;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
 #[path = "../../src/float/subdf3.rs"]
 mod subdf3;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/subsf3.rs"]
+mod subsf3;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/trunc.rs"]
+mod trunc;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/unorddf2.rs"]
+mod unorddf2;
+
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/cmpsf.rs"]
+mod cmpsf;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/eqsf2.rs"]
+mod eqsf2;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/extendsfdf2.rs"]
+mod extendsfdf2;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/f32conv.rs"]
+mod f32conv;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/fixsfdi.rs"]
+mod fixsfdi;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/fixsfti.rs"]
+mod fixsfti;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/fixunssfdi.rs"]
+mod fixunssfdi;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/fixunssfti.rs"]
+mod fixunssfti;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/floatdisf.rs"]
+mod floatdisf;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/floatsisf.rs"]
+mod floatsisf;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/floatundisf.rs"]
+mod floatundisf;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/floatunsisf.rs"]
+mod floatunsisf;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/fmaf.rs"]
+mod fmaf;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/fmaximum_numf.rs"]
+mod fmaximum_numf;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/fmaximumf.rs"]
+mod fmaximumf;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/fminimum_numf.rs"]
+mod fminimum_numf;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/fminimumf.rs"]
+mod fminimumf;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/gesf2.rs"]
+mod gesf2;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/gtsf2.rs"]
+mod gtsf2;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/lesf2.rs"]
+mod lesf2;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/ltsf2.rs"]
+mod ltsf2;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/minmaxf.rs"]
+mod minmaxf;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/nesf2.rs"]
+mod nesf2;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/powisf2.rs"]
+mod powisf2;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/sqrt.rs"]
+mod sqrt;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/sqrtf.rs"]
+mod sqrtf;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/truncdfsf2.rs"]
+mod truncdfsf2;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/truncf.rs"]
+mod truncf;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/unordsf2.rs"]
+mod unordsf2;
+
+// The u128/i128 conversions.
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/floattidf.rs"]
+mod floattidf;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/floattisf.rs"]
+mod floattisf;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/floatuntidf.rs"]
+mod floatuntidf;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/floatuntisf.rs"]
+mod floatuntisf;
+#[allow(clippy::all, dead_code, unexpected_cfgs)]
+#[path = "../../src/float/fromi128.rs"]
+mod fromi128;
 
 use std::{
+    cell::Cell,
     collections::BTreeMap,
     sync::{
         atomic::{AtomicUsize, Ordering},
@@ -75,6 +377,7 @@ use std::{
 use program_test::host::{
     draw_u64,
     f64class::{draw, near_div, near_div_parts, near_div_subnormal, near_mul},
+    minmax as minmax_ref, minmaxf as minmaxf_ref,
     rng::Rng,
 };
 
@@ -150,6 +453,110 @@ fn check_gt(a: f64, b: f64) -> Option<String> {
     ((r > 0) != (a > b))
         .then(|| format!("{} {} -> ret {r}, a > b is {}", class(a), class(b), a > b))
 }
+/// compiler-builtins' `to_default_cmp_result`: `-1`, `0`, `1`, and `1` if unordered.
+fn le_result(a: f64, b: f64) -> i64 {
+    match a.partial_cmp(&b) {
+        Some(std::cmp::Ordering::Less) => -1,
+        Some(std::cmp::Ordering::Equal) => 0,
+        Some(std::cmp::Ordering::Greater) | None => 1,
+    }
+}
+/// The exact value of a `le_result` builtin and the caller's predicate on it.
+fn le_family(r: i64, pred: bool, host: bool, a: f64, b: f64) -> Option<String> {
+    let want = le_result(a, b);
+    if r != want {
+        Some(format!("{} {} -> ret {r}, want {want}", class(a), class(b)))
+    } else {
+        (pred != host).then(|| format!("{} {} -> ret {r}, predicate wrong", class(a), class(b)))
+    }
+}
+fn check_le(a: f64, b: f64) -> Option<String> {
+    let r = ledf2::__ledf2(a, b);
+    le_family(r, r <= 0, a <= b, a, b)
+}
+fn check_lt(a: f64, b: f64) -> Option<String> {
+    let r = ltdf2::__ltdf2(a, b);
+    le_family(r, r < 0, a < b, a, b)
+}
+fn check_eq(a: f64, b: f64) -> Option<String> {
+    let r = eqdf2::__eqdf2(a, b);
+    le_family(r, r == 0, a == b, a, b)
+}
+fn check_ne(a: f64, b: f64) -> Option<String> {
+    let r = nedf2::__nedf2(a, b);
+    le_family(r, r != 0, a != b, a, b)
+}
+fn check_unord(a: f64, b: f64) -> Option<String> {
+    let (r, want) = (
+        unorddf2::__unorddf2(a, b),
+        i64::from(a.is_nan() || b.is_nan()),
+    );
+    (r != want).then(|| format!("{} {} -> ret {r}, want {want}", class(a), class(b)))
+}
+/// `binary`, and a NaN result must be quiet (the min/max and `fdim` specs).
+fn binary_quiet(
+    f: extern "C" fn(f64, f64) -> f64,
+    host: fn(f64, f64) -> f64,
+    a: f64,
+    b: f64,
+) -> Option<String> {
+    let r = f(a, b);
+    if r.is_nan() && r.to_bits() & (1 << 51) == 0 {
+        return Some(format!("{} {} -> signaling NaN", class(a), class(b)));
+    }
+    binary(f, host, a, b)
+}
+fn check_fmin_num(a: f64, b: f64) -> Option<String> {
+    binary_quiet(fminimum_num::fminimum_num, minmax_ref::minimum_num, a, b)
+}
+fn check_fmax_num(a: f64, b: f64) -> Option<String> {
+    binary_quiet(fmaximum_num::fmaximum_num, minmax_ref::maximum_num, a, b)
+}
+fn check_fmin(a: f64, b: f64) -> Option<String> {
+    binary_quiet(fminimum::fminimum, minmax_ref::minimum, a, b)
+}
+fn check_fmax(a: f64, b: f64) -> Option<String> {
+    binary_quiet(fmaximum::fmaximum, minmax_ref::maximum, a, b)
+}
+fn check_fdim(a: f64, b: f64) -> Option<String> {
+    binary_quiet(fdim::fdim, minmax_ref::fdim, a, b)
+}
+fn check_fmod(a: f64, b: f64) -> Option<String> {
+    binary_quiet(fmod::fmod, |a, b| a % b, a, b)
+}
+/// `fmodf` on the low halves: bit-exact against the host's `%`, a quiet NaN
+/// where the host gives a NaN.
+fn check_fmodf(a: f64, b: f64) -> Option<String> {
+    let (a, b) = (lo32(a), lo32(b));
+    let (r, want) = (reg32(fmodf::fmodf(a, b)), a % b);
+    let r = match r {
+        Ok(r) => r,
+        Err(m) => return Some(format!("{} {} -> {m}", class32(a), class32(b))),
+    };
+    let bad = if want.is_nan() {
+        !r.is_nan() || r.to_bits() & (1 << 22) == 0
+    } else {
+        r.to_bits() != want.to_bits()
+    };
+    bad.then(|| {
+        format!(
+            "{} {} -> {:#x}, want {:#x}",
+            class32(a),
+            class32(b),
+            r.to_bits(),
+            want.to_bits()
+        )
+    })
+}
+/// The `i32` exponent is the low half of `b`'s bits.
+fn check_powi(a: f64, b: f64) -> Option<String> {
+    let n = b.to_bits() as u32 as i32;
+    same_f64(
+        powidf2::__powidf2(a, n),
+        program_test::builtins::powidf2::powi(a, n),
+    )
+    .map(|m| format!("{} ^ {n} -> {m}", class(a)))
+}
 fn check_fix(a: f64, _: f64) -> Option<String> {
     let (got, want) = (fixunsdfdi::__fixunsdfdi(a), a as u64);
     (got != want).then(|| {
@@ -161,12 +568,839 @@ fn check_fix(a: f64, _: f64) -> Option<String> {
         format!("{} -> {kind}", class(a))
     })
 }
+fn check_fixdi(a: f64, _: f64) -> Option<String> {
+    let (got, want) = (fixdfdi::__fixdfdi(a), a as i64);
+    (got != want).then(|| {
+        let kind = if got.abs_diff(want) == 1 {
+            "off by one"
+        } else {
+            "far"
+        };
+        format!("{} -> {kind}", class(a))
+    })
+}
+/// The `i64` input travels in the bits of `a`; `b`'s sign bit negates it.
+fn check_floatdi(a: f64, b: f64) -> Option<String> {
+    let i = a.to_bits() as i64;
+    let i = if b.is_sign_negative() {
+        i.wrapping_neg()
+    } else {
+        i
+    };
+    same_f64(floatdidf::__floatdidf(i), i as f64)
+        .map(|m| format!("bits {} -> {m}", 64 - i.unsigned_abs().leading_zeros()))
+}
+/// The `i32` input is the low half of `a`'s bits, negated if `b` is negative.
+fn check_floatsi(a: f64, b: f64) -> Option<String> {
+    let i = a.to_bits() as i32;
+    let i = if b.is_sign_negative() {
+        i.wrapping_neg()
+    } else {
+        i
+    };
+    same_f64(floatsidf::__floatsidf(i), i as f64)
+        .map(|m| format!("bits {} -> {m}", 32 - i.unsigned_abs().leading_zeros()))
+}
+/// The `u32` input is the low half of `a`'s bits.
+fn check_floatunsi(a: f64, _: f64) -> Option<String> {
+    let i = a.to_bits() as u32;
+    same_f64(floatunsidf::__floatunsidf(i), i as f64)
+        .map(|m| format!("bits {} -> {m}", 32 - i.leading_zeros()))
+}
 /// The `u64` input travels in the bits of `a`.
 fn check_float(a: f64, _: f64) -> Option<String> {
     let i = a.to_bits();
     same_f64(floatundidf::__floatundidf(i), i as f64)
         .map(|m| format!("bits {} -> {m}", 64 - i.leading_zeros()))
 }
+
+// ------------------------------------------------------------------ f32
+
+/// The f32 of an f32 builtin's result register, which must be zero-extended.
+fn reg32(r: u64) -> Result<f32, String> {
+    if r >> 32 == 0 {
+        Ok(f32::from_bits(r as u32))
+    } else {
+        Err(format!("high half set: {r:#x}"))
+    }
+}
+
+/// The f32 in the low half of `x`'s bits (the f32 builtins' inputs).
+fn lo32(x: f64) -> f32 {
+    f32::from_bits(x.to_bits() as u32)
+}
+fn class32(x: f32) -> &'static str {
+    let b = x.to_bits() & 0x7FFF_FFFF;
+    match b {
+        0 => "zero",
+        1..=0x7F_FFFF => "sub",
+        0x0080_0000 => "min_pos",
+        0x7F7F_FFFF => "max",
+        0x7F80_0000 => "inf",
+        _ if b > 0x7F80_0000 => "nan",
+        _ => "normal",
+    }
+}
+fn check_ge32(a: f64, b: f64) -> Option<String> {
+    let (a, b) = (lo32(a), lo32(b));
+    let r = gesf2::__gesf2(a, b);
+    ((r >= 0) != (a >= b)).then(|| {
+        format!(
+            "{} {} -> ret {r}, a >= b is {}",
+            class32(a),
+            class32(b),
+            a >= b
+        )
+    })
+}
+fn check_gt32(a: f64, b: f64) -> Option<String> {
+    let (a, b) = (lo32(a), lo32(b));
+    let r = gtsf2::__gtsf2(a, b);
+    ((r > 0) != (a > b)).then(|| {
+        format!(
+            "{} {} -> ret {r}, a > b is {}",
+            class32(a),
+            class32(b),
+            a > b
+        )
+    })
+}
+fn le_family32(r: i64, pred: bool, host: bool, a: f32, b: f32) -> Option<String> {
+    let want = match a.partial_cmp(&b) {
+        Some(std::cmp::Ordering::Less) => -1,
+        Some(std::cmp::Ordering::Equal) => 0,
+        Some(std::cmp::Ordering::Greater) | None => 1,
+    };
+    if r != want {
+        Some(format!(
+            "{} {} -> ret {r}, want {want}",
+            class32(a),
+            class32(b)
+        ))
+    } else {
+        (pred != host).then(|| format!("{} {} -> ret {r}, predicate wrong", class32(a), class32(b)))
+    }
+}
+fn check_le32(a: f64, b: f64) -> Option<String> {
+    let (a, b) = (lo32(a), lo32(b));
+    let r = lesf2::__lesf2(a, b);
+    le_family32(r, r <= 0, a <= b, a, b)
+}
+fn check_lt32(a: f64, b: f64) -> Option<String> {
+    let (a, b) = (lo32(a), lo32(b));
+    let r = ltsf2::__ltsf2(a, b);
+    le_family32(r, r < 0, a < b, a, b)
+}
+fn check_eq32(a: f64, b: f64) -> Option<String> {
+    let (a, b) = (lo32(a), lo32(b));
+    let r = eqsf2::__eqsf2(a, b);
+    le_family32(r, r == 0, a == b, a, b)
+}
+fn check_ne32(a: f64, b: f64) -> Option<String> {
+    let (a, b) = (lo32(a), lo32(b));
+    let r = nesf2::__nesf2(a, b);
+    le_family32(r, r != 0, a != b, a, b)
+}
+fn check_unord32(a: f64, b: f64) -> Option<String> {
+    let (a, b) = (lo32(a), lo32(b));
+    let (r, want) = (
+        unordsf2::__unordsf2(a, b),
+        i64::from(a.is_nan() || b.is_nan()),
+    );
+    (r != want).then(|| format!("{} {} -> ret {r}, want {want}", class32(a), class32(b)))
+}
+fn check_extend(a: f64, _: f64) -> Option<String> {
+    let a = lo32(a);
+    same_f64(extendsfdf2::__extendsfdf2(a), a as f64).map(|m| format!("{} -> {m}", class32(a)))
+}
+fn check_sqrt(a: f64, _: f64) -> Option<String> {
+    let (got, want) = (sqrt::sqrt(a), program_test::builtins::sqrt::reference(a));
+    (got.to_bits() != want.to_bits()).then(|| {
+        format!(
+            "{} -> want {:#x} got {:#x}",
+            class(a),
+            want.to_bits(),
+            got.to_bits()
+        )
+    })
+}
+fn check_sqrtf(a: f64, _: f64) -> Option<String> {
+    let a = lo32(a);
+    let (got, want) = (
+        sqrtf::sqrtf(a),
+        program_test::builtins::sqrtf::reference(a).to_bits() as u64,
+    );
+    (got != want).then(|| format!("{} -> want {want:#x} got {got:#x}", class32(a)))
+}
+
+/// A positive double whose square root is near a rounding midpoint: the top
+/// 53 bits of `m²` or of `(m + ½)² = m² + m + ¼` for a random 53-bit `m`,
+/// moved by up to two ulps, in a random binade (subnormals included).
+fn sqrt_mid(rng: &mut Rng) -> (f64, f64) {
+    let m = (1u128 << 52) | (rng.next_u64() & MANT) as u128;
+    let sq = if rng.bool() { m * m } else { m * m + m };
+    let top = (sq >> (sq.ilog2() - 52)) as u64;
+    let frac = (top as i64 + rng.below(5) as i64 - 2) as u64 & MANT;
+    (f64::from_bits(rng.below(0x7ff) << 52 | frac), 0.0)
+}
+
+fn check_cbrtf(a: f64, _: f64) -> Option<String> {
+    let a = lo32(a);
+    let (got, want) = (
+        cbrtf::cbrtf(a),
+        program_test::builtins::cbrtf::reference(a).to_bits() as u64,
+    );
+    (got != want).then(|| format!("{} -> want {want:#x} got {got:#x}", class32(a)))
+}
+fn check_cbrt(a: f64, _: f64) -> Option<String> {
+    let (got, want) = (cbrt::cbrt(a), program_test::builtins::cbrt::reference(a));
+    (got.to_bits() != want.to_bits())
+        .then(|| format!("{a:e} ({:#x}) -> want {want:e} got {got:e}", a.to_bits()))
+}
+/// `fmaf`'s operands: `x`, `y` in the low halves of `a`, `b`, `z` in the high
+/// half of `b`.
+fn fma3(a: f64, b: f64) -> (f32, f32, f32) {
+    (lo32(a), lo32(b), f32::from_bits((b.to_bits() >> 32) as u32))
+}
+fn fma3_bits(x: f32, y: f32, z: f32) -> (f64, f64) {
+    (
+        f32_bits(x),
+        f64::from_bits(u64::from(z.to_bits()) << 32 | u64::from(y.to_bits())),
+    )
+}
+fn check_fmaf(a: f64, b: f64) -> Option<String> {
+    let (x, y, z) = fma3(a, b);
+    let (got, want) = (
+        fmaf::fmaf(x, y, z),
+        program_test::builtins::fmaf::reference(x, y, z).to_bits() as u64,
+    );
+    (got != want).then(|| {
+        format!(
+            "{} * {} + {} -> want {want:#x} got {got:#x}",
+            class32(x),
+            class32(y),
+            class32(z)
+        )
+    })
+}
+fn fma_class(rng: &mut Rng) -> (f64, f64) {
+    use program_test::host::f32class::draw;
+    fma3_bits(draw(rng), draw(rng), draw(rng))
+}
+/// `z` near `-(x·y)` (rounded, then moved by a few ulps): the exact sum is the
+/// product's low part, down to a subnormal or zero.
+fn fma_cancel(rng: &mut Rng) -> (f64, f64) {
+    let (ex, ey) = (rng.below(0x100), rng.below(0x100));
+    let (x, y) = (lo32(with_exp32(rng, ex)), lo32(with_exp32(rng, ey)));
+    let p = -(x * y);
+    let z = f32::from_bits((p.to_bits() as i32).wrapping_add(rng.below(9) as i32 - 4) as u32);
+    fma3_bits(x, y, z)
+}
+/// `z` near half an ulp of the rounded product (moved by up to an ulp of `z`):
+/// the result hangs on the sticky bits far below the product's last one.
+fn fma_mid(rng: &mut Rng) -> (f64, f64) {
+    let (ex, ey) = (64 + rng.below(128), 64 + rng.below(128));
+    let (x, y) = (lo32(with_exp32(rng, ex)), lo32(with_exp32(rng, ey)));
+    let e = ((x * y).abs().to_bits() >> 23).saturating_sub(24);
+    let m = (e << 23).wrapping_add(rng.below(3) as u32).wrapping_sub(1) & 0x7FFF_FFFF;
+    let z = f32::from_bits(if rng.bool() { m | 1 << 31 } else { m });
+    fma3_bits(x, y, z)
+}
+/// Random exponents for all three, `z`'s near the product's.
+fn fma_exp(rng: &mut Rng) -> (f64, f64) {
+    let (ex, ey) = (rng.below(0x100), rng.below(0x100));
+    let ez = (ex + ey + rng.below(80)).saturating_sub(167).min(0xFF);
+    let (x, y, z) = (
+        lo32(with_exp32(rng, ex)),
+        lo32(with_exp32(rng, ey)),
+        lo32(with_exp32(rng, ez)),
+    );
+    fma3_bits(x, y, z)
+}
+
+thread_local! {
+    /// `fma`'s addend `z`: its families set it next to the `x`, `y` they
+    /// return, `check_fma` takes it (0 in the exponent sweep, `x · y + 0`).
+    static FMA_Z: Cell<f64> = const { Cell::new(0.0) };
+}
+fn fma64_args(x: f64, y: f64, z: f64) -> (f64, f64) {
+    FMA_Z.with(|c| c.set(z));
+    (x, y)
+}
+fn check_fma(x: f64, y: f64) -> Option<String> {
+    let z = FMA_Z.with(|c| c.replace(0.0));
+    let (got, want) = (
+        fma::fma(x, y, z),
+        program_test::builtins::fma::reference(x, y, z),
+    );
+    if got.to_bits() == want.to_bits() || (got.is_nan() && want.is_nan()) {
+        return None;
+    }
+    Some(format!(
+        "{} * {} + {} (z={:#018x}) -> want {:#x} got {:#x}",
+        class(x),
+        class(y),
+        class(z),
+        z.to_bits(),
+        want.to_bits(),
+        got.to_bits()
+    ))
+}
+fn fma64_class(rng: &mut Rng) -> (f64, f64) {
+    fma64_args(draw(rng), draw(rng), draw(rng))
+}
+/// `z` near `-(x·y)` (rounded, then moved by a few ulps): the exact sum is the
+/// product's low part, down to a subnormal or zero.
+fn fma64_cancel(rng: &mut Rng) -> (f64, f64) {
+    let (ex, ey) = (rng.below(0x800), rng.below(0x800));
+    let (x, y) = (with_exp(rng, ex), with_exp(rng, ey));
+    let p = -(x * y);
+    let z = f64::from_bits((p.to_bits() as i64).wrapping_add(rng.below(9) as i64 - 4) as u64);
+    fma64_args(x, y, z)
+}
+/// `z` near half an ulp of the rounded product (moved by up to an ulp of `z`):
+/// the result hangs on the sticky bits far below the product's last one.
+fn fma64_mid(rng: &mut Rng) -> (f64, f64) {
+    let (ex, ey) = (512 + rng.below(1024), 512 + rng.below(1024));
+    let (x, y) = (with_exp(rng, ex), with_exp(rng, ey));
+    let e = ((x * y).abs().to_bits() >> 52).saturating_sub(53);
+    let m = (e << 52).wrapping_add(rng.below(3)).wrapping_sub(1) & !SIGN;
+    fma64_args(x, y, f64::from_bits(if rng.bool() { m | SIGN } else { m }))
+}
+/// Random exponents for all three, `z`'s near the product's.
+fn fma64_exp(rng: &mut Rng) -> (f64, f64) {
+    let (ex, ey) = (rng.below(0x800), rng.below(0x800));
+    let ez = (ex + ey + rng.below(240)).saturating_sub(1143).min(0x7FF);
+    let (x, y, z) = (with_exp(rng, ex), with_exp(rng, ey), with_exp(rng, ez));
+    fma64_args(x, y, z)
+}
+
+fn check_truncdfsf2(a: f64, _: f64) -> Option<String> {
+    let (got, want) = (reg32(truncdfsf2::__truncdfsf2(a)), a as f32);
+    let got = match got {
+        Ok(got) => got,
+        Err(m) => return Some(format!("{} -> {m}", class(a))),
+    };
+    if got.to_bits() == want.to_bits() || (got.is_nan() && want.is_nan()) {
+        return None;
+    }
+    let kind = if got.is_nan() || want.is_nan() {
+        "nan"
+    } else if got.to_bits() ^ want.to_bits() == 1 << 31 {
+        "sign"
+    } else if got.to_bits().abs_diff(want.to_bits()) == 1 {
+        "1ulp"
+    } else {
+        "far"
+    };
+    Some(format!(
+        "{} -> want {} got {} ({kind})",
+        class(a),
+        class32(want),
+        class32(got)
+    ))
+}
+
+/// The f32 min/max builtins (low halves of `a`'s and `b`'s bits): the
+/// result register is zero-extended, bit-exact against the reference, and a
+/// quiet NaN where the reference gives a NaN.
+fn minmax32(
+    f: extern "C" fn(f32, f32) -> u64,
+    host: fn(f32, f32) -> f32,
+    a: f64,
+    b: f64,
+) -> Option<String> {
+    let (a, b) = (lo32(a), lo32(b));
+    let (r, want) = (f(a, b), host(a, b));
+    let ok = if r >> 32 != 0 {
+        false
+    } else if want.is_nan() {
+        r as u32 & 0x7FFF_FFFF >= 0x7FC0_0000
+    } else {
+        r as u32 == want.to_bits()
+    };
+    (!ok).then(|| {
+        format!(
+            "{} {} -> {r:#x}, want {:#x}",
+            class32(a),
+            class32(b),
+            want.to_bits()
+        )
+    })
+}
+fn check_fmin_num32(a: f64, b: f64) -> Option<String> {
+    minmax32(fminimum_numf::fminimum_numf, minmaxf_ref::minimum_num, a, b)
+}
+fn check_fmax_num32(a: f64, b: f64) -> Option<String> {
+    minmax32(fmaximum_numf::fmaximum_numf, minmaxf_ref::maximum_num, a, b)
+}
+fn check_fmin32(a: f64, b: f64) -> Option<String> {
+    minmax32(fminimumf::fminimumf, minmaxf_ref::minimum, a, b)
+}
+fn check_fmax32(a: f64, b: f64) -> Option<String> {
+    minmax32(fmaximumf::fmaximumf, minmaxf_ref::maximum, a, b)
+}
+
+/// The zero-extended f32 result register `got` against the host's `want`:
+/// bit for bit, or a quiet NaN where `want` is a NaN.
+fn same_reg32(got: u64, want: f32) -> Option<String> {
+    if got >> 32 != 0 {
+        return Some(format!("{} -> high half set", class32(want)));
+    }
+    let g = f32::from_bits(got as u32);
+    if want.is_nan() {
+        return (!g.is_nan() || got & 0x40_0000 == 0).then(|| "nan -> not a quiet NaN".into());
+    }
+    same_f32(got, want)
+}
+fn check_add32(a: f64, b: f64) -> Option<String> {
+    let (a, b) = (lo32(a), lo32(b));
+    same_reg32(addsf3::__addsf3(a, b), a + b)
+}
+fn check_sub32(a: f64, b: f64) -> Option<String> {
+    let (a, b) = (lo32(a), lo32(b));
+    same_reg32(subsf3::__subsf3(a, b), a - b)
+}
+fn check_fdimf(a: f64, b: f64) -> Option<String> {
+    let (a, b) = (lo32(a), lo32(b));
+    let want = if a.is_nan() || b.is_nan() {
+        f32::NAN
+    } else if a > b {
+        a - b
+    } else {
+        0.0
+    };
+    same_reg32(fdimf::fdimf(a, b), want)
+}
+/// f32 pairs whose sum or difference rounds: `b`'s exponent `0..=27` below
+/// `a`'s, its significand random or with the bits below `a`'s ulp on a
+/// midpoint, one off it or zero; and pairs that cancel (`b` near `-a`).
+fn add_mid32(rng: &mut Rng) -> (f64, f64) {
+    let ea = rng.below(0x100);
+    let a = lo32(with_exp32(rng, ea)).to_bits();
+    let d = rng.below(28) as u32;
+    let eb = (ea as u32).saturating_sub(d);
+    let low = if d == 0 { 0 } else { (1u32 << d.min(24)) - 1 };
+    let half = if d == 0 { 0 } else { 1u32 << (d.min(24) - 1) };
+    let r = rng.next_u64() as u32;
+    let m = match rng.below(5) {
+        0 => r & 0x7F_FFFF & !low | half,
+        1 => (r & 0x7F_FFFF & !low | half).wrapping_add(1) & 0x7F_FFFF,
+        2 => (r & 0x7F_FFFF & !low | half).wrapping_sub(1) & 0x7F_FFFF,
+        3 => r & 0x7F_FFFF & !low,
+        _ => r & 0x7F_FFFF,
+    };
+    let b = eb << 23 | m | if rng.bool() { 1 << 31 } else { 0 };
+    let b = if rng.below(4) == 0 {
+        // `-a` with its low significand bits redrawn: a cancellation.
+        let mask = (1u32 << rng.below(24)) - 1;
+        (a ^ 1 << 31) & !mask | r & mask
+    } else {
+        b
+    };
+    if rng.bool() {
+        (f32_bits(f32::from_bits(a)), f32_bits(f32::from_bits(b)))
+    } else {
+        (f32_bits(f32::from_bits(b)), f32_bits(f32::from_bits(a)))
+    }
+}
+
+/// `__mulsf3` against the host's f32 product: bit for bit, or a quiet NaN
+/// (zero high half) where the host gives a NaN.
+fn check_mul32(a: f64, b: f64) -> Option<String> {
+    let (a, b) = (lo32(a), lo32(b));
+    let (got, want) = (mulsf3::__mulsf3(a, b), a * b);
+    let ok = if want.is_nan() {
+        got >> 32 == 0 && got & 0x7FFF_FFFF >= 0x7FC0_0000
+    } else {
+        got == want.to_bits() as u64
+    };
+    (!ok).then(|| {
+        format!(
+            "{} {} -> want {:#x} got {got:#x}",
+            class32(a),
+            class32(b),
+            want.to_bits()
+        )
+    })
+}
+/// f32 products on or next to a rounding midpoint
+/// (`program_test::builtins::mulsf3::near_mul32`), with random high halves
+/// one time in two.
+fn mul_mid32(rng: &mut Rng) -> (f64, f64) {
+    let (a, b) = program_test::builtins::mulsf3::near_mul32(rng);
+    let hi = |rng: &mut Rng| if rng.bool() { rng.next_u64() << 32 } else { 0 };
+    (
+        f64::from_bits(hi(rng) | u64::from(a.to_bits())),
+        f64::from_bits(hi(rng) | u64::from(b.to_bits())),
+    )
+}
+
+/// `__powisf2` against compiler-rt's square and multiply on the host's f32:
+/// bit for bit, zero-extended, or a quiet NaN (zero high half) where it gives
+/// a NaN. The `i32` exponent is the low half of `b`'s bits.
+fn check_powi32(a: f64, b: f64) -> Option<String> {
+    let (x, n) = (lo32(a), b.to_bits() as u32 as i32);
+    let (got, want) = (
+        powisf2::__powisf2(x, n),
+        program_test::builtins::powisf2::powi(x, n),
+    );
+    let ok = if want.is_nan() {
+        got >> 32 == 0 && got & 0x7FFF_FFFF >= 0x7FC0_0000
+    } else {
+        got == u64::from(want.to_bits())
+    };
+    (!ok).then(|| {
+        format!(
+            "{} ^ {n} -> want {:#x} got {got:#x}",
+            class32(x),
+            want.to_bits()
+        )
+    })
+}
+/// A `__powisf2` exponent as the low half of an f64's bits: small, any `i32`,
+/// or all ones below a random bit (the most products), either sign, random
+/// high bits.
+fn powi32_exp(rng: &mut Rng) -> f64 {
+    let n = match rng.below(3) {
+        0 => rng.below(64) as u32,
+        1 => rng.next_u64() as u32,
+        _ => u32::MAX >> (1 + rng.below(31)),
+    };
+    let n = if rng.bool() { n.wrapping_neg() } else { n };
+    f64::from_bits(rng.next_u64() << 32 | u64::from(n))
+}
+fn powi32_class(rng: &mut Rng) -> (f64, f64) {
+    (
+        f32_bits(program_test::host::f32class::draw(rng)),
+        powi32_exp(rng),
+    )
+}
+fn powi32_raw(rng: &mut Rng) -> (f64, f64) {
+    (f64::from_bits(rng.next_u64()), powi32_exp(rng))
+}
+/// A base near 1, where long chains stay finite.
+fn powi32_near_one(rng: &mut Rng) -> (f64, f64) {
+    let d = (rng.next_u64() as u32) >> (9 + rng.below(23));
+    let one = 1f32.to_bits();
+    let a = f32::from_bits(if rng.bool() { one + d } else { one - d });
+    (f32_bits(if rng.bool() { a } else { -a }), powi32_exp(rng))
+}
+
+/// `__divsf3` of the low halves: bit-exact against the host's f32 `/`, the
+/// result zero-extended, and every NaN exactly `f32::NAN`.
+fn check_divsf3(a: f64, b: f64) -> Option<String> {
+    let (a, b) = (lo32(a), lo32(b));
+    let got = divsf3::__divsf3(a, b);
+    let q = a / b;
+    let want = if q.is_nan() {
+        0x7FC0_0000
+    } else {
+        u64::from(q.to_bits())
+    };
+    (got != want).then(|| {
+        format!(
+            "{} {} -> want {want:#x} got {got:#x} ({})",
+            class32(a),
+            class32(b),
+            if got >> 32 != 0 {
+                "high half"
+            } else {
+                class32(f32::from_bits(got as u32))
+            }
+        )
+    })
+}
+fn near_div32(rng: &mut Rng) -> (f64, f64) {
+    let (a, b) = program_test::builtins::divsf3::near_div(rng);
+    (f32_bits(a), f32_bits(b))
+}
+fn near_div_subnormal32(rng: &mut Rng) -> (f64, f64) {
+    let (a, b) = program_test::builtins::divsf3::near_div_subnormal(rng);
+    (f32_bits(a), f32_bits(b))
+}
+
+/// `got` (the result register) is `want`, bit for bit and zero-extended (the
+/// integer-to-f32 results are never NaN).
+fn same_f32(got: u64, want: f32) -> Option<String> {
+    let got = match reg32(got) {
+        Ok(got) => got,
+        Err(m) => return Some(format!("{} -> {m}", class32(want))),
+    };
+    (got.to_bits() != want.to_bits()).then(|| {
+        let kind = if (got.to_bits() ^ want.to_bits()) == 1 << 31 {
+            "sign"
+        } else if got.to_bits().abs_diff(want.to_bits()) == 1 {
+            "1ulp"
+        } else {
+            "far"
+        };
+        format!("{} -> {kind}", class32(want))
+    })
+}
+fn check_fixu32(a: f64, _: f64) -> Option<String> {
+    let a = lo32(a);
+    let (got, want) = (fixunssfdi::__fixunssfdi(a), a as u64);
+    (got != want).then(|| format!("{} -> got {got}, want {want}", class32(a)))
+}
+fn check_fixs32(a: f64, _: f64) -> Option<String> {
+    let a = lo32(a);
+    let (got, want) = (fixsfdi::__fixsfdi(a), a as i64);
+    (got != want).then(|| format!("{} -> got {got}, want {want}", class32(a)))
+}
+/// The conversions to the 128-bit integers: Rust's saturating `as u128`,
+/// `as i128`, exactly.
+fn check_fixti(a: f64, _: f64) -> Option<String> {
+    let (got, want) = (fixunsdfti::__fixunsdfti(a), a as u128);
+    (got != want).then(|| format!("{} -> got {got:#x}, want {want:#x}", class(a)))
+}
+fn check_fixsti(a: f64, _: f64) -> Option<String> {
+    let (got, want) = (fixdfti::__fixdfti(a), a as i128);
+    (got != want).then(|| format!("{} -> got {got:#x}, want {want:#x}", class(a)))
+}
+fn check_fixu32ti(a: f64, _: f64) -> Option<String> {
+    let a = lo32(a);
+    let (got, want) = (fixunssfti::__fixunssfti(a), a as u128);
+    (got != want).then(|| format!("{} -> got {got:#x}, want {want:#x}", class32(a)))
+}
+fn check_fixs32ti(a: f64, _: f64) -> Option<String> {
+    let a = lo32(a);
+    let (got, want) = (fixsfti::__fixsfti(a), a as i128);
+    (got != want).then(|| format!("{} -> got {got:#x}, want {want:#x}", class32(a)))
+}
+/// The `u32` (`i32`) input in the low half of `a`'s bits, the `u64` (`i64`)
+/// input in all of them.
+fn check_floatu32(a: f64, _: f64) -> Option<String> {
+    let i = a.to_bits() as u32;
+    same_f32(floatunsisf::__floatunsisf(i), i as f32)
+}
+fn check_floats32(a: f64, _: f64) -> Option<String> {
+    let i = a.to_bits() as u32 as i32;
+    same_f32(floatsisf::__floatsisf(i), i as f32)
+}
+fn check_floatu64_32(a: f64, _: f64) -> Option<String> {
+    let i = a.to_bits();
+    same_f32(floatundisf::__floatundisf(i), i as f32)
+        .map(|m| format!("bits {} -> {m}", 64 - i.leading_zeros()))
+}
+fn check_floats64_32(a: f64, _: f64) -> Option<String> {
+    let i = a.to_bits() as i64;
+    same_f32(floatdisf::__floatdisf(i), i as f32)
+        .map(|m| format!("bits {} -> {m}", 64 - i.unsigned_abs().leading_zeros()))
+}
+/// Integers near f32's rounding points (`f32class::draw_round_u64`), in the
+/// bits of an `f64`, either sign one time in two (as an `i64`).
+fn int_mid32(rng: &mut Rng) -> (f64, f64) {
+    let v = program_test::host::f32class::draw_round_u64(rng, 64);
+    let v = if rng.bool() { v } else { v.wrapping_neg() };
+    (f64::from_bits(v), 0.0)
+}
+/// The same below `2^32`, with random high bits one time in two.
+fn int_mid32_low(rng: &mut Rng) -> (f64, f64) {
+    let v = program_test::host::f32class::draw_round_u64(rng, 32);
+    let v = if rng.bool() {
+        v
+    } else {
+        (v as u32).wrapping_neg() as u64
+    };
+    let hi = if rng.bool() { rng.next_u64() << 32 } else { 0 };
+    (f64::from_bits(hi | v), 0.0)
+}
+
+/// An f32 of biased exponent `e` with an edge or random fraction, randomly
+/// signed, in the bits of an `f64`.
+fn with_exp32(rng: &mut Rng, e: u64) -> f64 {
+    let m = match rng.below(8) {
+        0 => 0,
+        1 => 1,
+        2 => 0x7F_FFFF,
+        3 => 1 << 22,
+        4 => 1 << 22 | 1,
+        5 => (1 << 22) - 1,
+        _ => rng.next_u64() & 0x7F_FFFF,
+    };
+    let bits = (e as u32) << 23 | m as u32;
+    f64::from_bits(u64::from(if rng.bool() { bits | 1 << 31 } else { bits }))
+}
+fn f32_bits(x: f32) -> f64 {
+    f64::from_bits(u64::from(x.to_bits()))
+}
+fn class_pair32(rng: &mut Rng) -> (f64, f64) {
+    let a = program_test::host::f32class::draw(rng);
+    let b = if rng.below(8) == 0 {
+        a
+    } else {
+        program_test::host::f32class::draw(rng)
+    };
+    (f32_bits(a), f32_bits(b))
+}
+/// Raw registers: random high halves too.
+fn raw_pair32(rng: &mut Rng) -> (f64, f64) {
+    raw_pair(rng)
+}
+fn exp_pair32(rng: &mut Rng) -> (f64, f64) {
+    let (ea, eb) = (rng.below(0x100), rng.below(0x100));
+    (with_exp32(rng, ea), with_exp32(rng, eb))
+}
+/// f32s a few ulps apart, often of opposite sign.
+fn neighbours32(rng: &mut Rng) -> (f64, f64) {
+    let a = if rng.bool() {
+        {
+            let e = rng.below(4);
+            lo32(with_exp32(rng, e))
+        }
+    } else {
+        program_test::host::f32class::draw(rng)
+    };
+    let delta = rng.below(5) as i32 - 2;
+    let bits = (a.to_bits() as i32).wrapping_add(delta) as u32;
+    let b = f32::from_bits(if rng.bool() { bits ^ 1 << 31 } else { bits });
+    if rng.bool() {
+        (f32_bits(a), f32_bits(b))
+    } else {
+        (f32_bits(b), f32_bits(a))
+    }
+}
+fn unary_class32(rng: &mut Rng) -> (f64, f64) {
+    (f32_bits(program_test::host::f32class::draw(rng)), 0.0)
+}
+fn unary_exp32(rng: &mut Rng) -> (f64, f64) {
+    let e = rng.below(0x100);
+    (with_exp32(rng, e), 0.0)
+}
+/// A positive f32 whose cube root is near a rounding midpoint: the top 24
+/// bits of `m³` or of `(m + ½)³ = (2m + 1)³ / 8` for a random 24-bit `m`,
+/// moved by up to two ulps, in a random binade (subnormals included), of
+/// either sign.
+/// A positive or negative f64 whose cube root is near a rounding midpoint or
+/// an exact cube (`program_test::builtins::cbrt::near_midpoint`).
+fn cbrt_mid(rng: &mut Rng) -> (f64, f64) {
+    (program_test::builtins::cbrt::near_midpoint(rng), 0.0)
+}
+fn cbrt_mid32(rng: &mut Rng) -> (f64, f64) {
+    let m = (1u128 << 23) | (rng.next_u64() & 0x7f_ffff) as u128;
+    let c = if rng.bool() {
+        m * m * m
+    } else {
+        (2 * m + 1) * (2 * m + 1) * (2 * m + 1)
+    };
+    let top = (c >> (c.ilog2() - 23)) as u32;
+    let frac = (top as i32 + rng.below(5) as i32 - 2) as u32 & 0x7f_ffff;
+    let bits = (rng.bool() as u32) << 31 | (rng.below(0xff) as u32) << 23 | frac;
+    (f64::from_bits(bits as u64), 0.0)
+}
+/// `f64`s near f32's rounding points: an exponent in or near f32's range
+/// (subnormal results and overflow included), the 29 bits that the normal
+/// rounding drops (more for a subnormal result) on a midpoint, one off it,
+/// zero or random, and sometimes the kept bits all ones (a carry).
+fn trunc_mid(rng: &mut Rng) -> (f64, f64) {
+    let e = 1023 - 160 + rng.below(300);
+    let hi = if rng.below(4) == 0 {
+        (1 << 23) - 1
+    } else {
+        rng.next_u64() & ((1 << 23) - 1)
+    };
+    let lo = match rng.below(6) {
+        0 => 1 << 28,
+        1 => (1 << 28) + 1,
+        2 => (1 << 28) - 1,
+        3 => 0,
+        4 => rng.next_u64() & ((1 << 29) - 1),
+        _ => 1 << rng.below(29),
+    };
+    let sign = if rng.bool() { SIGN } else { 0 };
+    (f64::from_bits(sign | e << 52 | hi << 29 | lo), 0.0)
+}
+/// Subnormal f32 results with the dropped bits exactly on, or one unit off,
+/// a midpoint: `e` in `873..=896`, so `926 - e` bits are dropped.
+fn trunc_sub_mid(rng: &mut Rng) -> (f64, f64) {
+    let e = 873 + rng.below(24);
+    let s = 926 - e;
+    let frac = rng.next_u64() & MANT;
+    let half = 1u64 << (s - 1);
+    let low = match rng.below(3) {
+        0 => half,
+        1 => half + 1,
+        _ => half - 1,
+    };
+    let frac = (frac & !((half << 1) - 1)) | (low & MANT);
+    let sign = if rng.bool() { SIGN } else { 0 };
+    (f64::from_bits(sign | e << 52 | frac), 0.0)
+}
+
+// ------------------------------------------------------ u128 and i128
+
+/// The 128-bit input: the low half in `a`'s bits, the high half in `b`'s.
+fn u128_of(a: f64, b: f64) -> u128 {
+    (b.to_bits() as u128) << 64 | a.to_bits() as u128
+}
+fn check_floatunti(a: f64, b: f64) -> Option<String> {
+    let i = u128_of(a, b);
+    same_f64(floatuntidf::__floatuntidf(i), i as f64)
+        .map(|m| format!("bits {} -> {m}", 128 - i.leading_zeros()))
+}
+fn check_floatti(a: f64, b: f64) -> Option<String> {
+    let i = u128_of(a, b) as i128;
+    same_f64(floattidf::__floattidf(i), i as f64)
+        .map(|m| format!("bits {} -> {m}", 128 - i.unsigned_abs().leading_zeros()))
+}
+fn check_floatunti32(a: f64, b: f64) -> Option<String> {
+    let i = u128_of(a, b);
+    same_f32(floatuntisf::__floatuntisf(i), i as f32)
+        .map(|m| format!("bits {} -> {m}", 128 - i.leading_zeros()))
+}
+fn check_floatti32(a: f64, b: f64) -> Option<String> {
+    let i = u128_of(a, b) as i128;
+    same_f32(floattisf::__floattisf(i), i as f32)
+        .map(|m| format!("bits {} -> {m}", 128 - i.unsigned_abs().leading_zeros()))
+}
+/// `(lo, hi)` as the `(a, b)` of a check.
+fn u128_pair(v: u128) -> (f64, f64) {
+    (f64::from_bits(v as u64), f64::from_bits((v >> 64) as u64))
+}
+/// A `u128` of bit length `n` (`1..=128`) for a float of `p` significant bits:
+/// below `p + 1` bits random, else `p` kept bits (all ones one time in two,
+/// a carry) and the dropped bits on a midpoint, one off it, zero, all ones,
+/// or a midpoint broken by one far bit (the sticky bit of the low half).
+fn u128_len(rng: &mut Rng, n: u32, p: u32) -> u128 {
+    let r = (rng.next_u64() as u128) << 64 | rng.next_u64() as u128;
+    let top = 1u128 << (n - 1);
+    if n <= p {
+        return top | r & (top - 1);
+    }
+    let d = n - p;
+    let kept = if rng.bool() {
+        (1u128 << p) - 1
+    } else {
+        1 << (p - 1) | r & ((1 << (p - 1)) - 1)
+    };
+    let half = 1u128 << (d - 1);
+    let far = 1u128 << rng.below(u64::from(d.min(64)));
+    let low = [half, half + 1, half - 1, 0, (half << 1) - 1, half | far][rng.below(6) as usize];
+    kept << d | low
+}
+/// Random bit lengths, near f64's (`mid53`) or f32's (`mid24`) rounding
+/// points, either sign one time in two (as an `i128`).
+fn u128_mid53(rng: &mut Rng) -> (f64, f64) {
+    let n = 1 + rng.below(128) as u32;
+    let v = u128_len(rng, n, 53);
+    u128_pair(if rng.bool() { v } else { v.wrapping_neg() })
+}
+fn u128_mid24(rng: &mut Rng) -> (f64, f64) {
+    let n = 1 + rng.below(128) as u32;
+    let v = u128_len(rng, n, 24);
+    u128_pair(if rng.bool() { v } else { v.wrapping_neg() })
+}
+/// Two `draw_u64` halves (edges, powers of two ±1, either half 0).
+fn u128_draw(rng: &mut Rng) -> (f64, f64) {
+    (f64::from_bits(draw_u64(rng)), f64::from_bits(draw_u64(rng)))
+}
+const U128_FAMILIES: &[(&str, Gen)] = &[
+    ("raw", raw_pair),
+    ("draw_u64", u128_draw),
+    ("mid53", u128_mid53),
+    ("mid24", u128_mid24),
+];
 
 // ------------------------------------------------------------ generators
 
@@ -782,6 +2016,18 @@ fn fix_edges(rng: &mut Rng) -> (f64, f64) {
     (x, 0.0)
 }
 
+/// Values within a few ulps of `±2^k`, `k` in `-2..=130` (the one- and
+/// two-word ranges of the 128-bit conversions and their saturation edges),
+/// sometimes plus `0.5`.
+fn fix128_edges(rng: &mut Rng) -> (f64, f64) {
+    let k = rng.below(133) as i64 - 2;
+    let base = ((1023 + k) as u64) << 52;
+    let bits = (base as i64 + rng.below(9) as i64 - 4) as u64;
+    let x = f64::from_bits(if rng.bool() { bits | SIGN } else { bits });
+    let x = if rng.below(4) == 0 { x + 0.5 } else { x };
+    (x, 0.0)
+}
+
 fn unary_exp(rng: &mut Rng) -> (f64, f64) {
     let e = rng.below(0x800);
     (with_exp(rng, e), 0.0)
@@ -930,8 +2176,176 @@ fn cover_float(a: f64, _: f64) -> u8 {
     f
 }
 
+/// `cover_float` for the signed input of `check_floatdi`.
+fn cover_floatdi(a: f64, b: f64) -> u8 {
+    let i = a.to_bits() as i64;
+    let i = if b.is_sign_negative() {
+        i.wrapping_neg()
+    } else {
+        i
+    };
+    if is_tie(i.unsigned_abs() as u128, 0, (i as f64).abs()) {
+        1
+    } else {
+        0
+    }
+}
+
+/// `u64` families with a random sign for `b`, which `check_floatdi` and
+/// `check_floatsi` read as "negate".
+macro_rules! signed {
+    ($($name:ident = $g:ident),* $(,)?) => {$(
+        fn $name(rng: &mut Rng) -> (f64, f64) {
+            let (a, _) = $g(rng);
+            (a, if rng.bool() { -0.0 } else { 0.0 })
+        }
+    )*};
+}
+signed!(
+    raw_signed = unary_raw,
+    u64_draw_signed = u64_draw,
+    u64_short_signed = u64_short,
+    u64_mid_signed = u64_mid,
+);
+
 fn cover_none(_: f64, _: f64) -> u8 {
     0
+}
+
+/// A round-to-integer builtin against the host's operation, bit for bit;
+/// a NaN must come back unchanged (the builtins do not quiet it).
+fn round_int(f: extern "C" fn(f64) -> f64, host: fn(f64) -> f64, a: f64) -> Option<String> {
+    let (got, want) = (f(a), if a.is_nan() { a } else { host(a) });
+    (got.to_bits() != want.to_bits()).then(|| {
+        format!(
+            "{} -> want {:#x} got {:#x}",
+            class(a),
+            want.to_bits(),
+            got.to_bits()
+        )
+    })
+}
+fn check_floor(a: f64, _: f64) -> Option<String> {
+    round_int(floor::floor, f64::floor, a)
+}
+fn check_ceil(a: f64, _: f64) -> Option<String> {
+    round_int(ceil::ceil, f64::ceil, a)
+}
+fn check_trunc(a: f64, _: f64) -> Option<String> {
+    round_int(trunc::trunc, f64::trunc, a)
+}
+fn check_round(a: f64, _: f64) -> Option<String> {
+    round_int(round::round, f64::round, a)
+}
+fn check_rint(a: f64, _: f64) -> Option<String> {
+    round_int(rint::rint, f64::round_ties_even, a)
+}
+
+/// The f32 round-to-integer builtins, the f32 in the low half of `a`'s bits:
+/// bit-exact against the host's operation, a NaN unchanged, bit for bit.
+fn round_int32(f: extern "C" fn(f32) -> u64, host: fn(f32) -> f32, a: f64) -> Option<String> {
+    let a = lo32(a);
+    let (got, want) = (reg32(f(a)), if a.is_nan() { a } else { host(a) });
+    let got = match got {
+        Ok(got) => got,
+        Err(m) => return Some(format!("{} -> {m}", class32(a))),
+    };
+    (got.to_bits() != want.to_bits()).then(|| {
+        format!(
+            "{} -> want {:#x} got {:#x}",
+            class32(a),
+            want.to_bits(),
+            got.to_bits()
+        )
+    })
+}
+fn check_floorf(a: f64, _: f64) -> Option<String> {
+    round_int32(floorf::floorf, f32::floor, a)
+}
+fn check_ceilf(a: f64, _: f64) -> Option<String> {
+    round_int32(ceilf::ceilf, f32::ceil, a)
+}
+fn check_truncf(a: f64, _: f64) -> Option<String> {
+    round_int32(truncf::truncf, f32::trunc, a)
+}
+fn check_roundf(a: f64, _: f64) -> Option<String> {
+    round_int32(roundf::roundf, f32::round, a)
+}
+fn check_rintf(a: f64, _: f64) -> Option<String> {
+    round_int32(rintf::rintf, f32::round_ties_even, a)
+}
+
+/// Values on and next to the rounding decisions of the round-to-integer
+/// builtins: an integer or half-integer of a random binade from `0.25` to
+/// `2^53` (ties, carries into the next binade), moved by up to two ulps,
+/// either sign.
+fn round_edges(rng: &mut Rng) -> (f64, f64) {
+    let e = 1021 + rng.below(55); // 2^-2 ..= 2^53
+    let k = 1075u64.saturating_sub(e).min(52); // fraction bits below the units bit
+    let units = if k == 0 { 52 } else { 52 - k };
+    let top = if rng.below(4) == 0 {
+        (1u64 << units) - 1
+    } else {
+        rng.next_u64() & ((1u64 << units) - 1)
+    };
+    let half = if k == 0 {
+        0
+    } else {
+        [0, 1u64 << (k - 1)][rng.below(2) as usize]
+    };
+    let frac = (top << k | half) & MANT;
+    let bits = (e << 52 | frac) as i64 + rng.below(5) as i64 - 2;
+    let x = f64::from_bits(bits as u64);
+    (if rng.bool() { -x } else { x }, 0.0)
+}
+
+const ROUND_FAMILIES: &[(&str, Gen)] = &[
+    ("class", unary_class),
+    ("raw", unary_raw),
+    ("exp", unary_exp),
+    ("round_edges", round_edges),
+];
+
+/// `round_edges` for f32: `round_intf::draw_operand` (the harness's fuzz
+/// operand: integers and half-integers of the binades around 1 and `2^23`,
+/// nudged by an ulp), in the low half.
+fn round_edges32(rng: &mut Rng) -> (f64, f64) {
+    (
+        f32_bits(program_test::builtins::round_intf::draw_operand(rng)),
+        0.0,
+    )
+}
+
+const ROUND32_FAMILIES: &[(&str, Gen)] = &[
+    ("class", unary_class32),
+    ("raw", unary_raw),
+    ("exp", unary_exp32),
+    ("round_edges", round_edges32),
+];
+
+/// A `__powidf2` exponent as the low half of an f64's bits: small, any `i32`,
+/// or all ones below a random bit (the most products), either sign.
+fn powi_exp(rng: &mut Rng) -> f64 {
+    let n = match rng.below(3) {
+        0 => rng.below(64) as u32,
+        1 => rng.next_u64() as u32,
+        _ => u32::MAX >> (1 + rng.below(31)),
+    };
+    let n = if rng.bool() { n.wrapping_neg() } else { n };
+    f64::from_bits(rng.next_u64() << 32 | n as u64)
+}
+fn powi_class(rng: &mut Rng) -> (f64, f64) {
+    (draw(rng), powi_exp(rng))
+}
+fn powi_raw(rng: &mut Rng) -> (f64, f64) {
+    (f64::from_bits(rng.next_u64()), powi_exp(rng))
+}
+/// A base near 1, where long chains stay finite.
+fn powi_near_one(rng: &mut Rng) -> (f64, f64) {
+    let d = rng.next_u64() >> (12 + rng.below(52));
+    let one = 1f64.to_bits();
+    let a = f64::from_bits(if rng.bool() { one + d } else { one - d });
+    (if rng.bool() { a } else { -a }, powi_exp(rng))
 }
 
 // ----------------------------------------------------------------- model
@@ -955,6 +2369,18 @@ enum Sweep {
     Pairs,
     Unary,
     U64,
+    /// Every f32 exponent pair, sampled significands.
+    Pairs32,
+    /// Every f32 bit pattern.
+    All32,
+    /// Every 128-bit length, near the f64 and f32 rounding points.
+    U128,
+    /// Every biased exponent of a `__powisf2` base, sampled significands and
+    /// exponents.
+    PowiBase32,
+    /// Every biased exponent of a `__powidf2` base, sampled significands and
+    /// exponents.
+    PowiBase,
 }
 
 const ADD_FAMILIES: &[(&str, Gen)] = &[
@@ -964,6 +2390,14 @@ const ADD_FAMILIES: &[(&str, Gen)] = &[
     ("add_mid", add_mid),
     ("neighbours", neighbours),
     ("tiny_pair", tiny_pair),
+];
+
+const ADD32_FAMILIES: &[(&str, Gen)] = &[
+    ("class", class_pair32),
+    ("raw", raw_pair32),
+    ("exp_pair", exp_pair32),
+    ("add_mid", add_mid32),
+    ("neighbours", neighbours32),
 ];
 
 const BUILTINS: &[Builtin] = &[
@@ -1037,6 +2471,76 @@ const BUILTINS: &[Builtin] = &[
         sweep: Sweep::U64,
     },
     Builtin {
+        name: "floatdidf",
+        check: check_floatdi,
+        cover: cover_floatdi,
+        families: &[
+            ("raw", raw_signed),
+            ("draw_u64", u64_draw_signed),
+            ("u64_short", u64_short_signed),
+            ("u64_mid", u64_mid_signed),
+        ],
+        sweep: Sweep::U64,
+    },
+    Builtin {
+        name: "floatsidf",
+        check: check_floatsi,
+        cover: cover_none,
+        families: &[
+            ("raw", raw_signed),
+            ("draw_u64", u64_draw_signed),
+            ("u64_short", u64_short_signed),
+        ],
+        sweep: Sweep::U64,
+    },
+    Builtin {
+        name: "floatunsidf",
+        check: check_floatunsi,
+        cover: cover_none,
+        families: &[
+            ("raw", unary_raw),
+            ("draw_u64", u64_draw),
+            ("u64_short", u64_short),
+        ],
+        sweep: Sweep::U64,
+    },
+    Builtin {
+        name: "fixdfdi",
+        check: check_fixdi,
+        cover: cover_none,
+        families: &[
+            ("class", unary_class),
+            ("raw", unary_raw),
+            ("exp", unary_exp),
+            ("fix_edges", fix_edges),
+        ],
+        sweep: Sweep::Unary,
+    },
+    Builtin {
+        name: "fixdfti",
+        check: check_fixsti,
+        cover: cover_none,
+        families: &[
+            ("class", unary_class),
+            ("raw", unary_raw),
+            ("exp", unary_exp),
+            ("fix128_edges", fix128_edges),
+        ],
+        sweep: Sweep::Unary,
+    },
+    Builtin {
+        name: "fixunsdfti",
+        check: check_fixti,
+        cover: cover_none,
+        families: &[
+            ("class", unary_class),
+            ("raw", unary_raw),
+            ("exp", unary_exp),
+            ("fix128_edges", fix128_edges),
+        ],
+        sweep: Sweep::Unary,
+    },
+    Builtin {
         name: "fixunsdfdi",
         check: check_fix,
         cover: cover_none,
@@ -1071,6 +2575,629 @@ const BUILTINS: &[Builtin] = &[
             ("neighbours", neighbours),
         ],
         sweep: Sweep::Pairs,
+    },
+    Builtin {
+        name: "ledf2",
+        check: check_le,
+        cover: cover_none,
+        families: &[
+            ("class", class_pair),
+            ("raw", raw_pair),
+            ("exp_pair", exp_pair),
+            ("neighbours", neighbours),
+        ],
+        sweep: Sweep::Pairs,
+    },
+    Builtin {
+        name: "ltdf2",
+        check: check_lt,
+        cover: cover_none,
+        families: &[
+            ("class", class_pair),
+            ("raw", raw_pair),
+            ("exp_pair", exp_pair),
+            ("neighbours", neighbours),
+        ],
+        sweep: Sweep::Pairs,
+    },
+    Builtin {
+        name: "eqdf2",
+        check: check_eq,
+        cover: cover_none,
+        families: &[
+            ("class", class_pair),
+            ("raw", raw_pair),
+            ("exp_pair", exp_pair),
+            ("neighbours", neighbours),
+        ],
+        sweep: Sweep::Pairs,
+    },
+    Builtin {
+        name: "nedf2",
+        check: check_ne,
+        cover: cover_none,
+        families: &[
+            ("class", class_pair),
+            ("raw", raw_pair),
+            ("exp_pair", exp_pair),
+            ("neighbours", neighbours),
+        ],
+        sweep: Sweep::Pairs,
+    },
+    Builtin {
+        name: "unorddf2",
+        check: check_unord,
+        cover: cover_none,
+        families: &[
+            ("class", class_pair),
+            ("raw", raw_pair),
+            ("exp_pair", exp_pair),
+            ("neighbours", neighbours),
+        ],
+        sweep: Sweep::Pairs,
+    },
+    Builtin {
+        name: "floor",
+        check: check_floor,
+        cover: cover_none,
+        families: ROUND_FAMILIES,
+        sweep: Sweep::Unary,
+    },
+    Builtin {
+        name: "ceil",
+        check: check_ceil,
+        cover: cover_none,
+        families: ROUND_FAMILIES,
+        sweep: Sweep::Unary,
+    },
+    Builtin {
+        name: "trunc",
+        check: check_trunc,
+        cover: cover_none,
+        families: ROUND_FAMILIES,
+        sweep: Sweep::Unary,
+    },
+    Builtin {
+        name: "round",
+        check: check_round,
+        cover: cover_none,
+        families: ROUND_FAMILIES,
+        sweep: Sweep::Unary,
+    },
+    Builtin {
+        name: "rint",
+        check: check_rint,
+        cover: cover_none,
+        families: ROUND_FAMILIES,
+        sweep: Sweep::Unary,
+    },
+    Builtin {
+        name: "floorf",
+        check: check_floorf,
+        cover: cover_none,
+        families: ROUND32_FAMILIES,
+        sweep: Sweep::All32,
+    },
+    Builtin {
+        name: "ceilf",
+        check: check_ceilf,
+        cover: cover_none,
+        families: ROUND32_FAMILIES,
+        sweep: Sweep::All32,
+    },
+    Builtin {
+        name: "truncf",
+        check: check_truncf,
+        cover: cover_none,
+        families: ROUND32_FAMILIES,
+        sweep: Sweep::All32,
+    },
+    Builtin {
+        name: "roundf",
+        check: check_roundf,
+        cover: cover_none,
+        families: ROUND32_FAMILIES,
+        sweep: Sweep::All32,
+    },
+    Builtin {
+        name: "rintf",
+        check: check_rintf,
+        cover: cover_none,
+        families: ROUND32_FAMILIES,
+        sweep: Sweep::All32,
+    },
+    Builtin {
+        name: "fminimum_num",
+        check: check_fmin_num,
+        cover: cover_none,
+        families: &[
+            ("class", class_pair),
+            ("raw", raw_pair),
+            ("exp_pair", exp_pair),
+            ("neighbours", neighbours),
+        ],
+        sweep: Sweep::Pairs,
+    },
+    Builtin {
+        name: "fmaximum_num",
+        check: check_fmax_num,
+        cover: cover_none,
+        families: &[
+            ("class", class_pair),
+            ("raw", raw_pair),
+            ("exp_pair", exp_pair),
+            ("neighbours", neighbours),
+        ],
+        sweep: Sweep::Pairs,
+    },
+    Builtin {
+        name: "fminimum",
+        check: check_fmin,
+        cover: cover_none,
+        families: &[
+            ("class", class_pair),
+            ("raw", raw_pair),
+            ("exp_pair", exp_pair),
+            ("neighbours", neighbours),
+        ],
+        sweep: Sweep::Pairs,
+    },
+    Builtin {
+        name: "fmaximum",
+        check: check_fmax,
+        cover: cover_none,
+        families: &[
+            ("class", class_pair),
+            ("raw", raw_pair),
+            ("exp_pair", exp_pair),
+            ("neighbours", neighbours),
+        ],
+        sweep: Sweep::Pairs,
+    },
+    Builtin {
+        name: "fdim",
+        check: check_fdim,
+        cover: cover_sub,
+        families: ADD_FAMILIES,
+        sweep: Sweep::Pairs,
+    },
+    Builtin {
+        name: "fmod",
+        check: check_fmod,
+        cover: cover_none,
+        families: &[
+            ("class", class_pair),
+            ("raw", raw_pair),
+            ("exp_pair", exp_pair),
+            ("neighbours", neighbours),
+        ],
+        sweep: Sweep::Pairs,
+    },
+    Builtin {
+        name: "fmodf",
+        check: check_fmodf,
+        cover: cover_none,
+        families: &[
+            ("class", class_pair32),
+            ("raw", raw_pair32),
+            ("exp_pair", exp_pair32),
+            ("neighbours", neighbours32),
+        ],
+        sweep: Sweep::Pairs32,
+    },
+    Builtin {
+        name: "powidf2",
+        check: check_powi,
+        cover: cover_none,
+        families: &[
+            ("class", powi_class),
+            ("raw", powi_raw),
+            ("near_one", powi_near_one),
+        ],
+        sweep: Sweep::PowiBase,
+    },
+    Builtin {
+        name: "gesf2",
+        check: check_ge32,
+        cover: cover_none,
+        families: &[
+            ("class", class_pair32),
+            ("raw", raw_pair32),
+            ("exp_pair", exp_pair32),
+            ("neighbours", neighbours32),
+        ],
+        sweep: Sweep::Pairs32,
+    },
+    Builtin {
+        name: "gtsf2",
+        check: check_gt32,
+        cover: cover_none,
+        families: &[
+            ("class", class_pair32),
+            ("raw", raw_pair32),
+            ("exp_pair", exp_pair32),
+            ("neighbours", neighbours32),
+        ],
+        sweep: Sweep::Pairs32,
+    },
+    Builtin {
+        name: "lesf2",
+        check: check_le32,
+        cover: cover_none,
+        families: &[
+            ("class", class_pair32),
+            ("raw", raw_pair32),
+            ("exp_pair", exp_pair32),
+            ("neighbours", neighbours32),
+        ],
+        sweep: Sweep::Pairs32,
+    },
+    Builtin {
+        name: "ltsf2",
+        check: check_lt32,
+        cover: cover_none,
+        families: &[
+            ("class", class_pair32),
+            ("raw", raw_pair32),
+            ("exp_pair", exp_pair32),
+            ("neighbours", neighbours32),
+        ],
+        sweep: Sweep::Pairs32,
+    },
+    Builtin {
+        name: "eqsf2",
+        check: check_eq32,
+        cover: cover_none,
+        families: &[
+            ("class", class_pair32),
+            ("raw", raw_pair32),
+            ("exp_pair", exp_pair32),
+            ("neighbours", neighbours32),
+        ],
+        sweep: Sweep::Pairs32,
+    },
+    Builtin {
+        name: "nesf2",
+        check: check_ne32,
+        cover: cover_none,
+        families: &[
+            ("class", class_pair32),
+            ("raw", raw_pair32),
+            ("exp_pair", exp_pair32),
+            ("neighbours", neighbours32),
+        ],
+        sweep: Sweep::Pairs32,
+    },
+    Builtin {
+        name: "unordsf2",
+        check: check_unord32,
+        cover: cover_none,
+        families: &[
+            ("class", class_pair32),
+            ("raw", raw_pair32),
+            ("exp_pair", exp_pair32),
+            ("neighbours", neighbours32),
+        ],
+        sweep: Sweep::Pairs32,
+    },
+    Builtin {
+        name: "sqrt",
+        check: check_sqrt,
+        cover: cover_none,
+        families: &[
+            ("class", unary_class),
+            ("raw", unary_raw),
+            ("exp", unary_exp),
+            ("sqrt_mid", sqrt_mid),
+        ],
+        sweep: Sweep::Unary,
+    },
+    Builtin {
+        name: "sqrtf",
+        check: check_sqrtf,
+        cover: cover_none,
+        families: &[
+            ("class", unary_class32),
+            ("raw", unary_raw),
+            ("exp", unary_exp32),
+        ],
+        sweep: Sweep::All32,
+    },
+    Builtin {
+        name: "fmaf",
+        check: check_fmaf,
+        cover: cover_none,
+        families: &[
+            ("class", fma_class),
+            ("cancel", fma_cancel),
+            ("mid", fma_mid),
+            ("exp", fma_exp),
+        ],
+        sweep: Sweep::Pairs32,
+    },
+    Builtin {
+        name: "fma",
+        check: check_fma,
+        cover: cover_none,
+        families: &[
+            ("class", fma64_class),
+            ("cancel", fma64_cancel),
+            ("mid", fma64_mid),
+            ("exp", fma64_exp),
+        ],
+        sweep: Sweep::Pairs,
+    },
+    Builtin {
+        name: "extendsfdf2",
+        check: check_extend,
+        cover: cover_none,
+        families: &[
+            ("class", unary_class32),
+            ("raw", unary_raw),
+            ("exp", unary_exp32),
+        ],
+        sweep: Sweep::All32,
+    },
+    Builtin {
+        name: "cbrt",
+        check: check_cbrt,
+        cover: cover_none,
+        families: &[
+            ("class", unary_class),
+            ("raw", unary_raw),
+            ("exp", unary_exp),
+            ("cbrt_mid", cbrt_mid),
+        ],
+        sweep: Sweep::Unary,
+    },
+    Builtin {
+        name: "divsf3",
+        check: check_divsf3,
+        cover: cover_none,
+        families: &[
+            ("class", class_pair32),
+            ("raw", raw_pair32),
+            ("exp_pair", exp_pair32),
+            ("neighbours", neighbours32),
+            ("near_div", near_div32),
+            ("near_div_subnormal", near_div_subnormal32),
+        ],
+        sweep: Sweep::Pairs32,
+    },
+    Builtin {
+        name: "truncdfsf2",
+        check: check_truncdfsf2,
+        cover: cover_none,
+        families: &[
+            ("class", unary_class),
+            ("raw", unary_raw),
+            ("exp", unary_exp),
+            ("trunc_mid", trunc_mid),
+            ("trunc_sub_mid", trunc_sub_mid),
+        ],
+        sweep: Sweep::Unary,
+    },
+    Builtin {
+        name: "fixsfdi",
+        check: check_fixs32,
+        cover: cover_none,
+        families: &[
+            ("class", unary_class32),
+            ("raw", unary_raw),
+            ("exp", unary_exp32),
+        ],
+        sweep: Sweep::All32,
+    },
+    Builtin {
+        name: "fixsfti",
+        check: check_fixs32ti,
+        cover: cover_none,
+        families: &[
+            ("class", unary_class32),
+            ("raw", unary_raw),
+            ("exp", unary_exp32),
+        ],
+        sweep: Sweep::All32,
+    },
+    Builtin {
+        name: "fixunssfti",
+        check: check_fixu32ti,
+        cover: cover_none,
+        families: &[
+            ("class", unary_class32),
+            ("raw", unary_raw),
+            ("exp", unary_exp32),
+        ],
+        sweep: Sweep::All32,
+    },
+    Builtin {
+        name: "fixunssfdi",
+        check: check_fixu32,
+        cover: cover_none,
+        families: &[
+            ("class", unary_class32),
+            ("raw", unary_raw),
+            ("exp", unary_exp32),
+        ],
+        sweep: Sweep::All32,
+    },
+    Builtin {
+        name: "floatdisf",
+        check: check_floats64_32,
+        cover: cover_none,
+        families: &[
+            ("raw", unary_raw),
+            ("draw_u64", u64_draw),
+            ("short", u64_short),
+            ("mid", int_mid32),
+        ],
+        sweep: Sweep::U64,
+    },
+    Builtin {
+        name: "floatsisf",
+        check: check_floats32,
+        cover: cover_none,
+        families: &[
+            ("raw", unary_raw),
+            ("short", u64_short),
+            ("mid", int_mid32_low),
+        ],
+        sweep: Sweep::All32,
+    },
+    Builtin {
+        name: "floatundisf",
+        check: check_floatu64_32,
+        cover: cover_none,
+        families: &[
+            ("raw", unary_raw),
+            ("draw_u64", u64_draw),
+            ("short", u64_short),
+            ("mid", int_mid32),
+        ],
+        sweep: Sweep::U64,
+    },
+    Builtin {
+        name: "floatunsisf",
+        check: check_floatu32,
+        cover: cover_none,
+        families: &[
+            ("raw", unary_raw),
+            ("short", u64_short),
+            ("mid", int_mid32_low),
+        ],
+        sweep: Sweep::All32,
+    },
+    Builtin {
+        name: "floatuntidf",
+        check: check_floatunti,
+        cover: cover_none,
+        families: U128_FAMILIES,
+        sweep: Sweep::U128,
+    },
+    Builtin {
+        name: "floattidf",
+        check: check_floatti,
+        cover: cover_none,
+        families: U128_FAMILIES,
+        sweep: Sweep::U128,
+    },
+    Builtin {
+        name: "floatuntisf",
+        check: check_floatunti32,
+        cover: cover_none,
+        families: U128_FAMILIES,
+        sweep: Sweep::U128,
+    },
+    Builtin {
+        name: "floattisf",
+        check: check_floatti32,
+        cover: cover_none,
+        families: U128_FAMILIES,
+        sweep: Sweep::U128,
+    },
+    Builtin {
+        name: "fminimum_numf",
+        check: check_fmin_num32,
+        cover: cover_none,
+        families: &[
+            ("class", class_pair32),
+            ("raw", raw_pair32),
+            ("exp_pair", exp_pair32),
+            ("neighbours", neighbours32),
+        ],
+        sweep: Sweep::Pairs32,
+    },
+    Builtin {
+        name: "fmaximum_numf",
+        check: check_fmax_num32,
+        cover: cover_none,
+        families: &[
+            ("class", class_pair32),
+            ("raw", raw_pair32),
+            ("exp_pair", exp_pair32),
+            ("neighbours", neighbours32),
+        ],
+        sweep: Sweep::Pairs32,
+    },
+    Builtin {
+        name: "fminimumf",
+        check: check_fmin32,
+        cover: cover_none,
+        families: &[
+            ("class", class_pair32),
+            ("raw", raw_pair32),
+            ("exp_pair", exp_pair32),
+            ("neighbours", neighbours32),
+        ],
+        sweep: Sweep::Pairs32,
+    },
+    Builtin {
+        name: "fmaximumf",
+        check: check_fmax32,
+        cover: cover_none,
+        families: &[
+            ("class", class_pair32),
+            ("raw", raw_pair32),
+            ("exp_pair", exp_pair32),
+            ("neighbours", neighbours32),
+        ],
+        sweep: Sweep::Pairs32,
+    },
+    Builtin {
+        name: "mulsf3",
+        check: check_mul32,
+        cover: cover_none,
+        families: &[
+            ("class", class_pair32),
+            ("raw", raw_pair32),
+            ("exp_pair", exp_pair32),
+            ("mul_mid", mul_mid32),
+        ],
+        sweep: Sweep::Pairs32,
+    },
+    Builtin {
+        name: "powisf2",
+        check: check_powi32,
+        cover: cover_none,
+        families: &[
+            ("class", powi32_class),
+            ("raw", powi32_raw),
+            ("near_one", powi32_near_one),
+        ],
+        sweep: Sweep::PowiBase32,
+    },
+    Builtin {
+        name: "addsf3",
+        check: check_add32,
+        cover: cover_none,
+        families: ADD32_FAMILIES,
+        sweep: Sweep::Pairs32,
+    },
+    Builtin {
+        name: "subsf3",
+        check: check_sub32,
+        cover: cover_none,
+        families: ADD32_FAMILIES,
+        sweep: Sweep::Pairs32,
+    },
+    Builtin {
+        name: "fdimf",
+        check: check_fdimf,
+        cover: cover_none,
+        families: ADD32_FAMILIES,
+        sweep: Sweep::Pairs32,
+    },
+    Builtin {
+        name: "cbrtf",
+        check: check_cbrtf,
+        cover: cover_none,
+        families: &[
+            ("class", unary_class32),
+            ("raw", unary_raw),
+            ("exp", unary_exp32),
+            ("cbrt_mid", cbrt_mid32),
+        ],
+        sweep: Sweep::All32,
     },
 ];
 
@@ -1161,6 +3288,59 @@ fn sweep(b: &Builtin, rng: &mut Rng, lo: u64, hi: u64, t: &mut Tally) {
                 }
             }
         }
+        Sweep::Pairs32 => {
+            for ea in lo..hi {
+                for eb in 0..0x100 {
+                    for _ in 0..64 {
+                        let (x, y) = (with_exp32(rng, ea), with_exp32(rng, eb));
+                        t.record(
+                            "exp_pairs32 (all, sampled)",
+                            x,
+                            y,
+                            (b.check)(x, y),
+                            (b.cover)(x, y),
+                        );
+                    }
+                }
+            }
+        }
+        Sweep::PowiBase32 => {
+            for e in lo..hi {
+                for _ in 0..4096 {
+                    let (x, y) = (with_exp32(rng, e), powi32_exp(rng));
+                    t.record(
+                        "base_exps32 (all, sampled)",
+                        x,
+                        y,
+                        (b.check)(x, y),
+                        (b.cover)(x, y),
+                    );
+                }
+            }
+        }
+        Sweep::PowiBase => {
+            for e in lo..hi {
+                for _ in 0..256 {
+                    let (x, y) = (with_exp(rng, e), powi_exp(rng));
+                    t.record(
+                        "base_exps (all, sampled)",
+                        x,
+                        y,
+                        (b.check)(x, y),
+                        (b.cover)(x, y),
+                    );
+                }
+            }
+        }
+        Sweep::All32 => {
+            // rows of 2^16 patterns
+            for row in lo..hi {
+                for i in 0..1u64 << 16 {
+                    let x = f64::from_bits(row << 16 | i);
+                    t.record("all32", x, 0.0, (b.check)(x, 0.0), (b.cover)(x, 0.0));
+                }
+            }
+        }
         Sweep::U64 => {
             // every bit length, every dropped-bits pattern near the midpoint
             for n in lo.max(1)..hi.min(65) {
@@ -1187,6 +3367,22 @@ fn sweep(b: &Builtin, rng: &mut Rng, lo: u64, hi: u64, t: &mut Tally) {
                         0.0,
                         (b.check)(x, 0.0),
                         (b.cover)(x, 0.0),
+                    );
+                }
+            }
+        }
+        Sweep::U128 => {
+            // every bit length, near both formats' midpoints, either sign
+            for n in lo.max(1)..hi.min(129) {
+                for i in 0..4096 {
+                    let v = u128_len(rng, n as u32, if i % 2 == 0 { 53 } else { 24 });
+                    let (x, y) = u128_pair(if rng.bool() { v } else { v.wrapping_neg() });
+                    t.record(
+                        "bit_lengths (all, sampled)",
+                        x,
+                        y,
+                        (b.check)(x, y),
+                        (b.cover)(x, y),
                     );
                 }
             }
@@ -1251,8 +3447,13 @@ fn run(draws: u64, exhaustive: bool) {
             c += 1;
         }
         if exhaustive {
-            let rows = if b.sweep == Sweep::U64 { 65 } else { 0x800 };
-            let step = if b.sweep == Sweep::U64 { 65 } else { 32 };
+            let (rows, step) = match b.sweep {
+                Sweep::U64 => (65, 65),
+                Sweep::U128 => (129, 129),
+                Sweep::Pairs32 | Sweep::PowiBase32 => (0x100, 4),
+                Sweep::All32 => (1 << 16, 256),
+                Sweep::Pairs | Sweep::Unary | Sweep::PowiBase => (0x800, 32),
+            };
             let mut lo = 0;
             while lo < rows {
                 jobs.push(Job::Sweep(i, lo, (lo + step).min(rows)));

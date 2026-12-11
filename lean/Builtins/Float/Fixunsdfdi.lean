@@ -1,28 +1,13 @@
-import Sbpf.Triple
-import Builtins.Generated.Program
+import Builtins.Float.Fixunsdfdi.General
 import Builtins.Generated.Entries
-import Ieee754.Binary64
-import Builtins.Float.Entry
+import Builtins.LinkHarness
 
 /-!
-# `__fixunsdfdi`: f64 to u64 (spec; proof pending)
+# `__fixunsdfdi` in the harness
 
-ABI (the harness wrapper's call site, `llvm-objdump` of
-`program-test/target/bpfel-unknown-none/release/libprogram_test.so`): `a` is passed as
-its IEEE-754 bit pattern in `r1` (`ldxdw r1, [r10 - 0x18]` right before the `callx r9`
-at slot 183), and the u64 result comes back in `r0` (stored with
-`stxdw [r10 - 0x10], r0` right after the call).
-
-Contract: `r0` is Rust's saturating `a as u64` (`Binary64.toNat64Sat`): truncation toward
-zero, NaN and negative values (including `-∞` and `-0.5`) give 0, values `≥ 2^64` and
-`+∞` give `u64::MAX`. This pins the saturating behaviour `program-test` checks; the
-libgcc contract leaves out-of-range inputs undefined.
-
-The function is a leaf: no `call`/`callx` and no load or store, so its footprint is
-empty and it needs no call-depth headroom.
-
-`fixunsdfdi_verified` is **pending** (`sorry` in its `sat` field). It is not in `proved.txt`, and no module
-listed there may import this file.
+The link of `__fixunsdfdi`'s proofs (`Builtins/Float/Fixunsdfdi/General.lean`, about any program that holds
+its code) to the harness program: its entry (`Generated/Entries.lean`), that the harness holds
+the code there (`fixunsdfdi_contains`, decided on the bytes), and each theorem at that entry.
 -/
 
 namespace Builtins.Float
@@ -32,28 +17,35 @@ open Sbpf Ieee754.Binary64
 /-- The entry slot of `__fixunsdfdi` in the harness program (`Generated/Entries.lean`). -/
 def fixunsdfdiEntry : Nat := (Generated.entry "fixunsdfdi").getD 0
 
-example : (Generated.entry "fixunsdfdi").isSome = true := by decide
+-- The extraction found the entry (otherwise `fixunsdfdiEntry` would be the `getD` default).
+#guard (Generated.entry "fixunsdfdi").isSome
 
-/-- The spec of `__fixunsdfdi`: inputs in `r1` (any bits), result in `r0`. -/
-def fixunsdfdiSpec : Spec where
-  pre _ := True
-  post s s' := s'.regs 0 = toNat64Sat (s.regs 1)
-  writes _ _ := False
-  -- The longest path through the body, which is loop-free (every jump is forward),
-  -- counting 1 CU per executed instruction (`lddw` is one). `lake exe spec-check`
-  -- recomputes this from the bytecode and fails if it differs, and also runs the
-  -- bytecode against the bound.
-  cuBound _ := 15
+/-- The harness holds the code of `__fixunsdfdi` at its entry. -/
+theorem fixunsdfdi_contains : Contains Generated.program fixunsdfdiEntry Generated.Code.fixunsdfdi :=
+  contains_of_chunks _ rfl (by decide) (by decide +kernel)
 
-/-- `fixunsdfdiSpec` is not vacuous: a real call entry meets its `pre` and bound (proved). -/
-theorem fixunsdfdiSpec_feasible : fixunsdfdiSpec.Feasible Generated.program fixunsdfdiEntry :=
-  feasible_of_entryState (cu := 1000) trivial (by decide)
+/-- The bytecode computes `fixImpl` within 15 CUs. -/
+theorem fixunsdfdi_impl : Satisfies Generated.program fixunsdfdiEntry fixunsdfdiImplSpec :=
+  fixunsdfdi_impl_at _ _ fixunsdfdi_contains
 
-/-- `__fixunsdfdi` meets `fixunsdfdiSpec`. **Pending**: only `sat` is open; feasibility and CU
-independence are proved. -/
-theorem fixunsdfdi_verified : Verified Generated.program fixunsdfdiEntry fixunsdfdiSpec where
-  sat := sorry  -- TODO(prover)
-  feasible := fixunsdfdiSpec_feasible
-  cuIndep := fun _ _ => rfl
+/-- `__fixunsdfdi` meets `fixunsdfdiSpec`: `fixunsdfdi_impl` and `fixImpl_eq`. -/
+theorem fixunsdfdi_verified : Verified Generated.program fixunsdfdiEntry (fixunsdfdiSem.withBound fixunsdfdiSpec.cuBound) :=
+  fixunsdfdi_verified_at _ _ fixunsdfdi_contains
+
+/-- Every build of `__fixunsdfdi` must meet `fixunsdfdiSem`: this one does (within the harness bound). -/
+theorem fixunsdfdi_correct : Correct Generated.program fixunsdfdiEntry fixunsdfdiSem :=
+  fixunsdfdi_correct_at _ _ fixunsdfdi_contains
+
+theorem fixunsdfdi_cu_conv : Satisfies Generated.program fixunsdfdiEntry fixunsdfdiCuSpec :=
+  fixunsdfdi_cu_conv_at _ _ fixunsdfdi_contains
+
+theorem fixunsdfdi_not_wrong_post :
+    ¬ Correct Generated.program fixunsdfdiEntry
+      { fixunsdfdiSem with post := fixunsdfdiPostPlusOne } :=
+  fixunsdfdi_not_wrong_post_at _ _ fixunsdfdi_contains
+
+theorem fixunsdfdi_not_cu14 :
+    ¬ Satisfies Generated.program fixunsdfdiEntry { fixunsdfdiSpec with cuBound := fun _ => 14 } :=
+  fixunsdfdi_not_cu14_at _ _ fixunsdfdi_contains
 
 end Builtins.Float

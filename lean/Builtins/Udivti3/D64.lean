@@ -17,18 +17,18 @@ set_option maxHeartbeats 1000000
 set_option Elab.async false
 
 -- cut point e + 283
-theorem vc_283 : CutVC Builtins.Generated.program e₀ spec (ann e₀) (e₀ + 283) := by
+theorem vc_283 : CutVC Builtins.Generated.Code.udivti3.prog e₀ spec (ann e₀) (e₀ + 283) := by
   vc_goal [spec, ann]
   div_cut
 
 -- cut point e + 302
-theorem vc_302 : CutVC Builtins.Generated.program e₀ spec (ann e₀) (e₀ + 302) := by
+theorem vc_302 : CutVC Builtins.Generated.Code.udivti3.prog e₀ spec (ann e₀) (e₀ + 302) := by
   vc_goal [spec, ann]
   div_cut
   all_goals try (rw [sub_div_mul (BitVec.isLt _)])
 
 -- cut point e + 332
-theorem vc_332 : CutVC Builtins.Generated.program e₀ spec (ann e₀) (e₀ + 332) := by
+theorem vc_332 : CutVC Builtins.Generated.Code.udivti3.prog e₀ spec (ann e₀) (e₀ + 332) := by
   vc_goal [spec, ann]
   div_cut
   all_goals (
@@ -70,7 +70,7 @@ theorem vc_332 : CutVC Builtins.Generated.program e₀ spec (ann e₀) (e₀ + 3
               exact hsplit)))
 
 -- cut point e + 346
-theorem vc_346 : CutVC Builtins.Generated.program e₀ spec (ann e₀) (e₀ + 346) := by
+theorem vc_346 : CutVC Builtins.Generated.Code.udivti3.prog e₀ spec (ann e₀) (e₀ + 346) := by
   vc_goal [spec, ann]
   div_cut
   all_goals (
@@ -96,7 +96,7 @@ theorem vc_346 : CutVC Builtins.Generated.program e₀ spec (ann e₀) (e₀ + 3
       | (rw [Nat.add_assoc, split32' _ (s.regs 1).isLt]; with_reducible assumption))
 
 -- cut point e + 367
-theorem vc_367 : CutVC Builtins.Generated.program e₀ spec (ann e₀) (e₀ + 367) := by
+theorem vc_367 : CutVC Builtins.Generated.Code.udivti3.prog e₀ spec (ann e₀) (e₀ + 367) := by
   vc_goal [spec, ann]
   div_cut
   all_goals (
@@ -163,7 +163,7 @@ theorem vc_367 : CutVC Builtins.Generated.program e₀ spec (ann e₀) (e₀ + 3
          safe omega))
 
 -- cut point e + 374
-theorem vc_374 : CutVC Builtins.Generated.program e₀ spec (ann e₀) (e₀ + 374) := by
+theorem vc_374 : CutVC Builtins.Generated.Code.udivti3.prog e₀ spec (ann e₀) (e₀ + 374) := by
   vc_goal [spec, ann]
   div_cut
   all_goals (
@@ -201,7 +201,7 @@ theorem vc_374 : CutVC Builtins.Generated.program e₀ spec (ann e₀) (e₀ + 3
       | (rw [hq1]; exact glob_step hvpos ‹_›))
 
 -- cut point e + 389
-theorem vc_389 : CutVC Builtins.Generated.program e₀ spec (ann e₀) (e₀ + 389) := by
+theorem vc_389 : CutVC Builtins.Generated.Code.udivti3.prog e₀ spec (ann e₀) (e₀ + 389) := by
   vc_goal [spec, ann]
   div_cut
   all_goals (

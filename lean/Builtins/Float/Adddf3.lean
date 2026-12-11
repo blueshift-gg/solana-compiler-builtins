@@ -1,27 +1,15 @@
-import Sbpf.Triple
-import Builtins.Generated.Program
+import Builtins.Float.Adddf3.General
+import Builtins.Float.Adddf3.Swap
 import Builtins.Generated.Entries
-import Ieee754.Binary64
-import Builtins.Float.Entry
+import Builtins.LinkHarness
 
 /-!
-# `__adddf3`: f64 addition (spec; proof pending)
+# `__adddf3` in the harness
 
-ABI (the harness wrapper's call site, `llvm-objdump` of
-`program-test/target/bpfel-unknown-none/release/libprogram_test.so`): `a` and `b` are
-passed as their IEEE-754 bit patterns, `a` in `r1` and `b` in `r2`
-(`ldxdw r1, [r10 - 0x20]; ldxdw r2, [r10 - 0x18]` right before the `call` at slot
-42), and the result comes back in `r0` (stored with `stxdw [r10 - 0x10], r0` right
-after the call).
-
-Contract: `r0` is `a + b` rounded to nearest, ties to even (`Binary64.add`), bit for bit
-including the sign of zero; where the IEEE result is NaN, any NaN.
-
-The function is a leaf: no `call`/`callx` and no load or store, so its footprint is
-empty and it needs no call-depth headroom.
-
-`adddf3_verified` is **pending** (`sorry` in its `sat` field). It is not in `proved.txt`, and no module
-listed there may import this file.
+The link of `__adddf3`'s proofs (`Builtins/Float/Adddf3/General.lean` and the layer 1,
+`Adddf3/Layer1.lean`, `Adddf3/Swap.lean`, about any program that holds its code) to the
+harness program: its entry (`Generated/Entries.lean`), that the harness holds the code there
+(`adddf3_contains`, decided on the bytes), and each theorem at that entry.
 -/
 
 namespace Builtins.Float
@@ -31,28 +19,45 @@ open Sbpf Ieee754.Binary64
 /-- The entry slot of `__adddf3` in the harness program (`Generated/Entries.lean`). -/
 def adddf3Entry : Nat := (Generated.entry "adddf3").getD 0
 
-example : (Generated.entry "adddf3").isSome = true := by decide
+-- The extraction found the entry (otherwise `adddf3Entry` would be the `getD` default).
+#guard (Generated.entry "adddf3").isSome
 
-/-- The spec of `__adddf3`: inputs in `r1`, `r2` (any bits), result in `r0`. -/
-def adddf3Spec : Spec where
-  pre _ := True
-  post s s' := AgreesNaN (add (s.regs 1) (s.regs 2)) (s'.regs 0)
-  writes _ _ := False
-  -- The longest path through the body, which is loop-free (every jump is forward),
-  -- counting 1 CU per executed instruction (`lddw` is one). `lake exe spec-check`
-  -- recomputes this from the bytecode and fails if it differs, and also runs the
-  -- bytecode against the bound.
-  cuBound _ := 251
+/-- The harness holds the code of `__adddf3` at its entry. -/
+theorem adddf3_contains : Contains Generated.program adddf3Entry Generated.Code.adddf3 :=
+  contains_of_chunks _ rfl (by decide) (by decide +kernel)
 
-/-- `adddf3Spec` is not vacuous: a real call entry meets its `pre` and bound (proved). -/
-theorem adddf3Spec_feasible : adddf3Spec.Feasible Generated.program adddf3Entry :=
-  feasible_of_entryState (cu := 1000) trivial (by decide)
+/-- `__adddf3` computes `adddf3Impl r1 r2` into `r0`, writes no memory, and takes at most
+236 CUs. -/
+theorem Adddf3.adddf3_impl :
+    Satisfies Builtins.Generated.program ((Builtins.Generated.entry "adddf3").getD 0)
+      Adddf3.adddf3ImplSpec :=
+  Adddf3.adddf3_impl_at _ _ adddf3_contains
 
-/-- `__adddf3` meets `adddf3Spec`. **Pending**: only `sat` is open; feasibility and CU
-independence are proved. -/
-theorem adddf3_verified : Verified Generated.program adddf3Entry adddf3Spec where
-  sat := sorry  -- TODO(prover)
-  feasible := adddf3Spec_feasible
-  cuIndep := fun _ _ => rfl
+/-- `__adddf3` computes `adddf3Impl r1 r2` into `r0`, writes no memory, and takes at most
+234 CUs if `|r1| < |r2|`, else 236. -/
+theorem Adddf3.adddf3_impl_swap :
+    Satisfies Builtins.Generated.program ((Builtins.Generated.entry "adddf3").getD 0)
+      Adddf3.adddf3SwapSpec :=
+  Adddf3.adddf3_impl_swap_at _ _ adddf3_contains
+
+/-- `__adddf3` meets `adddf3Spec`. -/
+theorem adddf3_verified :
+    Verified Generated.program adddf3Entry (adddf3Sem.withBound adddf3Spec.cuBound) :=
+  adddf3_verified_at _ _ adddf3_contains
+
+/-- Every build of `__adddf3` must meet `adddf3Sem`: this one does (within the harness bound). -/
+theorem adddf3_correct : Correct Generated.program adddf3Entry adddf3Sem :=
+  adddf3_verified.correct
+
+/-- The post with the result plus one fails on `1.0 + 2.0` (the result is not a NaN). -/
+theorem adddf3_not_wrong_post :
+    ¬ Correct Generated.program adddf3Entry { adddf3Sem with post := adddf3PostPlusOne } :=
+  adddf3_not_wrong_post_at _ _ adddf3_contains
+
+/-- No spec bound below 236 holds: the worst feasible input runs out of 235 CUs, so the
+spec's bound is tight. -/
+theorem adddf3_not_cu235 :
+    ¬ Satisfies Generated.program adddf3Entry { adddf3Spec with cuBound := fun _ => 235 } :=
+  adddf3_not_cu235_at _ _ adddf3_contains
 
 end Builtins.Float

@@ -24,5 +24,6 @@ vec_09 35
 vec_10 34
 vec_15 106
 vec_18 104
+worst_cu 207
 zero_div_zero 32
 zero_operand 35

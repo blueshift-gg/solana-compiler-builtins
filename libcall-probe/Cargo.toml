@@ -1,0 +1,17 @@
+[package]
+name = "libcall-probe"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+# Standalone: not a member of the root crate's (absent) workspace.
+[workspace]
+
+[lib]
+crate-type = ["cdylib"]
+
+[profile.release]
+overflow-checks = true
+lto = "fat"
+codegen-units = 1

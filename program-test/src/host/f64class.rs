@@ -122,6 +122,88 @@ pub fn cmp_fuzz(name: &str, op: fn(f64, f64) -> bool, rng: &mut Rng) -> Vec<u8> 
     cmp_data(name, a, b, op(a, b))
 }
 
+/// The exact result of `__ledf2`, `__ltdf2`, `__eqdf2` and `__nedf2`
+/// (compiler-builtins' `to_default_cmp_result`): `-1`, `0`, `1` for `a < b`,
+/// `a == b` (`+0 == -0`), `a > b`, and `1` if either is NaN.
+pub fn le_result(a: f64, b: f64) -> i64 {
+    match a.partial_cmp(&b) {
+        Some(core::cmp::Ordering::Less) => -1,
+        Some(core::cmp::Ordering::Equal) => 0,
+        Some(core::cmp::Ordering::Greater) | None => 1,
+    }
+}
+
+/// The exact result of `__unorddf2`: `1` if either operand is NaN, else `0`.
+pub fn unord_result(a: f64, b: f64) -> i64 {
+    i64::from(a.is_nan() || b.is_nan())
+}
+
+/// Exact comparison scenarios: `(scenario name, a, b, known result)`.
+pub type CmpExactRow = (&'static str, f64, f64, i64);
+
+/// Instruction data `[a][b][expected as an i64 slot]`, compared exactly.
+pub fn cmp_exact_data(name: &str, a: f64, b: f64, expected: i64) -> Vec<u8> {
+    let mut payload: Vec<u8> = [a, b]
+        .iter()
+        .flat_map(|v| v.to_bits().to_le_bytes())
+        .collect();
+    payload.extend_from_slice(&expected.to_le_bytes());
+    encode(name, MODE_EXACT, &payload)
+}
+
+/// One scenario per row, the expected result being the host's `op(a, b)`.
+pub fn cmp_exact_scenarios(
+    name: &str,
+    op: fn(f64, f64) -> i64,
+    rows: &[CmpExactRow],
+) -> Vec<Scenario> {
+    rows.iter()
+        .map(|&(scenario, a, b, _)| Scenario {
+            name: scenario,
+            data: cmp_exact_data(name, a, b, op(a, b)),
+        })
+        .collect()
+}
+
+/// `a, b` as in [`cmp_fuzz`]; the expected result is the host's `op(a, b)`.
+pub fn cmp_exact_fuzz(name: &str, op: fn(f64, f64) -> i64, rng: &mut Rng) -> Vec<u8> {
+    let a = draw(rng);
+    let b = if rng.below(8) == 0 { a } else { draw(rng) };
+    cmp_exact_data(name, a, b, op(a, b))
+}
+
+/// The scenarios of `__ledf2`, `__ltdf2`, `__eqdf2` and `__nedf2` (one body,
+/// so one table), with their known results.
+#[rustfmt::skip]
+pub fn le_rows() -> Vec<CmpExactRow> {
+    let (inf, ninf) = (f64::INFINITY, f64::NEG_INFINITY);
+    vec![
+        ("gt", 2.0, 1.0, 1),
+        ("eq", 1.0, 1.0, 0),
+        ("lt", 1.0, 2.0, -1),
+        ("both_neg", -1.0, -2.0, 1),
+        ("both_neg_lt", -2.0, -1.0, -1),
+        ("both_neg_eq", -1.0, -1.0, 0),
+        ("signed_zeros", 0.0, -0.0, 0),
+        ("signed_zeros_rev", -0.0, 0.0, 0),
+        ("mixed_sign", 1.0, -1.0, 1),
+        ("mixed_sign_rev", -1.0, 1.0, -1),
+        ("inf", inf, f64::MAX, 1),
+        ("max_ninf", f64::MAX, ninf, 1),
+        ("inf_inf", inf, inf, 0),
+        ("ninf_ninf", ninf, ninf, 0),
+        ("ninf_inf", ninf, inf, -1),
+        ("min_sub", MIN_SUB, 0.0, 1),
+        ("neg_min_sub", -MIN_SUB, 0.0, -1),
+        ("nan", QNAN, 1.0, 1),
+        ("nan_right", 1.0, QNAN, 1),
+        ("nan_both", QNAN, QNAN, 1),
+        ("snan", SNAN, 1.0, 1),
+        ("neg_nan", -QNAN, -1.0, 1),
+        ("nan_inf", QNAN, inf, 1),
+    ]
+}
+
 /// `(scenario name, a, b, known result bits)`. A known result is checked
 /// against the host in the tests (any NaN matches a NaN); `None` takes the
 /// host's result as the answer.
@@ -347,6 +429,17 @@ pub mod check {
 
     /// Every known answer matches the host's, and names are unique.
     pub fn cmp_known_answers(op: fn(f64, f64) -> bool, rows: &[CmpRow]) {
+        for &(name, a, b, known) in rows {
+            assert_eq!(op(a, b), known, "{name}");
+        }
+        let mut names: Vec<_> = rows.iter().map(|r| r.0).collect();
+        names.sort();
+        names.dedup();
+        assert_eq!(names.len(), rows.len(), "duplicate scenario names");
+    }
+
+    /// Every exact known answer matches the host's, and names are unique.
+    pub fn cmp_exact_known_answers(op: fn(f64, f64) -> i64, rows: &[CmpExactRow]) {
         for &(name, a, b, known) in rows {
             assert_eq!(op(a, b), known, "{name}");
         }

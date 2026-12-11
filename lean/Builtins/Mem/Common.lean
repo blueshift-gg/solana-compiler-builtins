@@ -1,12 +1,14 @@
 import Sbpf.VcgenTac
-import Builtins.Generated.Program
-import Builtins.Generated.Entries
+import Builtins.Correct
 
 /-!
 # Shared definitions for the memory builtins
 
 * Preconditions: `V3` (the v3 region table, input at most 4 GiB so no range wraps),
-  `Readable`/`Writable` (one access covers the range, or it is empty), `Disjoint`.
+  `StackOk` (`r10` a frame in the stack region), `Readable`/`Writable` (one access covers
+  the range, or it is empty), `Disjoint`, and for every pointer argument `OffScratch`
+  (`Builtins/Correct.lean`: the range misses the callee's frame and the frames above it,
+  where any build may spill; `offScratch_def`).
 * Postconditions: `Copied` (prefix copied), `Filled` (prefix set), and for the
   comparisons `PrefixEq` (prefix equal) and `firstDiff` (the length of the longest
   equal prefix), with the syscall's reference result `memcmpResult` in terms of them
@@ -26,6 +28,18 @@ open Sbpf
 
 /-- The v3 region table, with an input region of at most 4 GiB (so no access wraps). -/
 def V3 (s : State) : Prop := ∃ len, len ≤ 2 ^ 32 ∧ s.regions = v3Regions len
+
+/-- `r10` inside the stack region, at least one frame above its start, and 4-aligned: a
+frame the function may store to (at a call entry `r10` is a frame boundary, `CallEntry`). -/
+def StackOk (s : State) : Prop :=
+  0x200000000 + 4096 ≤ (s.regs 10).toNat ∧ (s.regs 10).toNat ≤ 0x200040000 ∧ (s.regs 10).toNat % 4 = 0
+
+/-- `OffScratch` (`Builtins/Correct.lean`) with the constants as numbers, for `simp` and
+`omega`: the range misses `[r10 - 4096, 0x200040000)`. -/
+theorem offScratch_def (s : State) (a : BitVec 64) (n : Nat) :
+    OffScratch s a n ↔
+      n = 0 ∨ a.toNat + n ≤ (s.regs 10).toNat - 4096 ∨ 0x200040000 ≤ a.toNat :=
+  Iff.rfl
 
 /-- `[a, a + n)` and `[b, b + n)` do not overlap (as ranges of naturals). -/
 def Disjoint (a b : BitVec 64) (n : Nat) : Prop := a.toNat + n ≤ b.toNat ∨ b.toNat + n ≤ a.toNat
@@ -400,7 +414,8 @@ theorem exists_v3_48 : ∃ len, len ≤ 2 ^ 32 ∧ v3Regions 48 = v3Regions len 
 /-- The simp set for feasibility goals about `memEntry`. -/
 macro "mem_feasible" " [" args:Lean.Parser.Tactic.simpLemma,* "]" : tactic => `(tactic| (
   simp [memEntry, regsOf_1, regsOf_2, regsOf_3, regsOf_4, regsOf_10, accOk_v3Regions, Readable, Writable, exists_v3_48,
-    memOpCost, memOpBaseCost, cpiBytesPerUnit, mmStackStart, stackFrameSize, $args,*]))
+    memOpCost, memOpBaseCost, cpiBytesPerUnit, mmStackStart, stackFrameSize, StackOk, offScratch_def,
+    $args,*]))
 
 end Builtins.Mem
 

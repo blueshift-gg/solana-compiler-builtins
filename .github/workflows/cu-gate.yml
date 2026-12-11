@@ -1,7 +1,8 @@
 name: CU gate
 
 # Separate from ci.yml so that toggling a label re-runs only these jobs:
-# cu-regression-ok skips the CU check, proved-removal-ok the proved.txt check.
+# cu-regression-ok skips the CU check, proved-removal-ok the proved.txt check,
+# spec-change-ok the specs.txt check.
 on:
   pull_request:
     types: [opened, synchronize, reopened, labeled, unlabeled]
@@ -43,7 +44,9 @@ jobs:
   proved_kept:
     name: Proved theorems kept
     runs-on: ubuntu-latest
-    if: ${{ !contains(github.event.pull_request.labels.*.name, 'proved-removal-ok') }}
+    # Only into master, which is always fully proved; a PR into another branch may
+    # drop proofs while they lag (CONTRIBUTING.md, "Proofs that lag").
+    if: ${{ github.base_ref == 'master' && !contains(github.event.pull_request.labels.*.name, 'proved-removal-ok') }}
     env:
       BASE: origin/${{ github.base_ref }}
     steps:
@@ -67,3 +70,32 @@ jobs:
             ${{ runner.os }}-cargo-xtask-${{ steps.rustc.outputs.version }}-
       - name: Check lean/proved.txt lost no theorems
         run: cargo xtask proved-check "$BASE"
+
+  specs_kept:
+    name: Specs not weakened
+    runs-on: ubuntu-latest
+    # As proved_kept: only into master. lean/specs.txt is kept fresh by ci.yml's Lean job.
+    if: ${{ github.base_ref == 'master' && !contains(github.event.pull_request.labels.*.name, 'spec-change-ok') }}
+    env:
+      BASE: origin/${{ github.base_ref }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Install stable Rust (xtask)
+        uses: dtolnay/rust-toolchain@stable
+      - name: Stable rustc version
+        id: rustc
+        run: echo "version=$(rustc +stable --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            xtask/target
+          key: ${{ runner.os }}-cargo-xtask-${{ steps.rustc.outputs.version }}-${{ hashFiles('xtask/Cargo.lock', 'program-test/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-xtask-${{ steps.rustc.outputs.version }}-
+      - name: Check lean/specs.txt changed no spec
+        run: cargo xtask spec-diff "$BASE"

@@ -1,0 +1,13 @@
+i32_min 46
+max 32
+min 15
+neg_max 36
+neg_one 36
+neg_small 34
+neg_sticky_far 36
+neg_tie_far 36
+neg_tie_odd 32
+one 38
+small 33
+tie_even 34
+zero 27

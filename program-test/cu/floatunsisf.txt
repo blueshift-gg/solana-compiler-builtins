@@ -1,0 +1,14 @@
+above_tie 29
+dirty_hi 33
+dirty_hi_max 25
+dirty_hi_zero 27
+exact_2p24 33
+exact_2p31 25
+max 25
+one 37
+small 33
+tie_2p31 25
+tie_even 33
+tie_odd 33
+tie_odd_2p31 25
+zero 27

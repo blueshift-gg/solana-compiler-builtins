@@ -1,31 +1,16 @@
-import Sbpf.Triple
-import Builtins.Generated.Program
+import Builtins.Float.Subdf3.General
+import Builtins.Float.Adddf3
 import Builtins.Generated.Entries
-import Ieee754.Binary64
-import Builtins.Float.Entry
+import Builtins.LinkHarness
 
 /-!
-# `__subdf3`: f64 subtraction (spec; proof pending)
+# `__subdf3` in the harness
 
-ABI (the harness wrapper's call site, `llvm-objdump` of
-`program-test/target/bpfel-unknown-none/release/libprogram_test.so`): `a` and `b` are
-passed as their IEEE-754 bit patterns, `a` in `r1` and `b` in `r2`
-(`ldxdw r1, [r10 - 0x20]; ldxdw r2, [r10 - 0x18]` right before the `call` at slot
-2820), and the result comes back in `r0` (stored with `stxdw [r10 - 0x10], r0` right
-after the call).
-
-Contract: `r0` is `a - b` rounded to nearest, ties to even (`Binary64.sub`, i.e.
-`a + (-b)`), bit for bit including the sign of zero; where the IEEE result is NaN, any
-NaN.
-
-`__subdf3` flips the sign of `r2` and makes a nested `call` to `__adddf3` (it is
-`lddw r3, 0x8000000000000000; xor64 r2, r3; call __adddf3; exit`). So it writes no
-memory of its own, but its `pre` gives what the nested call needs (`Sbpf/Triple.lean`,
-"Composition"): one more frame below the depth limit, and an `r10` that does not wrap
-when the frame is pushed.
-
-`subdf3_verified` is **pending** (`sorry` in its `sat` field). It is not in `proved.txt`, and no module
-listed there may import this file.
+The link of `__subdf3`'s proofs (`Builtins/Float/Subdf3/General.lean`, about any program that
+holds its code and `__adddf3`'s) to the harness program: its entry (`Generated/Entries.lean`),
+that the harness holds the code there (`subdf3_contains`) and its call at slot 3 reaches
+`__adddf3`'s entry (`subdf3_calls`; `adddf3_contains` in `Builtins/Float/Adddf3.lean`), and
+each theorem at that entry.
 -/
 
 namespace Builtins.Float
@@ -35,27 +20,39 @@ open Sbpf Ieee754.Binary64
 /-- The entry slot of `__subdf3` in the harness program (`Generated/Entries.lean`). -/
 def subdf3Entry : Nat := (Generated.entry "subdf3").getD 0
 
-example : (Generated.entry "subdf3").isSome = true := by decide
+-- The extraction found the entry (otherwise `subdf3Entry` would be the `getD` default).
+#guard (Generated.entry "subdf3").isSome
 
-/-- The spec of `__subdf3`: inputs in `r1`, `r2` (any bits), result in `r0`. -/
-def subdf3Spec : Spec where
-  pre s := s.frames.length + 1 < maxCallDepth ∧ (s.regs 10).toNat + stackFrameSize < 2 ^ 64
-  post s s' := AgreesNaN (sub (s.regs 1) (s.regs 2)) (s'.regs 0)
-  writes _ _ := False
-  -- The longest path: `lddw`, `xor64`, `call` and `exit` (4 CUs) plus the nested
-  -- `__adddf3` (251). The body is loop-free; `lake exe spec-check` recomputes this
-  -- from the bytecode and fails if it differs.
-  cuBound _ := 255
+/-- The harness holds the code of `__subdf3` at its entry. -/
+theorem subdf3_contains : Contains Generated.program subdf3Entry Generated.Code.subdf3 :=
+  contains_of_chunks _ rfl (by decide) (by decide +kernel)
 
-/-- `subdf3Spec` is not vacuous: a real call entry meets its `pre` and bound (proved). -/
-theorem subdf3Spec_feasible : subdf3Spec.Feasible Generated.program subdf3Entry :=
-  feasible_of_entryState (cu := 1000) ⟨by decide, by decide⟩ (by decide)
+/-- Its call (slot 3) reaches `__adddf3`'s entry. -/
+theorem subdf3_calls : CallsTo Generated.program (subdf3Entry + 3) adddf3Entry :=
+  callsTo_of_view _ _ _ (by decide +kernel)
 
-/-- `__subdf3` meets `subdf3Spec`. **Pending**: only `sat` is open; feasibility and CU
-independence are proved. -/
-theorem subdf3_verified : Verified Generated.program subdf3Entry subdf3Spec where
-  sat := sorry  -- TODO(prover)
-  feasible := subdf3Spec_feasible
-  cuIndep := fun _ _ => rfl
+/-- `__subdf3` returns `adddf3Impl a (b ^ SIGN_BIT)` within 240 CUs. -/
+theorem subdf3_impl : Satisfies Generated.program subdf3Entry subdf3ImplSpec :=
+  subdf3_impl_at _ _ _ subdf3_contains subdf3_calls adddf3_contains
+
+/-- `__subdf3` meets `subdf3Spec`. -/
+theorem subdf3_verified :
+    Verified Generated.program subdf3Entry (subdf3Sem.withBound subdf3Spec.cuBound) :=
+  subdf3_verified_at _ _ _ subdf3_contains subdf3_calls adddf3_contains
+
+/-- Every build of `__subdf3` must meet `subdf3Sem`: this one does (within the harness bound). -/
+theorem subdf3_correct : Correct Generated.program subdf3Entry subdf3Sem :=
+  subdf3_verified.correct
+
+/-- The post with the result plus one fails on `1.0 - 2.0` (the result is not a NaN). -/
+theorem subdf3_not_wrong_post :
+    ¬ Correct Generated.program subdf3Entry { subdf3Sem with post := subdf3PostPlusOne } :=
+  subdf3_not_wrong_post_at _ _ _ subdf3_contains subdf3_calls adddf3_contains
+
+/-- No spec bound below 240 holds: the worst feasible input runs out of 239 CUs, so the
+spec's bound is tight. -/
+theorem subdf3_not_cu239 :
+    ¬ Satisfies Generated.program subdf3Entry { subdf3Spec with cuBound := fun _ => 239 } :=
+  subdf3_not_cu239_at _ _ _ subdf3_contains subdf3_calls adddf3_contains
 
 end Builtins.Float

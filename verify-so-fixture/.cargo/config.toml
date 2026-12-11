@@ -1,0 +1,18 @@
+# program-test's flags without its --export list, linked by
+# scripts/sbpf-linker-asm.sh, which also writes the assembly listing
+# (<rustc's output>.so.s) that `verify-so --asm` and `prove-so --asm` read.
+[target.bpfel-unknown-none]
+linker = "../scripts/sbpf-linker-asm.sh"
+rustflags = [
+    "-C",
+    "panic=abort",
+    "-C",
+    "relocation-model=static",
+    "-C",
+    "link-arg=--llvm-args=--bpf-stack-size=4096",
+    "-C",
+    "link-arg=--llvm-args=--bpf-allows-libcalls",
+]
+
+[alias]
+build-bpf = "build --release --target bpfel-unknown-none -Z build-std=core,alloc"

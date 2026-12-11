@@ -6,7 +6,7 @@ normal_tie_even 100
 overflow_inf 74
 snan_operand 32
 subnormal_operand 195
-subnormal_result 204
+subnormal_result 203
 underflow_zero 155
 vec_01 127
 vec_02 97
@@ -14,5 +14,5 @@ vec_04 40
 vec_05 40
 vec_07 37
 vec_08 35
-worst_cu 251
+worst_cu 250
 zero_operand 40

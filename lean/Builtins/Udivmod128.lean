@@ -1,7 +1,5 @@
 import Sbpf.VcgenTac
-import Builtins.VcSplit
-import Builtins.Generated.Program
-import Builtins.Generated.Entries
+import Sbpf.VcSplit
 import Builtins.Float.Entry
 import Builtins.Lemmas.Mul64
 import Builtins.Lemmas.Div64
@@ -27,6 +25,12 @@ but closes a path as soon as its newest path condition contradicts an earlier on
 (`bv_contra`), before its conclusion splits into one goal per invariant clause.
 `dsolve` then tries cheap closers first (`assumption`, `contradiction`, `decide`)
 and `omega` after the `BitVec` facts are read as `Nat` facts.
+
+The variants are wrapped in `cuv` (the identity, behind an `opaque`), so that symbolic
+execution leaves their inequalities folded: `dsolve` skips them (`not_cu`: its `decide`
+would have the kernel evaluate the divisions inside) and each obligation closes them
+first with its own script (`cu_only`), from a few facts and `omega` on a cleared context
+(`clear_all`), or with the `LCost`/`RCost` lemmas of the correction loops.
 -/
 
 namespace Builtins.Udivmod128
@@ -1125,6 +1129,227 @@ theorem Dv_div_ge (s0 : State) {k : Nat} (hk : k ≤ 64) :
     show k + (64 - k) = 64 by omega]
   unfold Dv; omega
 
+/-! ## CU classes of the entry state
+
+The tight CU bounds (`Udivti3/Annot.lean`, `Umodti3/Annot.lean`) charge a path by a few
+facts about the operands that the bytecode tests along the way. The variants name them
+on the entry state `s0`; the lemmas below are what rules out the costlier combinations.
+
+* `Lo`: `n_lo < d_lo`. The entry's `jge` on the low words falls through (1 CU more in
+  `__udivti3`, 3 in `__umodti3`). A final correction that finds `r_hi = d_hi` and
+  `r_lo ≥ d_lo` with no borrow from `n_lo - p_lo` (its costliest exit) needs `¬ Lo`
+  (`not_lo_of_nb`).
+* `Close`: `n_hi - d_hi ≤ d_hi + 1`, the close-operands test runs (about 10 CUs at the
+  entry). Then the quotient is at most 3 (`close_div_le`) and the 64-bit quotient path is
+  not taken (`q64_not_close`).
+* `Hi`: `d_hi < 2^31`, so `clz(d_hi) ≥ 33` (`norm_hi`): the only divisors of the
+  64-bit quotient path, whose `clz` skips its first level. -/
+
+/-- `n_lo < d_lo`. -/
+def Lo (s0 : State) : Prop := s0.regs 1 < s0.regs 3
+
+/-- The close-operands test runs: not `d_hi + 1 < n_hi - d_hi` (the bytecode's test). -/
+def Close (s0 : State) : Prop := ¬ s0.regs 4 + 1#64 < s0.regs 2 - s0.regs 4
+
+/-- `d_hi < 2^31`. -/
+def Hi (s0 : State) : Prop := (s0.regs 4).toNat < 2 ^ 31
+
+instance (s0 : State) : Decidable (Lo s0) := inferInstanceAs (Decidable (_ < _))
+instance (s0 : State) : Decidable (Close s0) := inferInstanceAs (Decidable (¬ _))
+instance (s0 : State) : Decidable (Hi s0) := inferInstanceAs (Decidable (_ < _))
+
+/-- Close operands: `n < 4·d`, so the quotient is at most 3. -/
+theorem close_div_le {s0 : State} (hc : Close s0) (h4 : ¬ s0.regs 4 = 0#64) :
+    Nv s0 / Dv s0 ≤ 3 := by
+  have hD := Dv_ge64 h4
+  have h4' : (s0.regs 4).toNat ≠ 0 := fun h => h4 (BitVec.eq_of_toNat_eq (by simpa using h))
+  unfold Close at hc
+  simp only [BitVec.not_lt, BitVec.le_def, Sbpf.toNat_add', Sbpf.toNat_sub',
+    BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod] at hc
+  have h1 := (s0.regs 1).isLt
+  have h4l := (s0.regs 4).isLt
+  have h2 := (s0.regs 2).isLt
+  have h3 := (s0.regs 3).isLt
+  have hlt : Nv s0 < 4 * Dv s0 := by unfold Nv Dv; omega
+  have := (Nat.div_lt_iff_lt_mul (by omega : 0 < Dv s0) (y := 4)).mpr hlt
+  omega
+
+/-- `clz(x) ≥ 33` exactly when `x < 2^31`. -/
+theorem norm_hi {x : BitVec 64} {c : Nat} (hN : Norm x c) : 33 ≤ c ↔ x.toNat < 2 ^ 31 := by
+  obtain ⟨hc, h1, h2⟩ := hN
+  constructor
+  · intro h
+    have : x.toNat * 2 ^ 33 ≤ x.toNat * 2 ^ c :=
+      Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by decide) h)
+    omega
+  · intro h
+    refine Nat.le_of_not_lt fun h' => ?_
+    have : x.toNat * 2 ^ c ≤ x.toNat * 2 ^ 32 :=
+      Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by decide) (by omega))
+    omega
+
+/-- Close operands never take the 64-bit quotient path (`n_hi >> (96 - s) ≠ 0` with
+`s = clz(d_hi) > 32`). -/
+theorem q64_not_close {s0 : State} {c e : Nat} (hN : Norm (s0.regs 4) c) (hc : 32 < c)
+    (hz : ¬ s0.regs 2 >>> e = 0#64) (he : e = 96 - c) :
+    ¬ Close s0 := by
+  intro hcl
+  have hhi := (norm_hi hN).mp (by omega)
+  have hc64 := hN.1
+  unfold Close at hcl
+  simp only [BitVec.not_lt, BitVec.le_def, Sbpf.toNat_add', Sbpf.toNat_sub',
+    BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod] at hcl
+  have h2 := (s0.regs 2).isLt
+  have h4l := (s0.regs 4).isLt
+  have hn : (s0.regs 2).toNat < 2 ^ 33 := by omega
+  apply hz
+  apply BitVec.eq_of_toNat_eq
+  rw [BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow, BitVec.toNat_ofNat, Nat.zero_mod]
+  apply Nat.div_eq_of_lt
+  have : 2 ^ 33 ≤ 2 ^ e := Nat.pow_le_pow_right (by decide) (by omega)
+  omega
+
+/-- A remainder `R = N - Q·D` whose high word is `d_hi` is below `2·D`: one more
+subtraction at most. -/
+theorem div_le_of_hi {N D Q rh rl dh dl : Nat} (hD : D = dh * 2 ^ 64 + dl) (hdh : 0 < dh)
+    (hrl : rl < 2 ^ 64) (hrh : rh = dh) (hN : N = Q * D + (rh * 2 ^ 64 + rl)) :
+    N / D ≤ Q + 1 := by
+  have hDp : 0 < D := by omega
+  have hR : rh * 2 ^ 64 + rl < 2 * D := by subst hrh; omega
+  have : N < (Q + 2) * D := by rw [Nat.add_mul]; omega
+  have := (Nat.div_lt_iff_lt_mul hDp).mpr this
+  omega
+
+/-- A 128-bit value whose high word is `d_hi` is below `2·d`. -/
+theorem R128_lt2 {s0 : State} {A B : BitVec 64} (h4 : ¬ s0.regs 4 = 0#64) (h : A = s0.regs 4) :
+    R128 A B < 2 * Dv s0 := by
+  subst h
+  have h4' : (s0.regs 4).toNat ≠ 0 := fun h => h4 (BitVec.eq_of_toNat_eq (by simpa using h))
+  have := B.isLt
+  unfold R128 Dv
+  omega
+
+/-- The costliest exit of the final correction (`r_hi = d_hi`, `r_lo ≥ d_lo`, the low
+words subtracted without a borrow) needs `n_lo ≥ d_lo`. -/
+theorem not_lo_of_nb {s0 : State} {p : Nat} (hnb : p ≤ (s0.regs 1).toNat)
+    (hr : (s0.regs 3).toNat ≤ (s0.regs 1).toNat - p) : ¬ Lo s0 := by
+  unfold Lo; rw [BitVec.lt_def]; omega
+
+/-- At least one more step: `D ≤ R`. -/
+theorem one_le_div {R D : Nat} (h : D ≤ R) (hD : 0 < D) : 1 ≤ R / D :=
+  (Nat.le_div_iff_mul_le hD).mpr (by omega)
+
+/-- The cases `omega` needs of a quotient by a non-literal: `R / D ≤ k` or `(k + 1)·D ≤ R`. -/
+theorem div_le_or (R D k : Nat) (hD : 0 < D) : R / D ≤ k ∨ (k + 1) * D ≤ R := by
+  rcases Nat.lt_or_ge R ((k + 1) * D) with h | h
+  · exact Or.inl (Nat.lt_succ_iff.mp ((Nat.div_lt_iff_lt_mul hD).mpr h))
+  · exact Or.inr h
+
+/-- `N / D ≤ Q + 1` unless `N ≥ Q·D + 2·D`. -/
+theorem div_le_succ_or (N D Q : Nat) (hD : 0 < D) : N / D ≤ Q + 1 ∨ Q * D + 2 * D ≤ N := by
+  rcases div_le_or N D (Q + 1) hD with h | h
+  · exact Or.inl h
+  · right; rw [Nat.add_mul, Nat.add_mul] at h; omega
+
+/-- `(N - Q·D) / D = N / D - Q`. -/
+theorem sub_mul_div' (N Q D : Nat) : (N - Q * D) / D = N / D - Q := by
+  rw [Nat.mul_comm]; exact Nat.sub_mul_div N D Q
+
+/-- The 33-bit path's correction loop: `b` CUs per correction left (`c ≥ 1`), `a` for the
+last, and `k` more when two or more are left (the next-to-last may leave `r_hi = d_hi`,
+which costs `k` more and leaves exactly one, `div_le_of_hi`). -/
+def RCost (a b k c : Nat) : Nat := b * c + a + k * min 1 (c - 1)
+
+/-- A CU potential, kept folded through the symbolic execution (`vcgen_exec` does not
+unfold it), so that the variant inequalities stay recognizable (`cu_only`) and get
+their own closers instead of the invariant clauses' heavier ones. -/
+opaque cuvImpl : { f : Nat → Nat // ∀ n, f n = n } := ⟨id, fun _ => rfl⟩
+
+/-- See above: the identity, behind an `opaque` so that not even the kernel unfolds it. -/
+def cuv (n : Nat) : Nat := cuvImpl.1 n
+
+theorem cuv_eq (n : Nat) : cuv n = n := cuvImpl.2 n
+
+open Lean Elab Tactic in
+/-- Run `t` on the goal if it is a variant inequality (mentions `cuv`), else do nothing. -/
+elab "cu_only " t:tactic : tactic => do
+  let ty ← instantiateMVars (← (← getMainGoal).getType)
+  if (ty.find? (fun e => e.isConstOf ``cuv)).isSome then evalTactic t
+
+open Lean Elab Tactic in
+/-- Clear every hypothesis that nothing else depends on (newest first), so that `omega`
+on a variant inequality does not read the path's large `BitVec` facts. -/
+elab "clear_all" : tactic => withMainContext do
+  let mut g ← getMainGoal
+  for d in (← getLCtx).decls.toList.reverse do
+    match d with
+    | some d =>
+      if d.isImplementationDetail then continue
+      try g ← g.clear d.fvarId catch _ => pure ()
+    | none => pure ()
+  replaceMainGoal [g]
+
+open Lean Elab Tactic in
+/-- Fail on a variant inequality: `dsolve`'s `decide` would have the kernel unfold the
+divisions inside it. -/
+elab "not_cu" : tactic => do
+  let ty ← instantiateMVars (← (← getMainGoal).getType)
+  if (ty.find? (fun e => e.isConstOf ``cuv)).isSome then throwError "not_cu: a variant inequality"
+
+/-- A `divlu_norm` correction loop's CUs: `a` for the final test, `b + k` per
+correction, except that the second of two corrections (and the only one when
+`rhat ≥ 2^31`) always ends the loop (`rhat + vn1 ≥ 2^32`), so it costs `k` less. `c` is the
+corrections left (at most 2), `rhat < 2^32` the estimate's remainder. -/
+def LCost (a b k c rhat : Nat) : Nat :=
+  a + b * c + k * min (min 1 c) (c - min 1 c + (1 - rhat / 2 ^ 31))
+
+/-! The obligations of a `divlu_norm` correction loop, on `LCost` (the digit estimate `q`,
+the digit `d ≤ q ≤ d + 2`, the remainder estimate `r < 2^32`, `vn1 ≥ 2^31`). Stated
+on the goals' own shape `x + (V' + t + K) ≤ V + t + K`, so that the scripts `apply` them
+instead of running `omega` over a path's whole context. -/
+
+/-- The final test fails: no correction left. -/
+theorem lcost_exit {a b k c r x t K : Nat} (hx : x ≤ a) :
+    x + (t + K) ≤ LCost a b k c r + t + K := by
+  unfold LCost; omega
+
+/-- A correction that ends the loop (`rhat ≥ 2^32` after it, or the last test). -/
+theorem lcost_break {a b k q d r x t K : Nat} (hdq : d < q) (hx : x ≤ a + b) :
+    x + (t + K) ≤ LCost a b k (q - d) r + t + K := by
+  unfold LCost
+  have : 1 ≤ q - d := by omega
+  have : b ≤ b * (q - d) := Nat.le_mul_of_pos_right _ (by omega)
+  omega
+
+/-- A correction that loops back: `q - 1`, `rhat + vn1 < 2^32` (so `rhat < 2^31`
+before and `rhat + vn1 ≥ 2^31` after). -/
+theorem lcost_step {a b k q q' d r r' v x t K : Nat} (hdq : d < q) (hq : q ≤ d + 2)
+    (hq' : q' = q - 1) (hr' : r' = r + v) (hv : 2 ^ 31 ≤ v) (hr : r + v ≤ 4294967295)
+    (hx : x ≤ b + k) :
+    x + (LCost a b k (q' - d) r' + t + K) ≤ LCost a b k (q - d) r + t + K := by
+  subst hq' hr'
+  unfold LCost
+  have h1 : (r + v) / 2 ^ 31 = 1 := by
+    rw [Nat.div_eq_iff (by decide)]; simp only [Nat.reducePow]; omega
+  have h2 : r / 2 ^ 31 = 0 := Nat.div_eq_of_lt (by simp only [Nat.reducePow]; omega)
+  rw [h1, h2]
+  rcases (show q - d = 1 ∨ q - d = 2 by omega) with h | h
+  · rw [show q - 1 - d = 0 by omega, h]; simp; omega
+  · rw [show q - 1 - d = 1 by omega, h]; simp; omega
+
+/-- Into the loop: at most two corrections. -/
+theorem lcost_entry {a b k q d r x t K K' : Nat} (hq : q ≤ d + 2)
+    (hx : x + a + 2 * b + k + K ≤ K') :
+    x + (LCost a b k (q - d) r + t + K) ≤ t + K' := by
+  unfold LCost
+  have : q - d ≤ 2 := by omega
+  have : min (min 1 (q - d)) (q - d - min 1 (q - d) + (1 - r / 2 ^ 31)) ≤ 1 := by omega
+  have : k * min (min 1 (q - d)) (q - d - min 1 (q - d) + (1 - r / 2 ^ 31)) ≤ k := by
+    have := Nat.mul_le_mul_left k this; simpa using this
+  have : b * (q - d) ≤ b * 2 := Nat.mul_le_mul_left b (by omega)
+  omega
+
+
 /-! ## Tactics -/
 
 open Lean Meta Elab Tactic in
@@ -1391,37 +1616,7 @@ macro_rules
           Sbpf.readLE_writeLE_offsets_right, Sbpf.readLE_fillMem_self, Sbpf.readLE_const, Sbpf.and_mask32, Sbpf.and_mask16, Sbpf.and_mask8, List.range_succ, -BitVec.toNat_add, -BitVec.toNat_sub,
           -BitVec.toNat_mul, Sbpf.toNat_add', Sbpf.toNat_sub', Sbpf.toNat_mul', $args,*] at *))
 
-/-- The `simp` of `vcgen_exec`, on the goal only and without introducing anything: for
-obligations whose hypotheses the caller has already introduced and named, so that they
-can be passed as rewrite rules (the concrete runs of `Udivti3Worst`/`Umodti3Worst`). -/
-syntax (name := vcgenExecHere) "vcgen_exec_here" (" [" Lean.Parser.Tactic.simpArg,* "]")? : tactic
-
-macro_rules
-  | `(tactic| vcgen_exec_here $[[$args,*]]?) => do
-    let args := args.map (·.getElems) |>.getD #[]
-    `(tactic| (
-      set_option linter.unusedSimpArgs false in
-      set_option maxRecDepth 100000 in
-      simp (config := { maxSteps := 4000000 }) [
-          Sbpf.reduceFinValLit, Sbpf.reduceInt32ToUInt32, Sbpf.reduceClosedGetD, Sbpf.wpStep_succ, Sbpf.wpBody, Sbpf.wpSys,
-          Sbpf.syscallOfHash, Sbpf.Syscall.cost, Sbpf.sysPre, Sbpf.sysPost, Sbpf.memOpCost,
-          Sbpf.memOpBaseCost, Sbpf.cpiBytesPerUnit, Sbpf.syscallBaseCost, Sbpf.SysWrites,
-          Sbpf.nonoverlapping, Sbpf.wpNext, Sbpf.wpCall, Sbpf.wpInsn,
-          Sbpf.reduceDecode, Sbpf.Annot.invAt, Sbpf.Annot.varAt,
-          Sbpf.cutState, Sbpf.contState, Sbpf.retState, Sbpf.enterState, Sbpf.callFrame,
-          Sbpf.State.setReg_regsOf, Sbpf.regsOf_0, Sbpf.regsOf_1, Sbpf.regsOf_2, Sbpf.regsOf_3, Sbpf.regsOf_4, Sbpf.regsOf_5, Sbpf.regsOf_6, Sbpf.regsOf_7, Sbpf.regsOf_8, Sbpf.regsOf_9, Sbpf.regsOf_10,
-          Sbpf.State.reg_0, Sbpf.State.reg_1, Sbpf.State.reg_2, Sbpf.State.reg_3, Sbpf.State.reg_4, Sbpf.State.reg_5, Sbpf.State.reg_6, Sbpf.State.reg_7, Sbpf.State.reg_8, Sbpf.State.reg_9, Sbpf.State.reg_10, Sbpf.State.reg_11, Sbpf.State.reg_12, Sbpf.State.reg_13, Sbpf.State.reg_14, Sbpf.State.reg_15,
-          Sbpf.Footprint, Sbpf.opcCls, Sbpf.memWidth, Sbpf.alu64, Sbpf.alu32, Sbpf.operand,
-          Sbpf.cond, Sbpf.Insn.immSx, Sbpf.Insn.offSx, Sbpf.Insn.imm64, Sbpf.endian,
-          BitVec.ule_iff_le, BitVec.ult_iff_lt, Sbpf.ule_eq_false_iff, Sbpf.ult_eq_false_iff,
-          Sbpf.maxCallDepth, Sbpf.stackFrameSize, Sbpf.stackScratch, Sbpf.stackEnd,
-          Sbpf.mmStackStart, Sbpf.accOk_v3Regions, Sbpf.readLE_writeLE_self8,
-          Sbpf.readLE_writeLE_self4, Sbpf.readLE_writeLE_self2, Sbpf.readLE_writeLE_self1,
-          Sbpf.readLE_writeLE_offsets, Sbpf.readLE_writeLE_offsets_left,
-          Sbpf.readLE_writeLE_offsets_right, Sbpf.readLE_fillMem_self, Sbpf.readLE_const, Sbpf.and_mask32, Sbpf.and_mask16, Sbpf.and_mask8, List.range_succ, -BitVec.toNat_add, -BitVec.toNat_sub,
-          -BitVec.toNat_mul, Sbpf.toNat_add', Sbpf.toNat_sub', Sbpf.toNat_mul', $args,*]))
-
-/-- On an obligation stated alone (`EntryVC`/`CutVC`, `Builtins/VcSplit.lean`): unfold it
+/-- On an obligation stated alone (`EntryVC`/`CutVC`, `Sbpf/VcSplit.lean`): unfold it
 (and `lemmas`) to the goal `vcgen_goals [lemmas]` leaves for it, for `vcgen_exec`. -/
 syntax (name := vcGoal) "vc_goal" (" [" Lean.Parser.Tactic.simpArg,* "]")? : tactic
 
