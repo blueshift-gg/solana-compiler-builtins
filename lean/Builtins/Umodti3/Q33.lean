@@ -23,9 +23,27 @@ theorem vc_178 : CutVC Builtins.Generated.program e₀ spec (ann e₀) (e₀ + 1
   all_goals cu_only (try (simp only [cuv_eq, LCost, RCost] at ⊢; clear_all; omega))
   all_goals cu_only (
     simp only [cuv_eq, W_eq]
-    generalize Nv s0 / Dv s0 = A at *
-    generalize (s.regs 6).toNat / (((s.regs 7).toNat + 1) % 18446744073709551616) = B at *
-    omega)
+    by_cases hc : Close s0
+    · simp only [hc, ↓reduceIte]
+      have hW : 0 < 2 ^ (64 - (s.regs 0).toNat) := Nat.two_pow_pos _
+      have hD : 0 < Dv s0 := Dv_pos ‹_›
+      have h3 := close_div_le hc ‹_›
+      first
+        | (have h1 := q33_close (N := Nv s0) (D := Dv s0) hW (by with_reducible assumption)
+             (by with_reducible assumption) (by with_reducible assumption) (by bv_nat; omega) hD
+             (Builtins.Div64.q33_le hW (by with_reducible assumption) (by with_reducible assumption)
+               (by with_reducible assumption) (BitVec.isLt _) (by bv_nat; omega)) h3
+           generalize Nv s0 / Dv s0 = A at *
+           generalize (s.regs 6).toNat / (((s.regs 7).toNat + 1) % 18446744073709551616) = B at *
+           omega)
+        | (have h1 := q33_close_max (N := Nv s0) (D := Dv s0) hW (by with_reducible assumption)
+             (by with_reducible assumption) (by first | rfl | decide) (BitVec.isLt _) hD
+           generalize Nv s0 / Dv s0 = A at *
+           omega)
+    · simp only [hc, ↓reduceIte]
+      generalize Nv s0 / Dv s0 = A at *
+      generalize (s.regs 6).toNat / (((s.regs 7).toNat + 1) % 18446744073709551616) = B at *
+      omega)
   all_goals (
     have hW : 0 < 2 ^ (64 - (s.regs 0).toNat) := Nat.two_pow_pos _
     have hD : 0 < Dv s0 := Dv_pos ‹_›

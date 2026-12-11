@@ -24,6 +24,7 @@ theorem vc_entry : EntryVC Builtins.Generated.program e₀ spec (ann e₀) := by
   all_goals cu_only (
     simp only [cuv_eq]
     have := dl_le s0
+    have := ml_le s0
     by_cases hc : Close s0
     · rw [B35_close hc]; omega
     · rw [B35_nclose hc]

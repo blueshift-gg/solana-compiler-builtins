@@ -37,6 +37,9 @@ transcription's values at that point, as functions of the entry registers
   shift amount a register, so both shift amounts of the rounding have one form
   (`amt_shift`, `amt_halfway`).
 * `e + 231`: after rounding: `r0 = roundedSig …`.
+* `e + 250`: the slot after the final `goto` (`e + 249`), with invariant `False`, so that
+  the symbolic run of that `goto`'s dead fall-through stops there, whatever function the
+  linker places next.
 
 **CU bound** (197, `divdf3Spec`'s, the worst feasible path). Each variant bounds the
 CUs still needed from its cut point, and depends on the entry state: on whether `a`
@@ -240,18 +243,20 @@ abbrev SubB (s0 : State) : Prop := expField (s0.regs 2) = 0#64
 /-! ### The annotation -/
 
 def ann (e : Nat) : Annot Builtins.Generated.program where
-  cuts := [e + 50, e + 105, e + 113, e + 160, e + 168, e + 203, e + 212, e + 231]
+  cuts := [e + 50, e + 105, e + 113, e + 160, e + 168, e + 203, e + 212, e + 231, e + 250]
   inv := fun j =>
     if j = e + 50 then some I50 else if j = e + 105 then some I105
     else if j = e + 113 then some I113 else if j = e + 160 then some I160
     else if j = e + 168 then some I168 else if j = e + 203 then some I203
     else if j = e + 212 then some I212 else if j = e + 231 then some I231
+    else if j = e + 250 then some fun _ _ => False
     else none
   variant := fun j =>
     if j = e + 50 then some V50 else if j = e + 105 then some V105
     else if j = e + 113 then some V113 else if j = e + 160 then some V160
     else if j = e + 168 then some V168 else if j = e + 203 then some V203
     else if j = e + 212 then some V212 else if j = e + 231 then some V231
+    else if j = e + 250 then some fun _ _ => 0
     else none
 
 /-! ### Tactics for the obligations -/

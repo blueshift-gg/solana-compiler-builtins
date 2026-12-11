@@ -837,6 +837,41 @@ def mutDiv (x : Array UInt64) : R (Array UInt64) := do
   | 6 => return words n (if ← coin then d * 2 % 2 ^ 128 else d / 2)
   | _ => genDiv
 
+/-- `v ≤ 2^127` as a two's complement 128-bit value, negated when `neg`. -/
+def signed (v : Nat) (neg : Bool) : Nat := if neg then (2 ^ 128 - v) % 2 ^ 128 else v
+
+/-- The magnitude and sign of a two's complement 128-bit value. -/
+def unsigned (v : Nat) : Nat × Bool := if v < 2 ^ 127 then (v, false) else (2 ^ 128 - v, true)
+
+/-- Magnitudes from `genDiv`/`mutDiv` that fit (at most `2^127`, halved otherwise), with signs:
+`neg` for the dividend and divisor, kept where they are zero or `2^127`. -/
+def sdivWords (x : Array UInt64) (na nb : Bool) : Array UInt64 :=
+  let (n, d) := ofWords x
+  let top := 2 ^ 127
+  let (n, d) := if n ≤ top && d ≤ top then (n, d) else (n / 2, d / 2)
+  words (signed n (n = top || na)) (signed d (d = top || nb))
+
+/-- A signed division `a / b` (`__divti3`, `__modti3`), as the words of `a` and `b`. Their
+`__udivti3`/`__umodti3` calls see magnitudes of at most `2^127`, so the costliest unsigned
+path (64-bit quotient with `clz(d_hi) = 33`, which needs `n_hi ≥ 2^63`) only runs for
+`a = i128::MIN`: half the draws are that dividend over a divisor near `2^127 / q`, `q` a
+33-bit quotient, whose remainder is below `q`. -/
+def genSDiv : R (Array UInt64) := do
+  if (← below 2) = 0 then
+    let q := 2 ^ 32 + (← next64).toNat % 2 ^ 33
+    let d := 2 ^ 127 / q - (← below 64)
+    return words (2 ^ 127) (signed d (← coin))
+  return sdivWords (← genDiv) (← coin) (← coin)
+
+def mutSDiv (x : Array UInt64) : R (Array UInt64) := do
+  let (a, b) := ofWords x
+  let (n, na) := unsigned a
+  let (d, nb) := unsigned b
+  match ← below 4 with
+  | 0 => return words (signed n (n = 2 ^ 127 || !na)) b
+  | 1 => return words a (signed d (d = 2 ^ 127 || !nb))
+  | _ => return sdivWords (← mutDiv (words n d)) na nb
+
 def gen64s (k : Nat) : R (Array UInt64) := do
   let mut out := #[]
   for _ in [0:k] do
@@ -853,19 +888,102 @@ def mut64s (x : Array UInt64) : R (Array UInt64) := do
   | 1 => return x.set! w (x[w]! + (← small))
   | _ => return x.set! w (← next64)
 
+/-- An f32 operand, zero-extended: random bits, a subnormal of a few significant bits, an
+exponent near the subnormal range or the bias, with either sign. -/
+def mulsfGenF32 : R UInt64 := do
+  let sign : UInt64 := if ← coin then 0 else 0x80000000
+  let mant : UInt64 ← match ← below 4 with
+    | 0 => pure ((← next64) &&& 0x7fffff)
+    | 1 => pure (((← next64) &&& 0x7fffff) >>> (← below 24).toUInt64)
+    | 2 => pure (← below 8).toUInt64
+    | _ => pure (0x7fffff - (← below 8).toUInt64)
+  let exp : UInt64 ← match ← below 4 with
+    | 0 => pure 0
+    | 1 => pure (← below 256).toUInt64
+    | 2 => pure (← below 32).toUInt64
+    | _ => pure (112 + (← below 32).toUInt64)
+  return sign ||| (exp <<< 23) ||| mant
+
+def mulsfMutF32 (x : Array UInt64) : R (Array UInt64) := do
+  let w ← below x.size
+  match ← below 4 with
+  | 0 => return x.set! w ((x[w]! ^^^ ((1 : UInt64) <<< (← below 32).toUInt64)) &&& 0xffffffff)
+  | 1 => return x.set! w ((x[w]! + (← small)) &&& 0xffffffff)
+  | 2 => return x.set! w ((x[w]! - (← small)) &&& 0xffffffff)
+  | _ => return x.set! w (← mulsfGenF32)
+
 /-- How `worst` explores a builtin with register arguments only. -/
 structure Space where
   gen : R (Array UInt64)
   mutate : Array UInt64 → R (Array UInt64)
 
+/-- A `powi` exponent: many bits set (the most products), its negation, or any `i32`. -/
+def genPowiExp : R UInt64 := do
+  match ← below 4 with
+  | 0 => pure 0x7fffffff
+  | 1 => pure 0x80000001
+  | 2 => pure ((0xffffffff : UInt64) >>> (← below 32).toUInt64)
+  | _ => pure ((← next64) &&& 0xffffffff)
+
+/-- Flip a bit of a `powi` exponent (the low half of the second argument). -/
+def mutPowiExp (x : Array UInt64) : R (Array UInt64) := do
+  return x.set! 1 ((x[1]! ^^^ ((1 : UInt64) <<< (← below 32).toUInt64)) &&& 0xffffffff)
+
+/-- `__powisf2`: an f32 base near 1 (long chains that stay finite) or from `mulsfGenF32`, and
+an exponent from `genPowiExp`. -/
+def genPowisf : R (Array UInt64) := do
+  let a ← match ← below 3 with
+    | 0 => mulsfGenF32
+    | _ => do
+      let d := ((← next64) &&& 0x7fffff) >>> (← below 23).toUInt64
+      let one : UInt64 := 0x3f800000
+      let m := if ← coin then one + d else one - d
+      pure (if ← coin then m ||| 0x80000000 else m)
+  return #[a, ← genPowiExp]
+
+def mutPowisf (x : Array UInt64) : R (Array UInt64) := do
+  match ← below 4 with
+  | 0 | 1 => return x.set! 0 (x[0]! ^^^ ((1 : UInt64) <<< (← below 23).toUInt64))
+  | 2 => return x.set! 0 (← mulsfGenF32)
+  | _ => mutPowiExp x
+
+/-- `__powidf2`: a base near 1 (long chains that stay finite) or from `genF`, and an
+exponent from `genPowiExp`. -/
+def genPowi : R (Array UInt64) := do
+  let a ← match ← below 3 with
+    | 0 => genF
+    | _ => do
+      let d := (← next64) >>> (12 + (← below 52).toUInt64)
+      let one : UInt64 := 0x3ff0000000000000
+      let m := if ← coin then one + d else one - d
+      pure (if ← coin then m ||| 0x8000000000000000 else m)
+  return #[a, ← genPowiExp]
+
+def mutPowi (x : Array UInt64) : R (Array UInt64) := do
+  match ← below 4 with
+  | 0 | 1 => return x.set! 0 (x[0]! ^^^ ((1 : UInt64) <<< (← below 52).toUInt64))
+  | 2 => return x.set! 0 (← mutF x[0]!)
+  | _ => mutPowiExp x
+
 def spaceOf : String → Option Space
+  | "powidf2" => some ⟨genPowi, mutPowi⟩
   | "adddf3" | "subdf3" | "muldf3" | "divdf3" | "gedf2" | "gtdf2" | "ledf2" | "ltdf2"
   | "eqdf2" | "nedf2" | "unorddf2" => some ⟨genF2, mutF2⟩
+  | "fdim" | "fminimum_num" | "fmaximum_num" | "fminimum" | "fmaximum" => some ⟨genF2, mutF2⟩
   | "negdf2" | "fixunsdfdi" =>
     some ⟨do return #[← genF], fun x => do return #[← mutF x[0]!]⟩
   | "floatundidf" => some ⟨gen64s 1, mut64s⟩
   | "udivti3" | "umodti3" => some ⟨genDiv, mutDiv⟩
+  | "divti3" | "modti3" => some ⟨genSDiv, mutSDiv⟩
   | "multi3" => some ⟨gen64s 4, mut64s⟩
+  | "sqrt" => some ⟨do return #[← genF], fun x => do return #[← mutF x[0]!]⟩
+  | "sqrtf" => some ⟨gen64s 1, mut64s⟩
+  | "mulsf3" => some ⟨do return #[← mulsfGenF32, ← mulsfGenF32], mulsfMutF32⟩
+  | "powisf2" => some ⟨genPowisf, mutPowisf⟩
+  | "cbrtf" => some ⟨gen64s 1, mut64s⟩
+  | "cbrt" => some ⟨gen64s 1, mut64s⟩
+  | "fmaf" => some ⟨gen64s 3, mut64s⟩
+  | "fma" => some ⟨gen64s 3, mut64s⟩
   | _ => none
 
 def memBuiltins : List String := ["memcpy", "memmove", "memset", "memcmp", "bcmp"]

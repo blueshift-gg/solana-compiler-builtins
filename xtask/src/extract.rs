@@ -807,6 +807,8 @@ enum Expect {
     R0(u64),
     /// `r0` is a NaN.
     Nan,
+    /// `r0` is a zero-extended f32 NaN (`__truncdfsf2`).
+    Nan32,
     /// `(r0, r2)` equals (an i128 result, low word first).
     Pair(u64, u64),
     /// `r0 as i64 >= 0` (`__gedf2`) or `> 0` (`__gtdf2`) is the bool.
@@ -870,12 +872,61 @@ fn call_of(name: &str, data: &[u8]) -> Result<Option<Call>, String> {
     Ok(Some(match name {
         "adddf3" | "subdf3" | "muldf3" | "divdf3" => scalar(vec![w(0), w(1)], exact(w(2))?),
         "negdf2" | "fixunsdfdi" | "floatundidf" => scalar(vec![w(0)], exact(w(1))?),
+        "fixdfdi" | "floatdidf" | "floatsidf" | "floatunsidf" => scalar(vec![w(0)], exact(w(1))?),
+        "floor" | "ceil" | "trunc" | "round" | "rint" => scalar(vec![w(0)], exact(w(1))?),
         "gedf2" => scalar(vec![w(0), w(1)], Expect::Ge(w(2) == 1)),
         "gtdf2" => scalar(vec![w(0), w(1)], Expect::Gt(w(2) == 1)),
         "eqdf2" | "ledf2" | "ltdf2" | "nedf2" | "unorddf2" => {
             scalar(vec![w(0), w(1)], exact(w(2))?)
         }
-        "multi3" | "udivti3" | "umodti3" => {
+        "fdim" | "fmaximum" | "fmaximum_num" | "fminimum" | "fminimum_num" => {
+            scalar(vec![w(0), w(1)], exact(w(2))?)
+        }
+        "powidf2" => scalar(vec![w(0), w(1)], exact(w(2))?),
+        "gesf2" => scalar(vec![w(0), w(1)], Expect::Ge(w(2) == 1)),
+        "gtsf2" => scalar(vec![w(0), w(1)], Expect::Gt(w(2) == 1)),
+        "eqsf2" | "lesf2" | "ltsf2" | "nesf2" | "unordsf2" => {
+            scalar(vec![w(0), w(1)], exact(w(2))?)
+        }
+        "extendsfdf2" => scalar(vec![w(0)], exact(w(1))?),
+        "divsf3" => scalar(vec![w(0), w(1)], exact(w(2))?),
+        "fixunssfdi" | "fixsfdi" | "floatundisf" | "floatdisf" | "floatunsisf" | "floatsisf" => {
+            scalar(vec![w(0)], exact(w(1))?)
+        }
+        "floorf" | "ceilf" | "truncf" | "roundf" | "rintf" => scalar(vec![w(0)], exact(w(1))?),
+        "fmod" => scalar(vec![w(0), w(1)], exact(w(2))?),
+        "fmodf" => scalar(
+            vec![w(0), w(1)],
+            match mode {
+                MODE_NAN => Expect::Nan32,
+                _ => exact(w(2))?,
+            },
+        ),
+        "truncdfsf2" => scalar(
+            vec![w(0)],
+            match mode {
+                MODE_NAN => Expect::Nan32,
+                _ => exact(w(1))?,
+            },
+        ),
+        "fixunsdfti" | "fixdfti" | "fixunssfti" | "fixsfti" => {
+            mem_mode()?;
+            scalar(vec![w(0)], Expect::Pair(w(1), w(2)))
+        }
+        "floatuntidf" | "floattidf" | "floatuntisf" | "floattisf" => {
+            scalar(vec![w(0), w(1)], exact(w(2))?)
+        }
+        "fmaximum_numf" | "fmaximumf" | "fminimum_numf" | "fminimumf" | "mulsf3" | "addsf3"
+        | "subsf3" | "fdimf" | "powisf2" => scalar(
+            vec![w(0), w(1)],
+            match mode {
+                MODE_NAN => Expect::Nan32,
+                _ => exact(w(2))?,
+            },
+        ),
+        "sqrt" | "sqrtf" | "cbrtf" | "cbrt" => scalar(vec![w(0)], exact(w(1))?),
+        "fma" | "fmaf" => scalar(vec![w(0), w(1), w(2)], exact(w(3))?),
+        "multi3" | "udivti3" | "umodti3" | "divti3" | "modti3" => {
             mem_mode()?;
             scalar(vec![w(0), w(1), w(2), w(3)], Expect::Pair(w(4), w(5)))
         }
@@ -1015,6 +1066,7 @@ fn expected(c: &Call, m: &Value, vm_heap: &[u8]) -> Result<(), String> {
     let ok = match c.expect {
         Expect::R0(v) => r0 == v,
         Expect::Nan => r0 & !(1 << 63) > 0x7FF0_0000_0000_0000,
+        Expect::Nan32 => r0 >> 32 == 0 && r0 & 0x7FFF_FFFF > 0x7F80_0000,
         Expect::Pair(lo, hi) => (r0, reg(2)) == (lo, hi),
         Expect::Ge(b) => (r0 as i64 >= 0) == b,
         Expect::Gt(b) => (r0 as i64 > 0) == b,

@@ -99,9 +99,41 @@ pub const MIN_SIMILAR_LEN: usize = 8;
 /// The memory builtins, exported without the `__` prefix.
 const MEM: [&str; 5] = ["bcmp", "memcmp", "memcpy", "memmove", "memset"];
 
+/// The libm builtins, exported under their C names (no `__` prefix).
+const LIBM: [&str; 28] = [
+    "cbrt",
+    "cbrtf",
+    "ceil",
+    "ceilf",
+    "fdim",
+    "fdimf",
+    "floor",
+    "floorf",
+    "fma",
+    "fmaf",
+    "fmaximum",
+    "fmaximum_num",
+    "fmaximum_numf",
+    "fmaximumf",
+    "fminimum",
+    "fminimum_num",
+    "fminimum_numf",
+    "fminimumf",
+    "fmod",
+    "fmodf",
+    "rint",
+    "rintf",
+    "round",
+    "roundf",
+    "sqrt",
+    "sqrtf",
+    "trunc",
+    "truncf",
+];
+
 /// The exported symbol of registry builtin `name`.
 pub fn symbol(name: &str) -> String {
-    if MEM.contains(&name) {
+    if MEM.contains(&name) || LIBM.contains(&name) {
         name.to_string()
     } else {
         format!("__{name}")

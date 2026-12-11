@@ -50,9 +50,35 @@ theorem vc_412 : CutVC Builtins.Generated.program e₀ spec (ann e₀) (e₀ + 4
     have hv := split32 (s.regs 0).toNat
     have hvn1 : 2 ^ 31 ≤ (s.regs 0).toNat >>> 32 := by rw [Nat.shiftRight_eq_div_pow]; omega
     have hvn0 : (s.regs 0).toNat % 2 ^ 32 < 2 ^ 32 := Nat.mod_lt _ (by decide)
-    have hle := kle (un := (s.regs 3).toNat >>> 32) hv hvn1 hvn0 hut
-    simp only [Nat.reducePow] at hle
-    exact lcost_entry hle (by decide))
+    by_cases h3 : s0.regs 3 = 0#64
+    · rw [la_dlo h3]
+      have hS : (s.regs 0).toNat =
+          Dv s0 / 2 ^ (64 - (readLE s.mem (s0.regs 10 + 18446744073709551584#64) 8).toNat) := by
+        with_reducible assumption
+      have hS32 : 32 < (readLE s.mem (s0.regs 10 + 18446744073709551584#64) 8).toNat := by
+        with_reducible assumption
+      obtain ⟨hS64, -, -⟩ := (by with_reducible assumption :
+        Norm (s0.regs 4) (readLE s.mem (s0.regs 10 + 18446744073709551584#64) 8).toNat)
+      have hD0 : Dv s0 = (s0.regs 4).toNat * 2 ^ 64 + 0 := by simp [Dv, h3]
+      have hlo := v1_lo_zero hD0 hS32 hS64
+      rw [← hS] at hlo
+      have hv0 : (s.regs 0).toNat = (s.regs 0).toNat >>> 32 * 2 ^ 32 + 0 := by
+        rw [← hlo]; exact split32 _
+      have hun : (s.regs 3).toNat >>> 32 < 2 ^ 32 := by
+        have := (s.regs 3).isLt; rw [Nat.shiftRight_eq_div_pow]; omega
+      have hle := kle0 (ut := (s0.regs 2).toNat >>> 1) hv0 hun
+      simp only [Nat.reducePow] at hle
+      exact lcost_entry_0 hle (by decide)
+    · by_cases hM : (s0.regs 2).toNat ≤ 2 ^ 63
+      · rw [la_mag h3 hM]
+        have hle := kle1 (un := (s.regs 3).toNat >>> 32) hv hvn1 hvn0
+          (show (s0.regs 2).toNat >>> 1 ≤ 2 ^ 62 by rw [Nat.shiftRight_eq_div_pow]; omega)
+        simp only [Nat.reducePow] at hle
+        exact lcost_entry_m hle (by decide)
+      · rw [la_nmag h3 hM]
+        have hle := kle (un := (s.regs 3).toNat >>> 32) hv hvn1 hvn0 hut
+        simp only [Nat.reducePow] at hle
+        exact lcost_entry_t hle (by decide))
   all_goals (
     have hv63 : 9223372036854775808 ≤ (s.regs 0).toNat := by with_reducible assumption
     have hvl := (s.regs 0).isLt
@@ -405,15 +431,31 @@ theorem vc_528 : CutVC Builtins.Generated.program e₀ spec (ann e₀) (e₀ + 5
   all_goals cu_only (
     simp only [cuv_eq]
     have := dm_le s0
+    have := dx_eq s0
     first
       | omega
-      | (have h1 := BitVec.le_def.mp ‹s.regs 8 ≤ s0.regs 1›
-         have h2 := BitVec.le_def.mp ‹s0.regs 3 ≤ s0.regs 1 - s.regs 8›
-         rw [Sbpf.toNat_sub'] at h2
-         have := (s0.regs 1).isLt
-         have := (s.regs 8).isLt
-         rw [dm_nlo (not_lo_of_nb (p := (s.regs 8).toNat) h1 (by omega))]
-         omega))
+      | (have hPle : R128 (s.regs 7) (s.regs 8) ≤ Nv s0 := by with_reducible assumption
+         have hPlt : Nv s0 < R128 (s.regs 7) (s.regs 8) + 2 * Dv s0 := by with_reducible assumption
+         have hPD : R128 (s.regs 7) (s.regs 8) % Dv s0 = 0 := by with_reducible assumption
+         first
+           | (have hB := borrow_one (BitVec.lt_def.mp (by with_reducible assumption : s0.regs 1 < s.regs 8))
+              have hR := R128_sub (nh := s0.regs 2) (nl := s0.regs 1) (ph := s.regs 7) hB hPle
+              rw [R128_nv] at hR
+              have := ex_of_costly s0 hR (by with_reducible assumption) (by with_reducible assumption)
+                hPle hPlt hPD ‹_›
+              omega)
+           | (have h1 := BitVec.le_def.mp ‹s.regs 8 ≤ s0.regs 1›
+              have hB := borrow_zero h1
+              have hR := R128_sub0 (nh := s0.regs 2) (nl := s0.regs 1) (ph := s.regs 7) hB hPle
+              rw [R128_nv] at hR
+              have := ex_of_costly s0 hR (by with_reducible assumption) (by with_reducible assumption)
+                hPle hPlt hPD ‹_›
+              have h2 := BitVec.le_def.mp ‹s0.regs 3 ≤ s0.regs 1 - s.regs 8›
+              rw [Sbpf.toNat_sub'] at h2
+              have := (s0.regs 1).isLt
+              have := (s.regs 8).isLt
+              rw [dm_nlo (not_lo_of_nb (p := (s.regs 8).toNat) h1 (by omega))] at *
+              omega)))
   all_goals (
     have hPle : R128 (s.regs 7) (s.regs 8) ≤ Nv s0 := by with_reducible assumption
     have hPlt : Nv s0 < R128 (s.regs 7) (s.regs 8) + 2 * Dv s0 := by with_reducible assumption

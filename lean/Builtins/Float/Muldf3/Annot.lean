@@ -29,7 +29,8 @@ back to the join `e + 26`; 434 paths):
   SWAR popcount), joined at `e + 214`, its shift, and `b`'s at `e + 224 .. e + 268`,
   joined at `e + 269`; both go back to `e + 26`.
 
-**Annotation** (`ann`): seven cut points, `e + 26`, `77`, `95`, `167`, `214`, `224`, `269`.
+**Annotation** (`ann`): seven cut points, `e + 26`, `77`, `95`, `167`, `214`, `224`, `269`,
+and `e + 278` after the last `goto` (invariant `False`).
 Each invariant but `I77` says that the rest of the function computes `muldf3Impl a b` from
 the live registers, as a named stage of the transcription (`muldf3Core`, `muldf3RoundFinite`,
 `normB`, with the `leading_zeros` value in a register after the SWAR code); `I77` lists
@@ -178,19 +179,24 @@ def var2 (w v : Nat) (s0 _ : State) : Nat := if bothSub s0 then w else v
 /-- Seven cut points: the join after the classification block (`e + 26`), the special-case
 block (`e + 77`), the join before rounding (`e + 95`), and before and after each inline
 `leading_zeros` (`e + 167`/`e + 214` for `a`, `e + 224`/`e + 269` for `b`). The variants
-(`var2`) are the CUs still needed from there, split by `bothSub`. -/
+(`var2`) are the CUs still needed from there, split by `bothSub`. And `e + 278`, the slot
+after the function's last `goto`, with invariant `False`: `↓muldf3ReduceJa` already skips
+a `goto`'s fall-through, and the cut stops it there too, whatever function the linker
+places next. -/
 def ann (e : Nat) : Annot Builtins.Generated.program where
-  cuts := [e + 26, e + 77, e + 95, e + 167, e + 214, e + 224, e + 269]
+  cuts := [e + 26, e + 77, e + 95, e + 167, e + 214, e + 224, e + 269, e + 278]
   inv := fun j =>
     if j = e + 26 then some I26 else if j = e + 77 then some I77
     else if j = e + 95 then some I95 else if j = e + 167 then some I167
     else if j = e + 214 then some I214 else if j = e + 224 then some I224
-    else if j = e + 269 then some I269 else none
+    else if j = e + 269 then some I269 else if j = e + 278 then some fun _ _ => False
+    else none
   variant := fun j =>
     if j = e + 26 then some (var2 54 76) else if j = e + 77 then some (var2 175 149)
     else if j = e + 95 then some (var2 6 28) else if j = e + 167 then some (var2 153 127)
     else if j = e + 214 then some (var2 111 85) else if j = e + 224 then some (var2 103 125)
-    else if j = e + 269 then some (var2 62 84) else none
+    else if j = e + 269 then some (var2 62 84) else if j = e + 278 then some fun _ _ => 0
+    else none
 
 /-- `EntryVC` for the entries `s0` with `Q s0` (the entry's analogue of `CutVCIf`). -/
 def EntryVCIf (p : Program) (entry : Nat) (sp : Spec) (a : Annot p) (Q : State → Prop) : Prop :=
@@ -212,7 +218,7 @@ theorem sum_elim_ite {α β γ : Type} (f : α → γ) (g : β → γ) (c : Prop
 /-! ### The `simp` of `vc_run`, on the goal only
 
 `mul_exec [lemmas]` is the symbolic-execution `simp` of `vc_run` (`Sbpf/VcSplit.lean`),
-with `↓muldf3ReduceJa` (`goto`s without their fall-through, `Builtins/Float/Muldf3/Ja.lean`),
+with `↓muldf3ReduceJa` (`goto`s without their fall-through, `Builtins/Float/Muldf3/Simp.lean`),
 run on the goal only: the obligations introduce their hypotheses themselves and pass the
 invariant, as an equation `muldf3Impl a b = …`, among `lemmas`, so that the post's
 `muldf3Impl` is rewritten before `simp` normalizes it together with the bytecode's terms. -/

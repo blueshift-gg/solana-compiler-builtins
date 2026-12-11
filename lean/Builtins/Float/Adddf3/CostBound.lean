@@ -314,4 +314,24 @@ theorem finiteCost_le (a b : BitVec 64)
     rw [BitVec.lt_def, Divdf3.toNat_absMask, Divdf3.toNat_absMask] at h
     have := orderedCost_le hda hdb (by omega); omega
 
+/-- With the operands swapped (`|a| < |b|`), 2 CUs less: at most 220 from `e + 17`. -/
+theorem finiteCost_le_swap (a b : BitVec 64)
+    (ha : ¬ infRep - 1#64 ≤ (a &&& absMask) - 1#64)
+    (hb : ¬ infRep - 1#64 ≤ (b &&& absMask) - 1#64)
+    (hs : a &&& absMask < b &&& absMask) :
+    finiteCost a b ≤ 220 := by
+  rw [special_test] at ha hb
+  rcases Divdf3.decode_cases a with ⟨-, hA⟩ | ⟨-, hA⟩ | ⟨-, hA⟩ | ⟨ma, ea, hda, -, -⟩
+  · omega
+  · omega
+  · omega
+  rcases Divdf3.decode_cases b with ⟨-, hB⟩ | ⟨-, hB⟩ | ⟨-, hB⟩ | ⟨mb, eb, hdb, -, -⟩
+  · omega
+  · omega
+  · omega
+  unfold finiteCost
+  rw [ite_eq_left hs]
+  rw [BitVec.lt_def, Divdf3.toNat_absMask, Divdf3.toNat_absMask] at hs
+  have := orderedCost_le hdb hda (by omega); omega
+
 end Builtins.Float.Adddf3

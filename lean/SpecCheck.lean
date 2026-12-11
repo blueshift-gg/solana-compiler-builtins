@@ -14,6 +14,60 @@ import Builtins.Float.Eqdf2.Spec
 import Builtins.Float.Nedf2.Spec
 import Builtins.Float.Unorddf2.Spec
 import Builtins.Float.Negdf2.Spec
+import Builtins.Float.Fixdfdi.Spec
+import Builtins.Float.Floatdidf.Spec
+import Builtins.Float.Floatsidf.Spec
+import Builtins.Float.Floatunsidf.Spec
+import Builtins.Float.Floor.Spec
+import Builtins.Float.Ceil.Spec
+import Builtins.Float.Trunc.Spec
+import Builtins.Float.RoundAway.Spec
+import Builtins.Float.Rint.Spec
+import Ieee754.Binary64.RoundToIntGen
+import Builtins.Float.Fdim.Spec
+import Builtins.Float.Powidf2.Spec
+import Builtins.Float.FminimumNum.Spec
+import Builtins.Float.FmaximumNum.Spec
+import Builtins.Float.Fminimum.Spec
+import Builtins.Float.Fmaximum.Spec
+import Builtins.Float.Gesf2.Spec
+import Builtins.Float.Gtsf2.Spec
+import Builtins.Float.Lesf2.Spec
+import Builtins.Float.Ltsf2.Spec
+import Builtins.Float.Eqsf2.Spec
+import Builtins.Float.Nesf2.Spec
+import Builtins.Float.Unordsf2.Spec
+import Builtins.Float.Extendsfdf2.Spec
+import Builtins.Float.Truncdfsf2.Spec
+import Builtins.Float.Divsf3.Spec
+import Builtins.Float.Fixunssfdi.Spec
+import Builtins.Float.Fixsfdi.Spec
+import Builtins.Float.Floatundisf.Spec
+import Builtins.Float.Floatdisf.Spec
+import Builtins.Float.Floatunsisf.Spec
+import Builtins.Float.Floatsisf.Spec
+import Builtins.Float.Fixunsdfti.Spec
+import Builtins.Float.Fixdfti.Spec
+import Builtins.Float.Fixunssfti.Spec
+import Builtins.Float.Fixsfti.Spec
+import Ieee754.GenInt128
+import Builtins.Float.FminimumNumf.Spec
+import Builtins.Float.FmaximumNumf.Spec
+import Builtins.Float.Fminimumf.Spec
+import Builtins.Float.Fmaximumf.Spec
+import Builtins.Float.Floorf.Spec
+import Builtins.Float.Ceilf.Spec
+import Builtins.Float.Truncf.Spec
+import Builtins.Float.Roundf.Spec
+import Builtins.Float.Rintf.Spec
+import Ieee754.Binary32.RoundToIntGen
+import Builtins.Float.Addsf3.Spec
+import Builtins.Float.Subsf3.Spec
+import Builtins.Float.Fdimf.Spec
+import Builtins.Float.Cbrtf.Spec
+import Builtins.Float.Cbrt.Spec
+import Ieee754.Gen32Int
+import Ieee754.Gen32
 import Builtins.Multi3.Spec
 import Builtins.Udivti3.Annot
 import Builtins.Umodti3.Annot
@@ -23,16 +77,47 @@ import Builtins.Mem.Memset.Spec
 import Builtins.Mem.Memcmp.Worst
 import Builtins.Mem.Bcmp.Spec
 import Builtins.Example.Program
+import Builtins.Divti3.Spec
+import Builtins.Modti3.Spec
+import Builtins.Float.Floatuntidf.Spec
+import Builtins.Float.Floattidf.Spec
+import Builtins.Float.Floatuntisf.Spec
+import Builtins.Float.Floattisf.Spec
+import Ieee754.GenInt128
+import Builtins.Float.Fmod.Spec
+import Builtins.Float.Fmodf.Spec
+import Builtins.Float.Sqrt.Spec
+import Builtins.Float.Sqrtf.Spec
+import Builtins.Float.Mulsf3.Spec
+import Builtins.Float.Powisf2.Spec
+import Builtins.Float.Fmaf.Spec
+import Builtins.Float.Fma.Spec
+import Ieee754.FmaGen
 
 /-!
 # `lake exe spec-check`: every builtin's bytecode against its spec
 
 A test, not a proof, and the first thing to run after changing a builtin (after `make
-program-test` and `make extract`, before `make lean`). It covers all 22 builtins:
-`__multi3`, `__udivti3`, `__umodti3`, `memcpy`, `memmove`, `memset`, `memcmp`, `bcmp`,
-`__negdf2` and the thirteen float builtins (`__adddf3`, `__subdf3`, `__muldf3`, `__divdf3`,
-`__floatundidf`, `__fixunsdfdi`, `__gedf2`, `__gtdf2`, `__ledf2`, `__ltdf2`, `__eqdf2`,
-`__nedf2`, `__unorddf2`).
+program-test` and `make extract`, before `make lean`). It covers all 84 builtins:
+`__multi3`, `__udivti3`, `__umodti3`, `__divti3`, `__modti3`, `memcpy`, `memmove`, `memset`,
+`memcmp`, `bcmp`, `__negdf2`, the seventeen float builtins (`__adddf3`, `__subdf3`, `__muldf3`,
+`__divdf3`, `__floatundidf`, `__fixunsdfdi`, `__floatdidf`, `__fixdfdi`, `__floatsidf`,
+`__floatunsidf`, `__gedf2`, `__gtdf2`, `__ledf2`, `__ltdf2`, `__eqdf2`, `__nedf2`, `__unorddf2`),
+the five round-to-integer libcalls (`floor`, `ceil`, `trunc`, `round`, `rint`), the five
+min/max libcalls (`fminimum_num`, `fmaximum_num`, `fminimum`, `fmaximum`, `fdim`), and the f32
+ones: `__gesf2`, `__gtsf2`, `__lesf2`, `__ltsf2`, `__eqsf2`, `__nesf2`, `__unordsf2`,
+`__extendsfdf2`, `__truncdfsf2`, `__fixunssfdi`, `__fixsfdi`, `__floatunsisf` and `__floatsisf`
+(their f32 and 32-bit integer arguments with zero and with random high halves), `__floatundisf`
+and `__floatdisf`, the conversions to the 128-bit integers `__fixunsdfti`, `__fixdfti`,
+`__fixunssfti` and `__fixsfti` (result in `r2:r0`), the 128-bit integer conversions
+`__floatuntidf`, `__floattidf`, `__floatuntisf` and `__floattisf`, the f32 min/max
+libcalls `fminimum_numf`, `fmaximum_numf`, `fminimumf` and `fmaximumf` (with zero and random
+high halves), the f32 round-to-integer libcalls (`floorf`, `ceilf`, `truncf`, `roundf`,
+`rintf`; f32 arguments as above), `fmod` and `fmodf` (CU bounds that depend on the
+operands), the square roots `sqrt` and `sqrtf` (`sqrtf`'s f32 argument with zero and
+with random high halves), the f32 arithmetic `__addsf3`, `__subsf3`, `__mulsf3`,
+`__divsf3` and `fdimf`, the cube root `cbrtf` (f32 arguments as above), the cube root `cbrt`, `fmaf`
+(three f32 arguments, with zero and with random high halves), and `fma`.
 
 It imports the specs and no proof: each builtin's spec lives in a module of its own
 (`Builtins/Float/<Name>/Spec.lean`, `Builtins/Multi3/Spec.lean`,
@@ -102,7 +187,8 @@ quantifiers (`Nat.decidableBallLT`) and comparisons that core decides.
   included; an internal `call` costs the callee's longest path, a syscall `1 +` its cost
   at the input, `memOpCost n` for the memory syscalls). `cuBound` at each input must be
   at most the longest path at that input's syscall cost. `__udivti3`, `__umodti3`,
-  `memcmp` and `bcmp` have loops, so they have no longest path (reported, not checked);
+  `memcmp` and `bcmp` have loops, and `__divti3`, `__modti3` call the first two, so they
+  have no longest path (reported, not checked);
   for the others a loop or a `callx` is an error.
 * **Reached.** Some input must use exactly `cuBound` CUs (`Tight.const`), so the check
   fails if the bytecode gets cheaper as well as dearer. For `memmove`, `memcmp` and
@@ -111,12 +197,20 @@ quantifiers (`Nat.decidableBallLT`) and comparisons that core decides.
   per length (`memmove` backward; `memcmp`/`bcmp`: the worst input of `Mem/Memcmp/Worst.lean`
   for `n ≤ 32`, any input for `n = 0` and `n > 32`). `memcpy`, `memset`, `__multi3` and
   `__negdf2` cost exactly the bound on every input (proved, `*_cu_exact`), so every run
-  must use exactly `cuBound` (`Tight.exact`).
+  must use exactly `cuBound` (`Tight.exact`); so do `__powisf2` and `__powidf2`, whose
+  bounds are the exact cost of each input (`powisf2_cu_exact`, `powidf2_cu_exact`).
 
 ## Inputs
 
 * Floats: every pair of `Gen.specials`, the worst-CU witnesses of `program-test` and of
-  the `Worst` proofs, random draws (`Gen.pair`, `Gen.u64Arg`, `Gen.fixArg`, `Gen.f64`).
+  the `Worst` proofs, random draws (`Gen.pair`, `Gen.u64Arg`, `Gen.fixArg`, `Gen.f64`,
+  `Gen.roundArg`); for the round-to-integer libcalls also `roundEdges` (halves, the binade
+  edges around 1 and `2^52`, their `worst_cu` operands), and for their f32 twins
+  `roundEdges32` and `Gen32.roundArg32` draws.
+* `__divti3`, `__modti3`: the `program-test` scenarios' operands (`sdivCases`, from
+  `program-test/src/builtins/divti3.rs`, with the inputs proved worst in `Divti3/Worst.lean`
+  and `Modti3/Worst.lean`), and the same
+  depths, edge pairs (`b = 0` and `i128::MIN / -1` among them) and random draws as below.
 * `__multi3`, `__udivti3`, `__umodti3`: the `program-test` scenarios' operands
   (`program-test/src/builtins/{multi3,udivti3}.rs`; for the divisions they include the
   inputs proved worst in `Udivti3/Worst.lean` and `Umodti3/Worst.lean`), a few of them at
@@ -497,6 +591,319 @@ def floatWorst : List (Bits × Bits) :=
    (H 0x0008000000000001, H 0x8004000000000000), (H 0x1, H 0x1),
    (H 0x0008000000000001, H 0x0004000000000000)]
 
+/-- `fmod`'s inputs that use exactly the bound: the costliest (the bound's maximum 499,
+`program-test`'s `worst_cu`), the one `Fmod/Worst.lean` runs in the kernel (76), and the
+longest reductions (`f64::MAX` by the smallest subnormal and normal, by the largest
+subnormal) and both subnormal (the out-of-line path). -/
+def fmodWorst : List (Bits × Bits) :=
+  [(H 0x7feffff7f3f1c002, H 0x0200000000000001), (H 0x03af7c0000000002, H 0x0300000000000001),
+   (H 0x7fefffffffffffff, H 0x1), (H 0x7fefffffffffffff, H 0x0010000000000000),
+   (H 0x7fefffffffffffff, H 0x000fffffffffffff), (H 0x000fffffffffffff, H 0x3)]
+
+/-- `fmod`'s operands: `Gen.pair`, ordered one time in two so that `|x| ≥ |y|` (the
+reduction). -/
+def fmodPair : Gen (Bits × Bits) := do
+  let (a, b) ← pair
+  if (← bool) && a.toNat % 2 ^ 63 < b.toNat % 2 ^ 63 then return (b, a) else return (a, b)
+
+/-- Operands at the round-to-integer libcalls' decisions: `±0.25`, `±0.5`, `±0.75`, the
+largest double below 1, `±1`, `±1.5`, `±2.5`, the largest below 2, `2^52 - 0.5`, `2^52`,
+`2^52 + 1` (both signs), the smallest subnormal. The `worst_cu` operands are among them
+(`0.25`, `-0.25`, `1.5`). -/
+def roundEdges : List (Bits × Bits) :=
+  [0x3fd0000000000000, 0xbfd0000000000000, 0x3fe0000000000000, 0xbfe0000000000000,
+   0x3fe8000000000000, 0xbfe8000000000000, 0x3fefffffffffffff, 0xbfefffffffffffff,
+   0x3ff0000000000000, 0xbff0000000000000, 0x3ff8000000000000, 0xbff8000000000000,
+   0x4004000000000000, 0xc004000000000000, 0x3fffffffffffffff, 0xbfffffffffffffff,
+   0x432fffffffffffff, 0xc32fffffffffffff, 0x4330000000000000, 0xc330000000000000,
+   0x4330000000000001, 0xc330000000000001, 0x0000000000000001, 0x8000000000000001].map
+    fun n => (H n, 0)
+/-! ### `__powidf2`: a base and an `i32` exponent in the low half of `r2` -/
+
+/-- An exponent register: the `i32` bits `x` with `hi` in the high half. -/
+def powiReg (x : Nat) (hi : Nat := 0) : Bits := BitVec.ofNat 64 (hi % 2 ^ 32 * 2 ^ 32 + x % 2 ^ 32)
+
+/-- The exponents of `__powidf2`'s fixed inputs: `0`, `±1`, `±2`, `±3`, `i32::MAX`,
+`i32::MIN`, `-i32::MAX`, sign-extended, and a few with garbage in the high half. -/
+def powiExps : List Bits :=
+  [0, 1, 2, 3, 10, 0x7fffffff, H (2 ^ 64 - 1), H (2 ^ 64 - 2), H (2 ^ 64 - 3),
+   H (2 ^ 64 - 2 ^ 31), H (2 ^ 64 - 2 ^ 31 + 1), powiReg 3 0xdeadbeef, powiReg 0xfffffffe 0x12345678,
+   powiReg 0 0xffffffff, powiReg 0x80000001 0]
+
+/-- The costliest input found (`proof-aid worst powidf2`), the kernel-run input of
+`powidf2_not_cu` (`a = 0x1`, `b = 2`, `Powidf2/Worst.lean`), and every special base with every
+exponent of `powiExps`. -/
+def powiArgs : List (Bits × Bits) :=
+  [(H 0x3ff0000000041936, H 0x80000001), (H 0x1, H 2), (H 0x3ff0000000000001, H 0x7fffffff)] ++
+  specials.toList.flatMap fun a => powiExps.map fun b => (H a, b)
+
+/-- A base from `f64` or near 1 (long chains stay finite), an exponent small or any `i32`,
+with random high bits one time in three. -/
+def powiGen : Gen (Bits × Bits) := do
+  let a ← if ← bool then f64 else do
+    let d ← bits (← below 53)
+    let m := if ← bool then 0x3ff0000000000000 + d else 0x3ff0000000000000 - d
+    pure (H (if ← bool then m + 2 ^ 63 else m))
+  let b : Nat ← if ← bool then pure (← below 64) else bits 32
+  let b := if ← bool then b else 2 ^ 32 - b
+  let hi ← if (← below 3) == 0 then pure ((← u64).toNat % 2 ^ 32)
+    else pure (if b % 2 ^ 32 ≥ 2 ^ 31 then 2 ^ 32 - 1 else 0)
+  return (a, powiReg b hi)
+
+/-! ### f32 inputs: the bits in the low half of a register -/
+
+/-- An f32 argument register: the bits `x` with `hi` in the high half. -/
+def R32 (x : Nat) (hi : Nat := 0) : Bits := BitVec.ofNat 64 (hi % 2 ^ 32 * 2 ^ 32 + x % 2 ^ 32)
+
+/-- Every pair of binary32 specials, zero-extended, and a few with the high halves set. -/
+def specialPairs32 : List (Bits × Bits) :=
+  (Ieee754.Gen32.specials.toList.flatMap fun a => Ieee754.Gen32.specials.toList.map fun b => (R32 a, R32 b)) ++
+  [(R32 0xbf800000 0xdeadbeef, R32 0xbf800000 0x12345678),
+   (R32 0x7f800000 0xffffffff, R32 0x3f800000 0x7ff80000),
+   (R32 0x80000000 0xffffffff, R32 0x00000000 0x80000000)]
+
+def specialArgs32 : List (Bits × Bits) :=
+  (Ieee754.Gen32.specials.toList.map fun a => (R32 a, 0)) ++
+  [(R32 0x00000001 0xffffffff, 0), (R32 0xbfc00000 0xdeadbeef, 0), (R32 0x7f800001 1, 0)]
+
+/-- Operands of `sqrt`: the specials, its costliest input (`0x40`), and a few roots
+(`4`, `2^-1074`, the largest subnormal and normal, `1 + 2^-52`). -/
+def sqrtArgs : List (Bits × Bits) :=
+  specialArgs ++ ([0x40, 0x4010000000000000, 0x1, 0x000fffffffffffff, 0x7fefffffffffffff,
+    0x3ff0000000000001].map fun n => (H n, 0))
+
+/-- Operands of `sqrtf`: the specials, its costliest input (`0x2`, also with the high half
+set), and `4`. -/
+def sqrtfArgs : List (Bits × Bits) :=
+  specialArgs32 ++ [(R32 0x2 0, 0), (R32 0x2 0xffffffff, 0), (R32 0x40800000 0, 0),
+    (R32 0x7f7fffff 0xdeadbeef, 0)]
+
+/-- Operands of `cbrt`: the specials, its costliest input (`0x40`, a subnormal whose
+normalization takes its last four steps), exact cubes (`8`, `-27`, `3e6³`), and values next
+to a cube or at the ends of the range. -/
+def cbrtArgs : List (Bits × Bits) :=
+  specialArgs ++ [(0x40, 0), (0x1, 0), (0x4020000000000000, 0), (0xc03b000000000000, 0),
+    (0x43f76b344f2a78c0, 0), (0x401fffffffffffff, 0), (0x7fefffffffffffff, 0),
+    (0x800fffffffffffff, 0), (0x0010000000000000, 0), (0x3fefffffffffffff, 0)]
+
+/-- Operands of `cbrtf`: the specials, its costliest input (`0x3`, also with the high half
+set), exact cubes (`8`, `-27`), and values next to a cube. -/
+def cbrtfArgs : List (Bits × Bits) :=
+  specialArgs32 ++ [(R32 0x3 0, 0), (R32 0x1 0xffffffff, 0), (R32 0x41000000 0, 0),
+    (R32 0xc1d80000 0xdeadbeef, 0), (R32 0x40ffffff 0, 0), (R32 0x7f7fffff 0xffffffff, 0),
+    (R32 0x807fffff 0, 0)]
+
+/-- A register with random high bits one time in two. -/
+def reg32 (x : BitVec 32) : Gen Bits := do
+  let hi ← if ← bool then pure (← u64).toNat else pure 0
+  return R32 x.toNat hi
+
+def pair32 : Gen (Bits × Bits) := do
+  let (a, b) ← Ieee754.Gen32.pair
+  return (← reg32 a, ← reg32 b)
+
+/-- `fmodf`'s inputs that use exactly the bound (the costliest, 88: `program-test`'s
+`worst_cu`), the longest reductions, two subnormals, and dirty high halves. -/
+def fmodfWorst : List (Bits × Bits) :=
+  [(R32 0x7f000100, R32 0x7fffff), (R32 0x7f7fffff, R32 0x1), (R32 0x7f7fffff, R32 0x00800000),
+   (R32 0x007fffff, R32 0x3), (R32 0x7f000100 0xdeadbeef, R32 0x7fffff 0xffffffff)]
+
+/-- `fmodf`'s operands: `pair32`, ordered one time in two so that `|x| ≥ |y|`. -/
+def fmodfPair : Gen (Bits × Bits) := do
+  let (a, b) ← pair32
+  if (← bool) && a.toNat % 2 ^ 31 < b.toNat % 2 ^ 31 then return (b, a) else return (a, b)
+/-- The worst-case inputs of `__addsf3` and `__subsf3`, which use exactly the bound: the
+`worst_cu` scenarios of `program-test/src/builtins/{addsf3,subsf3}.rs` and the inputs of
+`Addsf3/Worst.lean` and `Subsf3/Worst.lean` (a cancellation down to `2^37`, subnormal
+result), and the same with the high halves set. -/
+def addsfWorst : List (Bits × Bits) :=
+  [(R32 0x01000000, R32 0x80ffffff), (R32 0x01000000 0xdeadbeef, R32 0x80ffffff 0x12345678)]
+
+def subsfWorst : List (Bits × Bits) :=
+  [(R32 0x01000000, R32 0x00ffffff), (R32 0x01000000 0xdeadbeef, R32 0x00ffffff 0x12345678)]
+
+/-- The worst-case inputs of `fdimf` (`Fdimf/Worst.lean`, the `worst_cu` scenario of
+`program-test/src/builtins/fdimf.rs`: `__subsf3`'s), with the high halves zero and set, and
+the same cancellation on two negative operands (`worst_cu_neg`, 2 CUs less). -/
+def fdimfWorst : List (Bits × Bits) :=
+  subsfWorst ++ [(R32 0x80ffffff, R32 0x81000000)]
+
+/-- f64 inputs of `__truncdfsf2` at its rounding points (`f64ForF32`) and the specials. -/
+def truncArgs : List (Bits × Bits) :=
+  specialArgs ++ ([0x3ff0000010000000, 0x3ff0000030000000, 0x47effffff0000000,
+    0x47efffffefffffff, 0x3690000000000000, 0x3690000000000001, 0x36a8000000000000,
+    0x36b4000000000000, 0x380ffffff0000000, 0x3810000000000000, 0x368fffffffffffff,
+    0xb690000000000001].map fun n => (H n, 0))
+
+/-- f32 operands at the f32 round-to-integer libcalls' decisions: `±0.25`, `±0.5`, `±0.75`,
+the largest float below 1, `±1`, `±1.5`, `±2.5`, the largest below 2, `2^23 - 0.5`, `2^23`,
+`2^23 + 1` (both signs), the smallest subnormal, and a few with the high half set. The
+`worst_cu` operands are among them (`-0.25`, `1.5`). -/
+def roundEdges32 : List (Bits × Bits) :=
+  ([0x3e800000, 0xbe800000, 0x3f000000, 0xbf000000, 0x3f400000, 0xbf400000, 0x3f7fffff,
+    0xbf7fffff, 0x3f800000, 0xbf800000, 0x3fc00000, 0xbfc00000, 0x40200000, 0xc0200000,
+    0x3fffffff, 0xbfffffff, 0x4affffff, 0xcaffffff, 0x4b000000, 0xcb000000, 0x4b000001,
+    0xcb000001, 0x00000001, 0x80000001].map fun n => (R32 n, 0)) ++
+  [(R32 0xc0200000 0xdeadbeef, 0), (R32 0x3f400000 0xffffffff, 0),
+   (R32 0x7f800001 0x12345678, 0), (R32 0xf149f2ca 0xffffffff, 0)] ++ specialArgs32
+/-- Operands of `__divsf3` beyond the specials: the worst input of `Divsf3/Worst.lean`
+(`0x104 / 0x38500000`, an exact subnormal quotient), subnormal operands (both, with the
+longest normalizations), subnormal results and their ties, overflow, and the high halves
+set. -/
+def divsf3Args : List (Bits × Bits) :=
+  specialPairs32 ++
+  [(R32 0x104, R32 0x38500000), (R32 0x100, R32 0x387fffff), (R32 0x1, R32 0x1),
+   (R32 0x100, R32 0x100), (R32 0x1, R32 0x7fffff), (R32 0x7fffff, R32 0x1),
+   (R32 0x3, R32 0x40000000), (R32 0x5, R32 0x40000000), (R32 0x00ffffff, R32 0x40000000),
+   (R32 0x1, R32 0x3fffffff), (R32 0x7f7fffff, R32 0x1), (R32 0x7f7fffff, R32 0x3f000000),
+   (R32 0x00800000, R32 0x7f7fffff), (R32 0x3f800000, R32 0x40400000),
+   (R32 0xc1100000 0xdeadbeef, R32 0x40800000 0x21524110),
+   (R32 0x00000001 0xdeadbeef, R32 0x00000003 0x21524110)]
+/-- Operands of `__mulsf3`: the binary32 specials, its costliest inputs (a normal times a
+subnormal of one significant bit, with a subnormal result: every step of the normalization
+and the sticky shift), ties and carries of normal and subnormal results, overflow, and a
+few with the high halves set. -/
+def mulsf3Args : List (Bits × Bits) :=
+  specialPairs32 ++ ([(0x3fc00000, 0x00000001), (0x00000001, 0x3fc00000), (0x3f800001, 0x3fc00000),
+    (0x3faaaaae, 0x3fc00000), (0x3fb50f52, 0x3fb4fa95), (0x7eb50f52, 0x4034fa95),
+    (0x00800000, 0x33800000), (0x00800000, 0x33800001), (0x00800000, 0x337fffff),
+    (0x007fffff, 0x3f800001), (0x00000001, 0x72000000), (0x7f7fffff, 0x7f7fffff),
+    (0x007fffff, 0x80000001)].map fun (a, b) => (R32 a, R32 b)) ++
+  [(R32 0x3fc00000 0xdeadbeef, R32 0x00000001 0xffffffff),
+   (R32 0x7f800001 0x12345678, R32 0x3f800000 0x80000000),
+   (R32 0x80000000 0xffffffff, R32 0x7f800000 0xffffffff)]
+
+/-! ### `__powisf2`: an f32 base and an `i32` exponent in the low half of `r2` -/
+
+/-- The exponents of `__powisf2`'s fixed inputs: `0`, `±1`, `±2`, `±3`, `10`, `i32::MAX`,
+`i32::MIN`, `-i32::MAX`, sign-extended, and a few with garbage in the high half. -/
+def powisfExps : List Bits :=
+  [0, 1, 2, 3, 10, 0x7fffffff, H (2 ^ 64 - 1), H (2 ^ 64 - 2), H (2 ^ 64 - 3),
+   H (2 ^ 64 - 2 ^ 31), H (2 ^ 64 - 2 ^ 31 + 1), R32 3 0xdeadbeef, R32 0xfffffffe 0x12345678,
+   R32 0 0xffffffff, R32 0x80000001 0]
+
+/-- The kernel-run input of `powisf2_not_cu` (`a = 1.5`, `b = 1`), the costliest input found
+(`proof-aid worst powisf2`: `0x3f7ffffd`, `-(2^31 - 1)`), long chains, and every binary32
+special base (also with the high half set) with every exponent of `powisfExps`. -/
+def powisfArgs : List (Bits × Bits) :=
+  [(R32 0x3fc00000, H 1), (R32 0x3f7ffffd, H 0x80000001), (R32 0x7fffff, H 2),
+   (R32 0x3f800001, H 0x7fffffff), (R32 0x3f800001, H 0x80000001),
+   (R32 0x3f7fffff 0xdeadbeef, H 0x80000001), (R32 0x1 0xffffffff, H 1)] ++
+  ((Ieee754.Gen32.specials.toList.map (R32 ·)) ++ [R32 0x3fc00000 0xdeadbeef, R32 0x7f800001 0xffffffff]).flatMap
+    fun a => powisfExps.map fun b => (a, b)
+
+/-- A base from `f32` or near 1 (long chains stay finite), random high bits one time in two;
+an exponent small or any `i32`, with random high bits one time in three. -/
+def powisfGen : Gen (Bits × Bits) := do
+  let a ← if ← bool then reg32 (← Ieee754.Gen32.f32) else do
+    let d ← bits (← below 24)
+    let m := if ← bool then 0x3f800000 + d else 0x3f800000 - d
+    reg32 (BitVec.ofNat 32 (if ← bool then m + 2 ^ 31 else m))
+  let b : Nat ← if ← bool then pure (← below 64) else bits 32
+  let b := if ← bool then b else 2 ^ 32 - b
+  let hi ← if (← below 3) == 0 then pure ((← u64).toNat % 2 ^ 32)
+    else pure (if b % 2 ^ 32 ≥ 2 ^ 31 then 2 ^ 32 - 1 else 0)
+  return (a, R32 b hi)
+
+/-! ### `fmaf` -/
+
+/-- `fmaf`'s inputs: every triple of a few binary32 specials and edges (zeros, infinities, a
+NaN, the subnormal and normal edges, `1`), its costliest input (`2^-126 · 2^-100 - 0`), a
+cancellation to a subnormal, and some with the high halves set. -/
+def fmafFixed (pc : Nat) : List Input :=
+  let vs : List Nat := [0x00000000, 0x80000000, 0x7f800000, 0xff800000, 0x7fc00000, 0x00000001,
+    0x007fffff, 0x00800000, 0x3f800000, 0xbf800001, 0x7f7fffff]
+  let three (a b c : Bits) (full := true) :=
+    regInput pc s!"({hex a}, {hex b}, {hex c})" [a, b, c] (full := full)
+  (vs.flatMap fun a => vs.flatMap fun b => vs.map fun c => three (R32 a) (R32 b) (R32 c) false) ++
+  [three (R32 0x00800000) (R32 0x0d800000) (R32 0x80000000),
+   three (R32 0x00800000 0xffffffff) (R32 0x0d800000 0xdeadbeef) (R32 0x80000000 0x12345678),
+   three (R32 0x00800000) (R32 0x3f400000) (R32 0x80600001),
+   three (R32 0x3fc00000 0xffffffff) (R32 0x40000000 0x1) (R32 0xbf800000 0xffffffff),
+   three (R32 0x7f800000 0xffffffff) (R32 0x00000000 0xffffffff) (R32 0x3f800000 0xffffffff)]
+
+def fmafGen (pc : Nat) : Gen Input := do
+  let (a, b, c) ← Ieee754.FmaGen.triple32
+  let (a, b, c) := (← reg32 a, ← reg32 b, ← reg32 c)
+  return regInput pc s!"({hex a}, {hex b}, {hex c})" [a, b, c] (full := false)
+
+/-! ### `fma` -/
+
+/-- `fma`'s inputs: every triple of a few binary64 specials and edges (zeros, infinities, a
+NaN, the subnormal and normal edges, `1`), its costliest input (a subnormal `z` just above
+a product, `Fma/Worst.lean`), and a cancellation to a subnormal. -/
+def fmaFixed (pc : Nat) : List Input :=
+  let vs : List Nat := [0x0, 0x8000000000000000, 0x7ff0000000000000, 0xfff0000000000000,
+    0x7ff8000000000000, 0x1, 0x000fffffffffffff, 0x0010000000000000, 0x3ff0000000000000,
+    0xbff0000000000001, 0x7fefffffffffffff]
+  let three (a b c : Bits) (full := true) :=
+    regInput pc s!"({hex a}, {hex b}, {hex c})" [a, b, c] (full := full)
+  (vs.flatMap fun a => vs.flatMap fun b => vs.map fun c => three (H a) (H b) (H c) false) ++
+  [three (H 0x1f625a23d31fa3df) (H 0x1f606d9d380627e1) (H 0x800000012d7de3bf),
+   three (H 0x0010000000000000) (H 0x3fe8000000000000) (H 0x800c000000000001),
+   three (H 0x3ff0000000000001) (H 0x3ff0000000000001) (H 0xbff0000000000002)]
+
+def fmaGen (pc : Nat) : Gen Input := do
+  let (a, b, c) ← Ieee754.FmaGen.triple
+  return regInput pc s!"({hex a}, {hex b}, {hex c})" [a, b, c] (full := false)
+
+/-! ### The f32 integer conversions -/
+
+/-- f32 inputs of `__fixunssfdi`/`__fixsfdi`: the specials, the integer and saturation
+edges (`±1`, `±2^63`, `±2^64` and their neighbours), and a few with the high half set. -/
+def fixArgs32 : List (Bits × Bits) :=
+  specialArgs32 ++ ([0x3f800000, 0xbf800000, 0x3f7fffff, 0x3fffffff, 0x5effffff, 0x5f000000,
+    0xdf000000, 0xdf000001, 0x5f7fffff, 0x5f800000, 0xdf800000, 0x4b000001].map fun n => (R32 n, 0)) ++
+  [(R32 0x5f7fffff 0xffffffff, 0), (R32 0xdeffffff 0x80000000, 0)]
+
+/-- Integer inputs of the integer-to-f32 conversions: `0`, `1` (every normalization step),
+`2^31` (every step of the upper search), the rounding ties and the saturation edges. -/
+def intArgs32 : List (Bits × Bits) :=
+  ([0, 1, 3, 2 ^ 24 - 1, 2 ^ 24, 2 ^ 24 + 1, 2 ^ 24 + 3, 2 ^ 25 + 3, 2 ^ 31 - 1, 2 ^ 31,
+    2 ^ 31 + 2 ^ 7, 2 ^ 31 + 3 * 2 ^ 7, 2 ^ 32 - 1, 2 ^ 32, 2 ^ 62 + 2 ^ 38, 2 ^ 62 + 2 ^ 38 + 1,
+    2 ^ 63 - 1, 2 ^ 63, 2 ^ 63 + 2 ^ 39, 2 ^ 63 + 2 ^ 39 + 1, 2 ^ 63 + 3 * 2 ^ 39, 2 ^ 64 - 1,
+    2 ^ 64 - 2 ^ 31, 2 ^ 64 - 2 ^ 32 - 1, 2 ^ 64 - 2 ^ 24 - 3].map fun n => (H n, 0)) ++
+  [(R32 0 0xffffffff, 0), (R32 3 0xdeadbeef, 0), (R32 0xffffffff 0x12345678, 0),
+   (R32 0x80000000 0, 0), (R32 0xfffffffd 0, 0)]
+
+/-! ### The conversions to the 128-bit integers -/
+
+/-- f64 inputs of `__fixunsdfti`/`__fixdfti`: the specials, and the integer and
+saturation edges `±1`, `±2^64` (where the result needs a second word), `±2^127`, `±2^128`
+and their neighbours. -/
+def fixArgs128 : List (Bits × Bits) :=
+  specialArgs ++ ([0x3ff0000000000000, 0x3fefffffffffffff, 0x43efffffffffffff,
+    0x43f0000000000000, 0x43f0000000000001, 0x47dfffffffffffff, 0x47e0000000000000,
+    0x47efffffffffffff, 0x47f0000000000000].flatMap fun n => [(H n, 0), (H (n + 2 ^ 63), 0)])
+
+/-- f32 inputs of `__fixunssfti`/`__fixsfti`: the specials, the edges `±1`, `±2^64`,
+`±2^127` and their neighbours, `±f32::MAX`, and a few with the high half set. -/
+def fixArgs32x128 : List (Bits × Bits) :=
+  specialArgs32 ++ ([0x3f800000, 0x3f7fffff, 0x5f7fffff, 0x5f800000, 0x5f800001, 0x7effffff,
+    0x7f000000, 0x7f7fffff].flatMap fun n => [(R32 n, 0), (R32 (n + 2 ^ 31), 0)]) ++
+  [(R32 0x5f800001 0xffffffff, 0), (R32 0xdf800001 0x80000000, 0), (R32 0xff800000 0x1234, 0)]
+
+/-! ### The 128-bit integer to float conversions (`r2:r1`) -/
+
+/-- `(lo, hi)` of `x < 2^128`. -/
+def halves (x : Nat) : Bits × Bits := (H (x % 2 ^ 64), H (x / 2 ^ 64 % 2 ^ 64))
+
+/-- `u128`/`i128` inputs of `__floatuntidf`, `__floattidf`, `__floatuntisf`, `__floattisf`:
+the `program-test` scenarios (`program-test/src/builtins/floatuntidf.rs` and its twins;
+`2^64` and `-2^64` are the worst inputs), the rounding ties of both formats with and
+without a sticky bit in the low half, and the edges. -/
+def int128Args : List (Bits × Bits) :=
+  let us : List Nat := [0, 1, 3, 2 ^ 53 + 1, 2 ^ 63, 2 ^ 64 - 1, 2 ^ 64, 2 ^ 64 + 1,
+    2 ^ 64 + 2 ^ 11, 2 ^ 64 + 2 ^ 11 + 1, 2 ^ 64 + 3 * 2 ^ 11, 0x0012_3456_789A_BCDE_F012_3456,
+    2 ^ 127 + 2 ^ 74, 2 ^ 127 + 2 ^ 74 + 1, 2 ^ 127 + 2 ^ 74 - 1, 2 ^ 100 - 1, 2 ^ 128 - 1,
+    5 * 2 ^ 64 + 2 ^ 63 + 1, 2 ^ 88 + 2 ^ 64, 2 ^ 88 + 2 ^ 64 + 1, 2 ^ 120 + 2 ^ 96,
+    2 ^ 120 + 2 ^ 96 + 1, 2 ^ 89 + 2 ^ 65 + 2 ^ 31, 2 ^ 89 - 1, 2 ^ 89, 2 ^ 127 - 1,
+    2 ^ 128 - 2 ^ 103, 2 ^ 128 - 2 ^ 103 - 1, 2 ^ 128 - 2 ^ 104]
+  (us ++ us.map fun u => (2 ^ 128 - u) % 2 ^ 128).map halves
+
+def int128Gen : Gen (Bits × Bits) := do
+  return halves (← Ieee754.GenInt128.u128Arg).toNat
+
 /-! ### 128-bit inputs (`a = r2:r1`, `b = r4:r3`) -/
 
 def lo64 (x : Nat) : BitVec 64 := H (x % 2 ^ 64)
@@ -539,6 +946,30 @@ def divCases : List (Nat × Nat) := [
   (0x100_0000_0000_0000_0000_0000_0000_0000, 0x80_0000_0000_0000_0000_0003),
   (0x100_0000_0000_0000_0000_0000_0000_0000, 0x80_0000_0000_0000_0000_0000)]
 
+/-- An `i128` as its two's complement bits. -/
+def tc (x : Int) : Nat := (x % 2 ^ 128).toNat
+
+/-- The `CASES` of `program-test/src/builtins/divti3.rs` (shared with `modti3.rs`): `(a, b)` as
+`i128`s, then the costliest inputs found for `__divti3` and `__modti3`
+(`Builtins/Divti3/Worst.lean`, `Builtins/Modti3/Worst.lean`). `edges128` adds `b = 0` and
+`i128::MIN / -1`, which Rust never passes but the specs define. -/
+def sdivCases : List (Nat × Nat) := [
+  (100, 7), (tc (-100), 7), (100, tc (-7)), (tc (-100), tc (-7)),
+  (tc (-0x1000_0000_0000_0000_0000_0000_0000), 0x1_0000_0000), (0, tc (-3)),
+  (tc (-0x1_0000_0000_0000_0000_0000), 0x10_0000_0000_0000_0000_0000_0000),
+  (tc (-0x7FFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF), 0xFFFF_FFFF),
+  (0x7FFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF, tc (-0xDE0_B6B3_A764_0000)),
+  (tc (-0x1234_5678_9ABC_DEF0_1122_3344_5566_7788), 0x1234_5678_9ABC_DEF0_1122_3344_5566_7787),
+  (tc (-0xAC85_A081_0625_55D6_7C6A_A3A6_40C7), tc (-0xAC85_A081_9378_6CCC_DB21)),
+  (tc (-0x4000_0000_7FFF_FFFE_FFFF_FFFF_FFFF_FFFF), 0x4000_0000_0000_0000_0001),
+  (0x4000_0000_7FFF_FFFE_FFFF_FFFF_FFFF_FFFF, tc (-0x4000_0000_7FFF_FFFF)),
+  (2 ^ 127, 1), (2 ^ 127, tc (-2)), (2 ^ 127, 2 ^ 127), (2 ^ 127 - 1, 2 ^ 127),
+  (2 ^ 127, 2 ^ 127 - 1), (tc (-1), 2 ^ 127),
+  (0x8086_AB83_179A_E25A_0000_0000_0000_0000, 0x80_0005_7FFF_FFFF_FFFF_FFF3),
+  (0x8086_AB83_179A_E25A_0000_0000_0000_0000, tc (-0x80_0005_7FFF_FFFF_FFFF_FFF3)),
+  (2 ^ 127, 0x4024_2031_EC2C_A713_651D_06EC),  -- divti3 worst
+  (2 ^ 127, tc (-0x4024_2031_EC2C_A713_651D_06EC))]  -- modti3 worst
+
 /-- The scenarios of `program-test/src/builtins/multi3.rs` (`i128`, two's complement). -/
 def multi3Cases : List (Nat × Nat) :=
   [(0x1111_2222_3333_4444, 3), (2 ^ 100, 3), (2 ^ 128 - 2 ^ 100, 3), (2 ^ 127 - 1, 2)]
@@ -547,9 +978,10 @@ def wide (pc : Nat) (a b : Nat) (d : Nat := 1) (full := true) : Input :=
   regInput pc s!"(0x{String.ofList (Nat.toDigits 16 a)}, 0x{String.ofList (Nat.toDigits 16 b)}){if d = 1 then "" else s!" at depth {d}"}"
     [lo64 a, hi64 a, lo64 b, hi64 b] d full
 
-def wideFixed (pc : Nat) (cases : List (Nat × Nat)) : List Input :=
+def wideFixed (pc : Nat) (cases : List (Nat × Nat)) (depths : List Nat := [2, 5, 63]) :
+    List Input :=
   cases.map (fun (a, b) => wide pc a b) ++
-  ([2, 5, 63].flatMap fun d => cases.take 3 |>.map fun (a, b) => wide pc a b d) ++
+  (depths.flatMap fun d => cases.take 3 |>.map fun (a, b) => wide pc a b d) ++
   (edges128.flatMap fun a => edges128.map fun b => wide pc a b (full := false))
 
 /-- A 128-bit operand of random width, sometimes near a power of two. -/
@@ -771,8 +1203,110 @@ def targets : List Target :=
     floats "eqdf2" (target! "eqdf2" eqdf2Spec) specialPairs pair,
     floats "nedf2" (target! "nedf2" nedf2Spec) specialPairs pair,
     floats "unorddf2" (target! "unorddf2" unorddf2Spec) specialPairs pair,
+    floats "fixdfdi" (target! "fixdfdi" fixdfdiSpec) ((H 0xbff0000000000000, 0) :: specialArgs)
+      (do return (← fixArg, 0)),
+    floats "floatdidf" (target! "floatdidf" floatdidfSpec)
+      ((H (2 ^ 64 - 2 ^ 32 - 1), 0) :: u64Edges ++ specialArgs)
+      (do let u ← u64Arg; return (if ← bool then -u else u, 0)),
+    floats "floatsidf" (target! "floatsidf" floatsidfSpec) (u64Edges ++ specialArgs)
+      (do let u ← u64Arg; return (if ← bool then -u else u, 0)),
+    floats "floatunsidf" (target! "floatunsidf" floatunsidfSpec) (u64Edges ++ specialArgs)
+      (do return (← u64Arg, 0)),
+    floats "fdim" (target! "fdim" fdimSpec) (floatWorst ++ specialPairs) pair,
+    -- The bound is the exact cost of each input (`powidf2_cu_exact`): every run uses it.
+    { floats "powidf2" (target! "powidf2" powidf2Spec) powiArgs powiGen with
+      draws := 2000, loops := true, tight := .exact,
+      -- at depth 63 the nested calls have no free level: the pre must reject it
+      excluded := [regInput (entryOf "powidf2") "(1.5, 3) at depth 63"
+        [H 0x3ff8000000000000, 3] (d := 63)] },
+    floats "fminimum_num" (target! "fminimum_num" fminimumNumSpec) specialPairs pair,
+    floats "fmaximum_num" (target! "fmaximum_num" fmaximumNumSpec) specialPairs pair,
+    floats "fminimum" (target! "fminimum" fminimumSpec) specialPairs pair,
+    floats "fmaximum" (target! "fmaximum" fmaximumSpec) specialPairs pair,
+    floats "gesf2" (target! "gesf2" gesf2Spec) specialPairs32 pair32,
+    floats "gtsf2" (target! "gtsf2" gtsf2Spec) specialPairs32 pair32,
+    floats "lesf2" (target! "lesf2" lesf2Spec) specialPairs32 pair32,
+    floats "ltsf2" (target! "ltsf2" ltsf2Spec) specialPairs32 pair32,
+    floats "eqsf2" (target! "eqsf2" eqsf2Spec) specialPairs32 pair32,
+    floats "nesf2" (target! "nesf2" nesf2Spec) specialPairs32 pair32,
+    floats "unordsf2" (target! "unordsf2" unordsf2Spec) specialPairs32 pair32,
+    floats "extendsfdf2" (target! "extendsfdf2" extendsfdf2Spec) specialArgs32
+      (do return (← reg32 (← Ieee754.Gen32.f32), 0)),
+    floats "truncdfsf2" (target! "truncdfsf2" truncdfsf2Spec) truncArgs
+      (do return (← Ieee754.Gen32.f64ForF32, 0)),
+    floats "divsf3" (target! "divsf3" divsf3Spec) divsf3Args pair32,
+    floats "mulsf3" (target! "mulsf3" mulsf3Spec) mulsf3Args pair32,
+    floats "fixunssfdi" (target! "fixunssfdi" fixunssfdiSpec) fixArgs32
+      (do return (← reg32 (← Ieee754.Gen32Int.fixArg), 0)),
+    floats "fixsfdi" (target! "fixsfdi" fixsfdiSpec) fixArgs32
+      (do return (← reg32 (← Ieee754.Gen32Int.fixArg), 0)),
+    floats "floatundisf" (target! "floatundisf" floatundisfSpec) intArgs32
+      (do return (← Ieee754.Gen32Int.u64Arg, 0)),
+    floats "floatdisf" (target! "floatdisf" floatdisfSpec) intArgs32
+      (do let u ← Ieee754.Gen32Int.u64Arg; return (if ← bool then u else -u, 0)),
+    floats "floatunsisf" (target! "floatunsisf" floatunsisfSpec) intArgs32
+      (do return (← reg32 (← Ieee754.Gen32Int.u32Arg), 0)),
+    floats "floatsisf" (target! "floatsisf" floatsisfSpec) intArgs32
+      (do let u ← Ieee754.Gen32Int.u32Arg
+          let u := if ← bool then u else -u
+          -- sign-extended (codegen's callers) or as `reg32` leaves it
+          if ← bool then return (u.signExtend 64, 0) else return (← reg32 u, 0)),
+    floats "fixunsdfti" (target! "fixunsdfti" fixunsdftiSpec) fixArgs128
+      (do return (← Ieee754.GenInt128.fixArg, 0)),
+    floats "fixdfti" (target! "fixdfti" fixdftiSpec) fixArgs128
+      (do return (← Ieee754.GenInt128.fixArg, 0)),
+    floats "fixunssfti" (target! "fixunssfti" fixunssftiSpec) fixArgs32x128
+      (do return (← reg32 (← Ieee754.GenInt128.fixArg32), 0)),
+    floats "fixsfti" (target! "fixsfti" fixsftiSpec) fixArgs32x128
+      (do return (← reg32 (← Ieee754.GenInt128.fixArg32), 0)),
+    floats "floatuntidf" (target! "floatuntidf" floatuntidfSpec) int128Args int128Gen,
+    floats "floattidf" (target! "floattidf" floattidfSpec) int128Args int128Gen,
+    floats "floatuntisf" (target! "floatuntisf" floatuntisfSpec) int128Args int128Gen,
+    floats "floattisf" (target! "floattisf" floattisfSpec) int128Args int128Gen,
+    floats "fminimum_numf" (target! "fminimum_numf" fminimumNumfSpec) specialPairs32 pair32,
+    floats "fmaximum_numf" (target! "fmaximum_numf" fmaximumNumfSpec) specialPairs32 pair32,
+    floats "fminimumf" (target! "fminimumf" fminimumfSpec) specialPairs32 pair32,
+    floats "fmaximumf" (target! "fmaximumf" fmaximumfSpec) specialPairs32 pair32,
+    floats "sqrt" (target! "sqrt" sqrtSpec) sqrtArgs (do return (← f64, 0)),
+    floats "sqrtf" (target! "sqrtf" sqrtfSpec) sqrtfArgs
+      (do return (← reg32 (← Ieee754.Gen32.f32), 0)),
+    floats "addsf3" (target! "addsf3" addsf3Spec) (addsfWorst ++ specialPairs32) pair32,
+    floats "subsf3" (target! "subsf3" subsf3Spec) (subsfWorst ++ specialPairs32) pair32,
+    floats "fdimf" (target! "fdimf" fdimfSpec) (fdimfWorst ++ specialPairs32) pair32,
+    -- The bound is the exact cost of each input (`powisf2_cu_exact`): every run uses it.
+    { floats "powisf2" (target! "powisf2" powisf2Spec) powisfArgs powisfGen with
+      draws := 2000, loops := true, tight := .exact,
+      -- at depth 63 the nested calls have no free level: the pre must reject it
+      excluded := [regInput (entryOf "powisf2") "(1.5, 3) at depth 63"
+        [R32 0x3fc00000, 3] (d := 63)] },
+    floats "cbrt" (target! "cbrt" cbrtSpec) cbrtArgs (do return (← f64, 0)),
+    floats "cbrtf" (target! "cbrtf" cbrtfSpec) cbrtfArgs
+      (do return (← reg32 (← Ieee754.Gen32.f32), 0)),
+    { target! "fmaf" fmafSpec with
+      fixed := fmafFixed (entryOf "fmaf"), gen := fmafGen (entryOf "fmaf"), draws := 20000 },
+    { target! "fma" fmaSpec with
+      fixed := fmaFixed (entryOf "fma"), gen := fmaGen (entryOf "fma"), draws := 20000 },
     { floats "negdf2" (target! "negdf2" negdf2Spec) specialArgs (do return (← f64, 0)) with
       tight := .exact },
+    floats "floor" (target! "floor" floorSpec) (roundEdges ++ specialArgs) (do return (← roundArg, 0)),
+    floats "ceil" (target! "ceil" ceilSpec) (roundEdges ++ specialArgs) (do return (← roundArg, 0)),
+    floats "trunc" (target! "trunc" truncSpec) (roundEdges ++ specialArgs) (do return (← roundArg, 0)),
+    floats "round" (target! "round" roundSpec) (roundEdges ++ specialArgs) (do return (← roundArg, 0)),
+    floats "rint" (target! "rint" rintSpec) (roundEdges ++ specialArgs) (do return (← roundArg, 0)),
+    floats "floorf" (target! "floorf" floorfSpec) roundEdges32
+      (do return (← reg32 (← Ieee754.Gen32.roundArg32), 0)),
+    floats "ceilf" (target! "ceilf" ceilfSpec) roundEdges32
+      (do return (← reg32 (← Ieee754.Gen32.roundArg32), 0)),
+    floats "truncf" (target! "truncf" truncfSpec) roundEdges32
+      (do return (← reg32 (← Ieee754.Gen32.roundArg32), 0)),
+    floats "roundf" (target! "roundf" roundfSpec) roundEdges32
+      (do return (← reg32 (← Ieee754.Gen32.roundArg32), 0)),
+    floats "rintf" (target! "rintf" rintfSpec) roundEdges32
+      (do return (← reg32 (← Ieee754.Gen32.roundArg32), 0)),
+    { floats "fmod" (target! "fmod" fmodSpec) (fmodWorst ++ specialPairs) fmodPair with
+      loops := true },
+    { floats "fmodf" (target! "fmodf" fmodfSpec) (fmodfWorst ++ specialPairs32) fmodfPair with
+      loops := true },
     { target! "multi3" Builtins.multi3Spec with
       fixed := wideFixed (entryOf "multi3") multi3Cases, gen := wideGen (entryOf "multi3"),
       draws := 20000, tight := .exact },
@@ -781,6 +1315,16 @@ def targets : List Target :=
       draws := 2000, loops := true },
     { target! "umodti3" Builtins.Umodti3.spec with
       fixed := wideFixed (entryOf "umodti3") divCases, gen := wideGen (entryOf "umodti3"),
+      draws := 2000, loops := true },
+    { target! "divti3" Builtins.Divti3.spec with
+      -- at depth 63 the nested call has no free level: the pre must reject it
+      fixed := wideFixed (entryOf "divti3") sdivCases [2, 5, 62], gen := wideGen (entryOf "divti3"),
+      excluded := sdivCases.take 3 |>.map fun (a, b) => wide (entryOf "divti3") a b 63,
+      draws := 2000, loops := true },
+    { target! "modti3" Builtins.Modti3.spec with
+      -- at depth 63 the nested call has no free level: the pre must reject it
+      fixed := wideFixed (entryOf "modti3") sdivCases [2, 5, 62], gen := wideGen (entryOf "modti3"),
+      excluded := sdivCases.take 3 |>.map fun (a, b) => wide (entryOf "modti3") a b 63,
       draws := 2000, loops := true },
     { target! "memcpy" memcpySpec with
       fixed := copyFixed (entryOf "memcpy") fun n =>

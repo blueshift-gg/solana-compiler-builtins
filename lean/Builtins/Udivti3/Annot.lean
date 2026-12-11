@@ -1,4 +1,4 @@
-import Builtins.Udivmod128
+import Builtins.Udivmod128.Mag
 
 /-!
 # `__udivti3`: u128 division, the spec and the annotation
@@ -53,6 +53,11 @@ digit loop and that final exit: 17 + 46 + 12 + 40 + 22 + 14 + 25 + 12 + 44 + 12 
 33-bit path's potentials stay within the bound (at most 241), the small-divisor paths' at
 most 164.
 
+The potentials also charge less where `__divti3` needs it (`specMag`, `Builtins/Udivti3/Mag.lean`):
+`ml` charges the first digit loop's second correction only for `n_hi > 2^63` (`kle1`), so on
+magnitudes of `i128` values the bound is 241; and `W` charges `Close` operands one
+correction of the 33-bit path (`q33_close`), not three.
+
 **No vacuity** (`Builtins/Udivti3Worst.lean`): the quotient plus one is refuted, and an input
 that runs out of 243 CUs (`Builtins/Udivti3/Worst.lean`, run in the kernel) refutes the bound
 minus one (`udivti3_not_cu_243`).
@@ -94,49 +99,65 @@ rewrite with the `_eq` lemmas.
 and only `¬ Lo` pays for the final correction's costliest exit (`V544`). -/
 @[irreducible] def dl (s0 : State) : Nat := if Lo s0 then 0 else 1
 
-/-- `8·min(4, n / d)`: the 33-bit path's corrections (at most 4, and at most the quotient,
-so at most 3 for `Close` operands), 8 CUs each. -/
-@[irreducible] def W (s0 : State) : Nat := 8 * min 4 (Nv s0 / Dv s0)
+/-- `8·min(4, n / d)`: the 33-bit path's corrections (at most 4, and at most the quotient),
+8 CUs each; for `Close` operands (quotient at most 3) at most 1 (`q33_close`). -/
+@[irreducible] def W (s0 : State) : Nat := 8 * min (if Close s0 then 1 else 4) (Nv s0 / Dv s0)
+
+/-- `3` unless `n_hi ≤ 2^63`: only a dividend above `2^127 + 2^64` can take two
+corrections in the 64-bit path's first digit loop (`kle1`), 3 CUs more than one. Every
+magnitude of an `i128` has `n_hi ≤ 2^63` (`specMag`, `Builtins/Udivti3/Mag.lean`). -/
+@[irreducible] def ml (s0 : State) : Nat := if (s0.regs 2).toNat ≤ 2 ^ 63 then 0 else 3
 
 /-- At `e + 35`: at most 26 CUs spent on `Close` operands, 16 or 17 otherwise. -/
-@[irreducible] def B35 (s0 : State) : Nat := if Close s0 then 218 else dl s0 + 227
+@[irreducible] def B35 (s0 : State) : Nat := if Close s0 then 202 else dl s0 + ml s0 + 224
 
 /-- At `e + 65` (plus `V65`'s top-bit term): the 64-bit quotient path needs `Hi`
 and `¬ Close`. -/
 @[irreducible] def B65 (s0 : State) : Nat :=
-  if Hi s0 ∧ ¬ Close s0 then dl s0 + 202 else if Hi s0 then W s0 + 167 else W s0 + 160
+  if Hi s0 ∧ ¬ Close s0 then dl s0 + ml s0 + 199 else if Hi s0 then W s0 + 167 else W s0 + 160
 
 /-- At `e + 89`. -/
 @[irreducible] def B89 (s0 : State) : Nat :=
-  if Hi s0 ∧ ¬ Close s0 then dl s0 + 181 else if Hi s0 then W s0 + 145 else W s0 + 138
+  if Hi s0 ∧ ¬ Close s0 then dl s0 + ml s0 + 178 else if Hi s0 then W s0 + 145 else W s0 + 138
 
 theorem dl_le (s0 : State) : dl s0 ≤ 1 := by unfold dl; split <;> omega
 theorem dl_lo {s0 : State} (h : Lo s0) : dl s0 = 0 := by unfold dl; simp [h]
 theorem dl_nlo {s0 : State} (h : ¬ Lo s0) : dl s0 = 1 := by unfold dl; simp [h]
-theorem W_eq (s0 : State) : W s0 = 8 * min 4 (Nv s0 / Dv s0) := by unfold W; rfl
-theorem W_le (s0 : State) : W s0 ≤ 32 := by unfold W; omega
-theorem B35_eq (s0 : State) : B35 s0 = if Close s0 then 218 else dl s0 + 227 := by unfold B35; rfl
+theorem W_eq (s0 : State) : W s0 = 8 * min (if Close s0 then 1 else 4) (Nv s0 / Dv s0) := by
+  unfold W; rfl
+theorem W_le (s0 : State) : W s0 ≤ 32 := by unfold W; split <;> omega
+theorem W_close {s0 : State} (h : Close s0) : W s0 ≤ 8 := by
+  unfold W; simp only [h, ↓reduceIte]; omega
+theorem W_nclose {s0 : State} (h : ¬ Close s0) : W s0 = 8 * min 4 (Nv s0 / Dv s0) := by
+  unfold W; simp only [h, ↓reduceIte]
+theorem ml_le (s0 : State) : ml s0 ≤ 3 := by unfold ml; split <;> omega
+theorem ml_mag {s0 : State} (h : (s0.regs 2).toNat ≤ 2 ^ 63) : ml s0 = 0 := by unfold ml; simp [h]
+theorem ml_nmag {s0 : State} (h : ¬ (s0.regs 2).toNat ≤ 2 ^ 63) : ml s0 = 3 := by
+  unfold ml; simp [h]
+theorem B35_eq (s0 : State) : B35 s0 = if Close s0 then 202 else dl s0 + ml s0 + 224 := by
+  unfold B35; rfl
 theorem B65_eq (s0 : State) : B65 s0 =
-    if Hi s0 ∧ ¬ Close s0 then dl s0 + 202 else if Hi s0 then W s0 + 167 else W s0 + 160 := by
+    if Hi s0 ∧ ¬ Close s0 then dl s0 + ml s0 + 199 else if Hi s0 then W s0 + 167 else W s0 + 160 := by
   unfold B65; rfl
 theorem B89_eq (s0 : State) : B89 s0 =
-    if Hi s0 ∧ ¬ Close s0 then dl s0 + 181 else if Hi s0 then W s0 + 145 else W s0 + 138 := by
+    if Hi s0 ∧ ¬ Close s0 then dl s0 + ml s0 + 178 else if Hi s0 then W s0 + 145 else W s0 + 138 := by
   unfold B89; rfl
 
-theorem B35_close {s0 : State} (h : Close s0) : B35 s0 = 218 := by rw [B35_eq]; simp [h]
-theorem B35_nclose {s0 : State} (h : ¬ Close s0) : B35 s0 = dl s0 + 227 := by rw [B35_eq]; simp [h]
+theorem B35_close {s0 : State} (h : Close s0) : B35 s0 = 202 := by rw [B35_eq]; simp [h]
+theorem B35_nclose {s0 : State} (h : ¬ Close s0) : B35 s0 = dl s0 + ml s0 + 224 := by
+  rw [B35_eq]; simp [h]
 
 /-- `e + 35 → e + 65`: what `B35` leaves for `B65`. The first case is the 64-bit quotient
 path's (whose `clz` skips its first level); `Close` operands have `n / d ≤ 3`. -/
-theorem b35_b65 (s0 : State) (h4 : ¬ s0.regs 4 = 0#64) :
+theorem b35_b65 (s0 : State) (_h4 : ¬ s0.regs 4 = 0#64) :
     (Hi s0 ∧ ¬ Close s0 ∧ B65 s0 + 25 = B35 s0) ∨ (Hi s0 ∧ B65 s0 + 26 ≤ B35 s0) ∨
       B65 s0 + 28 ≤ B35 s0 := by
   rw [B35_eq, B65_eq]
   have hW := W_le s0
   have hd := dl_le s0
-  have hWc : Close s0 → W s0 ≤ 24 := fun hc => by rw [W_eq]; have := close_div_le hc h4; omega
+  have hm := ml_le s0
   by_cases hh : Hi s0 <;> by_cases hc : Close s0 <;> simp [hh, hc] <;>
-    first | omega | (have := hWc hc; omega)
+    first | omega | (have := W_close hc; omega)
 
 /-- `e + 65 → e + 89`. -/
 theorem b65_b89 (s0 : State) : B89 s0 + 21 ≤ B65 s0 := by
@@ -148,7 +169,7 @@ theorem B89_lo (s0 : State) : W s0 + 138 ≤ B89 s0 := by
 theorem B89_hi {s0 : State} (h : Hi s0) : W s0 + 145 ≤ B89 s0 := by
   rw [B89_eq]; have := W_le s0; have := dl_le s0; by_cases hc : Close s0 <;> simp [h, hc] <;> omega
 
-theorem B89_q64 {s0 : State} (h : Hi s0) (hc : ¬ Close s0) : B89 s0 = dl s0 + 181 := by
+theorem B89_q64 {s0 : State} (h : Hi s0) (hc : ¬ Close s0) : B89 s0 = dl s0 + ml s0 + 178 := by
   rw [B89_eq]; simp [h, hc]
 
 /-- At `e + 65`: `B65` plus 1 when `r0` (the shifted `d_hi`) has its top bit set. With
@@ -453,8 +474,8 @@ def ann (e : Nat) : Annot Builtins.Generated.program where
     else if j = e + 332 then some (fun _ _ => 109) else if j = e + 346 then some (fun _ _ => 95)
     else if j = e + 367 then some V367 else if j = e + 374 then some (fun _ _ => 48)
     else if j = e + 389 then some V389
-    else if j = e + 406 then some (fun s0 _ => cuv (dl s0 + 169))
-    else if j = e + 424 then some (fun s0 _ => cuv (dl s0 + 151))
+    else if j = e + 406 then some (fun s0 _ => cuv (dl s0 + ml s0 + 166))
+    else if j = e + 424 then some (fun s0 _ => cuv (dl s0 + ml s0 + 148))
     else if j = e + 450 then some V450 else if j = e + 458 then some (fun s0 _ => cuv (dl s0 + 107))
     else if j = e + 473 then some V473 else if j = e + 486 then some (fun s0 _ => cuv (dl s0 + 68))
     else if j = e + 499 then some (fun s0 _ => cuv (dl s0 + 56)) else if j = e + 544 then some V544

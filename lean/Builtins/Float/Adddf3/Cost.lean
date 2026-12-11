@@ -27,10 +27,12 @@ paths.
   more, 7 with none.
 * `bCost` (from `e + 87`): 50 to normalize a subnormal `b`, 2 otherwise.
 * `orderedCost` (from `e + 22`): 58 to normalize a subnormal `a`, 11 otherwise.
-* `finiteCost` (from `e + 17`): 5 for the swap.
+* `finiteCost` (from `e + 17`): 3 when the operands are swapped (`|a| < |b|`), 5
+  otherwise.
 
 `Builtins/Float/Adddf3/CostBound.lean` bounds `finiteCost` by 222 on finite nonzero
-operands, so that the whole function takes at most `14 + 222 = 236` CUs.
+operands, so that the whole function takes at most `14 + 222 = 236` CUs, and by 220 when
+`|a| < |b|` (`finiteCost_le_swap`), which `fdim` uses (`Builtins/Float/Adddf3/Swap.lean`).
 -/
 
 namespace Builtins.Float.Adddf3
@@ -98,8 +100,9 @@ def orderedCost (aRep bRep : BitVec 64) : Nat :=
   let aSig' := if aExp = 0 then normalizeSig aSig else aSig
   (if aExp = 0 then 58 else 11) + bCost aRep bRep aExp' aSig' bExp bSig
 
-/-- The CUs of `addFinite` (from `e + 17`). -/
+/-- The CUs of `addFinite` (from `e + 17`): the swap's order test takes 3 CUs when it
+swaps (both of its jumps taken) and 5 when it does not. -/
 def finiteCost (a b : BitVec 64) : Nat :=
-  5 + if a &&& absMask < b &&& absMask then orderedCost b a else orderedCost a b
+  if a &&& absMask < b &&& absMask then 3 + orderedCost b a else 5 + orderedCost a b
 
 end Builtins.Float.Adddf3

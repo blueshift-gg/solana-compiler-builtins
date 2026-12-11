@@ -44,6 +44,15 @@ open Sbpf
 -- `getD` default).
 #guard (Builtins.Generated.entry "memmove").isSome
 
+/-- The cut point after the function, `e + 22`, the slot after its last instruction (the
+`goto e + 11` at `e + 21`), with invariant `False`: `simp` simplifies the dead fall-through
+of that `goto` before it discards it, and the cut stops it there, whatever function the
+linker places next. -/
+def memmoveAnn (e : Nat) : Annot Builtins.Generated.program where
+  cuts := [e + 22]
+  inv j := if j = e + 22 then some fun _ _ => False else none
+  variant j := if j = e + 22 then some fun _ _ => 0 else none
+
 /-- The semantics of `memmove`, the same for every build: `memmoveSpec` without its bound
 (`Builtins/Correct.lean`). -/
 def memmoveSem : SemSpec := memmoveSpec.sem
@@ -51,7 +60,7 @@ def memmoveSem : SemSpec := memmoveSpec.sem
 theorem memmove_verified :
     Verified Builtins.Generated.program ((Builtins.Generated.entry "memmove").getD 0) (memmoveSem.withBound memmoveSpec.cuBound) :=
   show Verified _ _ memmoveSpec from
-  ⟨by mem_vcgen [memmoveSpec, V3, Writable, Readable, Copied, writeLE, copyMem, readLE_one, add_sub_cancel_left'],
+  ⟨by mem_vcgen (a := memmoveAnn ((Builtins.Generated.entry "memmove").getD 0)) [memmoveAnn, memmoveSpec, V3, Writable, Readable, Copied, writeLE, copyMem, readLE_one, add_sub_cancel_left'],
    feasible_of_memEntry (cu := 21) (r1 := 0x300000001) (r2 := 0x300000000) (r3 := 2) (r4 := 0)
      (by mem_feasible [memmoveSpec, V3]) (by mem_feasible [memmoveSpec]),
    fun _ _ => rfl⟩
@@ -95,7 +104,7 @@ def memmoveCuSpec : Spec where
 
 theorem memmove_cu_exact :
     Satisfies Builtins.Generated.program ((Builtins.Generated.entry "memmove").getD 0) memmoveCuSpec := by
-  mem_vcgen [memmoveCuSpec, memmoveCost, memmoveSpec, V3, Writable, Readable, Copied, writeLE, copyMem, readLE_one, add_sub_cancel_left']
+  mem_vcgen (a := memmoveAnn ((Builtins.Generated.entry "memmove").getD 0)) [memmoveAnn, memmoveCuSpec, memmoveCost, memmoveSpec, V3, Writable, Readable, Copied, writeLE, copyMem, readLE_one, add_sub_cancel_left']
 
 /-- `memmove(0x300000001, 0x300000000, n)` (the heap, `dst > src`) with `2^64` CUs. -/
 abbrev memmoveWitness (n : BitVec 64) : State :=

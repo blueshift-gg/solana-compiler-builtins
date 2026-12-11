@@ -5,30 +5,247 @@
 # constant cuBound or var:<hash of cuBound>; `const NAME HASH`: each project
 # constant the specs reach, for the diff only.
 spec adddf3 236 b852efcfc3b89a37fb97726c18a72bbb493050a0b56adfab9d7757261315faa6
+spec addsf3 87 fdb08ce4bd33ebd2407846bd534cd73ee9003795b0f2f5cfbc013a5953369a0f
 spec bcmp var:253f5c4c2d76f174930eeec68c36a6805fb579e0ba4acc2c7a6f8865ecd5b62c f6f258c3810bf0a01a3a69334ab795526a3b24f2b9ed55d765fefa45d7e430ab
+spec cbrt 142 412af7a2ba1a2f99dae6465d94475629dfee7b2dc522577960d8460a1556cfa5
+spec cbrtf 75 744d27657c110a2dd479ec2506e27309a12899c929355d60a0ac51abc18e6d54
+spec ceil 16 608f802b82d874eb1291e9d72463eda3916764d089e765df8caae7758e30a163
+spec ceilf 18 1a42a3c6f6efffc5f44f648815684e3e2a37c0801c9679db33f64476bc4264b4
 spec divdf3 197 6ede7e8d351023ab05538e9aeda51aee401715100662292c8eb300e3b630d107
+spec divsf3 84 813b488b72e3b76cae34093d239c6310a374260bc6917daaff2f5c733e51bc01
+spec divti3 259 017bbeb6244333272d865386db458a1cecace2b1b4ddbd6e594b7c958f2139b2
 spec eqdf2 22 332fc7962cf9b5b03630eb73aa4dba21ae08257bc51e02327739d364178f1100
+spec eqsf2 22 465a3375bbd965da2d42fe933b0d5b49877e22a665780660c9bf7a15cf622c36
+spec extendsfdf2 30 c74e30e03fa760ac59166b197673ef848f748bbfa599c8bf44951e08445953a1
+spec fdim 251 c5a5bb5493bf81749bc0471623905780222ef264d6ce8e817c16ccc9c9cfc8a1
+spec fdimf 105 2e376ec833177f9dcc24dc77a418a6138ba9333707d28450845021da39c4f58a
+spec fixdfdi 19 0538d6da7a1becae703486863792f15be4e51f10eeb32eceb6c0be29bac9b77b
+spec fixdfti 26 0644f24ac28142003614b7e792535afba03403313982fdea8ab291ab34d84345
+spec fixsfdi 19 6897271134de9b34a39dcf3ab8da82a66c079780a2ab8ddf2193459d71161792
+spec fixsfti 29 c4476c031d8f7b85760f84cd2048082f751e6f640ef3c0b54d3850c30d40e44b
 spec fixunsdfdi 15 09d1e06ba76c4633df878cd9618b09fa894ac2a3d1b9c9e1be71d55f9eddac33
+spec fixunsdfti 18 2bcae7ca8743070745150984949825a4cc0a5e19f158470d8fb9db82c4fd2b1a
+spec fixunssfdi 15 37b3d746ee83c294f01e7c14a179e111bb17436efac16e4062c4b3dda916f8e6
+spec fixunssfti 24 f9ad4b138035adaccc6f776e932ff028e8e96277d57ca99f7669a1f654e53f69
+spec floatdidf 39 6661bb94523256f0f3dff2b23e85a1a77c8fb70989e5ef7ca9283f7e3f019e77
+spec floatdisf 38 e3fd65c17d5cf6ac8696eb93a9f5606126ff750421b1fd6f29a1a98122fa2f0a
+spec floatsidf 29 ff564257db1c93c8b0e82fa93187f1b7cb8c79c41517efe5bf5586cdb6ca9d32
+spec floatsisf 33 40a3cfc084f19c383928a5c17b99cbad0c83ed5a88dda474a8392a59daacc31e
+spec floattidf 58 8ae84bf45b00b8bba3c7040690a7461649fca2d53cf61fc0b864ffd1e2a1f71a
+spec floattisf 59 95a6dad3e83d0e752d82d9612421fe9fe3f87631f509d640aa2a9db8a4b3c1f2
 spec floatundidf 58 461c551b51c721102a6fc98c26459dd9040d9e08b04a1f633abd99c066fbcfc1
+spec floatundisf 34 59c6369407a14ec63c42c18824aebde16967f13783ed5adbf22311c5ec734bef
+spec floatunsidf 25 6d36993ac048c8c8a86c4c209203e791be623c0e3a65b65e630e756d5f644bc3
+spec floatunsisf 29 7a7931a223f80bbf5d0cc4930fdd0674d8098bda27d838305cfe906f292d1b3f
+spec floatuntidf 48 58cdb6c6e90c5b09fd3fb76d250ad62e885c9ff9d9e65bdc9f51555968d5be9d
+spec floatuntisf 48 1b3f3f4ddb18dba56fba5d7e2282c963e15819569bbaba76414486ed36f2e3af
+spec floor 16 b4280d87991d270f9ab66b652bf837cd2293c81ecc1f3e595ca83be7c9b94af3
+spec floorf 19 dcf02471c97536fed2dd7c4808973ebbba45c171a2b245e4e16c11b15132e34b
+spec fma 265 97ff7dd5f93320d0816e84ecde2fc6a02f7536577eba595213cba8bf57636f89
+spec fmaf 165 c14ac7bd2052f357eb7f50157906581bf92e993b074e363d80275429f7ab3443
+spec fmaximum 15 cb8d2b854b083f67233da2a3747b6824032bf1987d887550760c0e34ac63d986
+spec fmaximum_num 15 1bbb82bf54288c126d05b7d3ea0601eb13bb4fc774b8da9f1f6318ded9709961
+spec fmaximum_numf 17 e2f67983e01d04653980a1c65c2d5bd42aedbde9e9dba478a6079ab0d99caae8
+spec fmaximumf 17 fa1c564ae0062ac44ea71ff0f1ec9448f43726575b5bb31c00b0bbbfcd0a0388
+spec fminimum 15 6140a1d93bf8e4ec69646a1fb3af805ff2cd22e5cb0159454d4f42e5ebfa607d
+spec fminimum_num 15 5eb1e0c57e225aeedd5cc58a8f9d9c0665997a25df6540190e748bdd1cb700d8
+spec fminimum_numf 17 2bc23384a84ed83fc2171d8e915e13eea48b70040ea6aabf662ae2b3f6c9986e
+spec fminimumf 17 ed1c5b4d58229cb8f4fd9778217724aadbbb36e3114a01f0d12b19e8ea81e3de
+spec fmod var:da6eb4ee38fe7493482e4db6494dfa13b0294527c6168dbd7b23b5f8312082cb cd3f7d13f6bde5f62ceb9191d449a59756652d378a547349b95c3325b7987901
+spec fmodf var:578c8a4dc2ab896c48c64493bd63769efbe15b817eea012ebdfe859c7d7b4f15 4850f4780625d3fd2255b03a1ce91e8c65130343f1f108fe39699096661eee0d
 spec gedf2 22 f4e7285b40459fa06f3247e36db8071f342d98cc1a707ff558d213d90ef7b23b
+spec gesf2 22 b995a391938e261aaab8ada5de560707cc0d5f50c91a6d7885afdd5bb6e01064
 spec gtdf2 22 b5c8feff600718e6ee5d9ce32e17c94f759bbea2d2a120a05419e7d7bb6f0e04
+spec gtsf2 22 e4826741f47424bdfddecb60a5f759515324bd35d8b775c4d7ab4459f1f19e03
 spec ledf2 22 6dd12992970ce65974122e9887d68486f1a841e32497b77887796d117d7b48b1
+spec lesf2 22 0380f6634f00fd21c74cf2691e8faeddb610a0eea5b3ede003ac190d5edf8a91
 spec ltdf2 22 51e84ccc66e980f10dec3fbc51f406e727169ed8f597588f3c8e1256eac4e40c
+spec ltsf2 22 56ca51696208f7df2c6cf8387a4b558166b3d876f91ade38064a630a3a9e8f6d
 spec memcmp var:253f5c4c2d76f174930eeec68c36a6805fb579e0ba4acc2c7a6f8865ecd5b62c 50cf6be4d7771bd8d75006881e6a33761fc1257130d21546acaa571a72f20b73
 spec memcpy var:000c732fce041296c1eff32fb5cfdb73b3199d3e519ce9b4bf57c16a2ba394a5 4aed65cfc925a765e833da539d6b455b4d834d5df7110262a0ff54f2a9ec5fdc
 spec memmove var:b7300ae31b61fb49677b462df00af5d204d744e63c16a3003bf7ac44bd36d5b3 16586053262ee6237d5769566de3ae93976c231f46072a218b8c58aa3fc52ae9
 spec memset var:7ee9ce764cfe04d9112ebb450393911783556373c4575b41a76a9b08b1751250 b95d8a246ecce12d11261ef9e5b7905bc95bc3f2ded17b20e7159c081cc59f26
+spec modti3 271 c9d0c4720e4303a46e9000df7e8880f3b8a470e9d991009575608f2ab75e941a
 spec muldf3 195 39d5c914e905d0b30924e3bed6ecc8bb05c835269427f942ce6b075723915886
+spec mulsf3 89 77e8d7163d9adb373c13316028e31668b11ba5ca6bb301f3d7cd8b455f46a33c
 spec multi3 36 cc9aa3eb9014b267cbc3778ee14e4fda91f066bf3b22ff0e04550825a835f2d8
 spec nedf2 22 9c592409a699c9fddb7a765dba433573d6bf3ef83a45a0463176a1904158867e
 spec negdf2 4 a647717cee13fabf318f115d30f7d50ad357e2b674f2515473f5aa0a9441ca82
+spec nesf2 22 2f2b37e5b4379b48500f129884584062583290279dd063607754bdb744cb63df
+spec powidf2 var:2a29a3190193eaf9c3ef9c7b675eeea8d469c3146e6ad643951ada603902dca4 e4b914d3928f1a18e63e8706cde10b4654e5e63a392b2ca8f462535f22673c8b
+spec powisf2 var:ef77282274b4d7fc6cd56108cd808de20ba7cd14c2ddbd79de5fcb377568e432 9b96c98467836034b999d6fac8e852ec82d73ebf9ee35d6992623f05df998043
+spec rint 22 0b56d6aaf6bd51c118ad74d33468d9e9f543d035106b0bbe7a4964db47846b26
+spec rintf 21 0f3fcfbafe6e67aca6fcd422685cb774e9d3497bdacd20bd734fb67bac238617
+spec round 18 7227af10e1c8bcc6ea45549db94f47401e71ebfe627b9e00bdac5975ae4b06d8
+spec roundf 17 2e57305d80eba07369a59f9eaa22ed9af7f67b961659d7ba6934759c5e0252e7
+spec sqrt 78 2d358da7d3a58072bfdbc6eb086c95a8ed0e329b0a5c9c46febae3263805cdf7
+spec sqrtf 60 bbe6373092b056c38ce939e121e791c922775b1d1a6cf439df246f8d446918ec
 spec subdf3 240 de67c6aed47cdce8ea3977174563ceef350e1239e0158b5d1a82cb3b3a2ba2e6
+spec subsf3 90 0def97f9fc602dec55441a332bd5ca58e7e251ef999663fa77e8f75a76a89f54
+spec trunc 12 08e0ed94c467c91a7c47c01e05a8b6af53c2fe59df6f8dd2e5ca7e46bbc16e1a
+spec truncdfsf2 33 e0615d18d57783c9741c82f9da71c9b13843b740ece63da80222b4917d6fbf3c
+spec truncf 14 dd50326f4848938d8f9e2882656ff8c6ac9f5d0942fd934cf8fb7df9990a4b6a
 spec udivti3 244 22946cf70692a9251b64afa6085fdf5fbb5e7aafa5740a1aa7840baa62aeeaf4
 spec umodti3 253 3482a9a4f164cbd46caf6fe34ffb69ba27f7cc08e4b49fd0091eaf1b93b06985
 spec unorddf2 12 ecedbfce0a5b70eabc9d895713b8cd120d8134011c9c80d5a9e54384bdef7db3
+spec unordsf2 10 6d3c79a661c1588f63d0af63809a9b436612edffac22ec76a4e1c6309948adbc
+const Builtins.Divti3.A ac41356c3e015afc
+const Builtins.Divti3.B e9bceed8dbd528f7
+const Builtins.Float.Divdf3.absMask c3b1941b3acc3946
+const Builtins.Float.Divdf3.clz64 4709c10f446b7ca8
+const Builtins.Float.Divdf3.denom c568bc87fdbaddab
+const Builtins.Float.Divdf3.divdf3CostOf 9364ba85f99fec88
+const Builtins.Float.Divdf3.divdf3CostOf.match_1 e5d03bc5d1e14b26
+const Builtins.Float.Divdf3.divdf3DivCost bbb6c00427b1f517
+const Builtins.Float.Divdf3.divdf3NormACost 32db744fb0d24f08
+const Builtins.Float.Divdf3.divdf3NormBCost 591dcd9e6dd9296e
+const Builtins.Float.Divdf3.divdf3PackCost a0a992800a12d3e6
+const Builtins.Float.Divdf3.divdf3RoundCost 7a11b9332f36fe47
+const Builtins.Float.Divdf3.divdf3RoundPackCost 70dd05c658ef1fb4
+const Builtins.Float.Divdf3.divdf3SpecialCost cd4a465b7fd5f60a
+const Builtins.Float.Divdf3.divisor32 048a48689d070fb0
+const Builtins.Float.Divdf3.expField ce595d7f5a50c48f
+const Builtins.Float.Divdf3.expo 98d0aa18f6bf27c5
+const Builtins.Float.Divdf3.implicitBit 5ff28730e3428070
+const Builtins.Float.Divdf3.infRep 1a6df97f4485fbe3
+const Builtins.Float.Divdf3.lshr af4fc8c6f7c1394a
+const Builtins.Float.Divdf3.normExp 943ed19705df6de4
+const Builtins.Float.Divdf3.normSig 04343df3d87057ac
+const Builtins.Float.Divdf3.normalizeF64 3a7d7435028643cb
+const Builtins.Float.Divdf3.normalized 76e696e4f267d5da
+const Builtins.Float.Divdf3.numer ac09c63a62e412e8
+const Builtins.Float.Divdf3.numerShift a9fd455d0903706a
+const Builtins.Float.Divdf3.popcount64 5bb505be99bc3d03
+const Builtins.Float.Divdf3.q1 840fe1e8718870cd
+const Builtins.Float.Divdf3.q2 54d202b24a7e2105
+const Builtins.Float.Divdf3.qnanRep 6661b4db242ed5d2
+const Builtins.Float.Divdf3.quietBit 6b5f61aa09b1efd0
+const Builtins.Float.Divdf3.quotient 462dd513750a3148
+const Builtins.Float.Divdf3.r1 5de8c685374119db
+const Builtins.Float.Divdf3.rawShift 2bc51168b0bd7bda
+const Builtins.Float.Divdf3.remainder 5ad739a1cf21c7d8
+const Builtins.Float.Divdf3.remainder0 7b1cb88dcc369b33
+const Builtins.Float.Divdf3.remainderCarry e758b300a9413417
+const Builtins.Float.Divdf3.sext32 f2be3c304d490a12
+const Builtins.Float.Divdf3.shl f7909e76ddd7e33c
+const Builtins.Float.Divdf3.sigMask a47d194e5de5b0e4
+const Builtins.Float.Divdf3.sign a126e1b8c821af55
+const Builtins.Float.Divdf3.signBit a0d1049ad6257422
+const Builtins.Float.Divdf3.smear 9e64f52ea8790e06
+const Builtins.Float.Divdf3.specialCase 3e37e623c7327541
+const Builtins.Float.Divdf3.withImplicit 860259efd0d79a57
+const Builtins.Float.Divdf3.zext32 f3d1fccaa0cb1d15
+const Builtins.Float.Divsf3.divsf3CostOf e822267f622fda18
+const Builtins.Float.Divsf3.divsfA101Cost 3264dfdf00264ae5
+const Builtins.Float.Divsf3.divsfB122Cost dd67c963a5b2395f
+const Builtins.Float.Divsf3.divsfB1Cost 27fecbed48f19227
+const Builtins.Float.Divsf3.divsfB2Cost b04ca5e21153d9fe
+const Builtins.Float.Divsf3.divsfColdCost a74e605708a3b8ed
+const Builtins.Float.Divsf3.divsfNorm4Cost 6dc552e1a5ea631d
+const Builtins.Float.Divsf3.divsfRestACost 28d1b43f13bfa171
+const Builtins.Float.Divsf3.divsfRestBCost 7910d71022d4b467
+const Builtins.Float.Divsf3.divsfSpecACost 5be412b228b8d46c
+const Builtins.Float.Divsf3.divsfSpecBCost 9aec9748600e0d0b
+const Builtins.Float.Divsf3.divsfTail17Cost 2d1e9a98e8206496
+const Builtins.Float.Divsf3.divsfTail18Cost b73e0f7a2fa60d31
+const Builtins.Float.Divsf3.ex 8a4560ac043af330
+const Builtins.Float.Divsf3.norm1 c2659d4039bb976a
+const Builtins.Float.Divsf3.norm2 167e71c4efb381a0
+const Builtins.Float.Divsf3.norm4 e3f66932e93d3445
+const Builtins.Float.Divsf3.sig 870b28bb4d42b7e2
+const Builtins.Float.Muldf3.Operands 55bd6263ae73d413
+const Builtins.Float.Muldf3.Operands.aSig ec3b0139c0ab043a
+const Builtins.Float.Muldf3.Operands.bSig 46e06d6a3001c82a
+const Builtins.Float.Muldf3.Operands.mk b7b7ae2844841287
+const Builtins.Float.Muldf3.Operands.scale 7334cf96b7670c8a
+const Builtins.Float.Muldf3.Wide bdaaae16ce8ee3cd
+const Builtins.Float.Muldf3.Wide.hi 902afd53e4f9934d
+const Builtins.Float.Muldf3.Wide.lo fa04870e652bb21a
+const Builtins.Float.Muldf3.Wide.loTop 5a6393cfd6b0450c
+const Builtins.Float.Muldf3.Wide.mk 40343bcba20b2c06
+const Builtins.Float.Muldf3.clz64 ad42cf73413992c6
+const Builtins.Float.Muldf3.expOf ce595d7f5a50c48f
+const Builtins.Float.Muldf3.expSpecial d00145c7c6d5e9a9
+const Builtins.Float.Muldf3.instDecidableExpSpecial af18098c8d6c828a
+const Builtins.Float.Muldf3.muldf3ClzCost 0abbbe0432d98501
+const Builtins.Float.Muldf3.muldf3Core 7b76e78eacca5134
+const Builtins.Float.Muldf3.muldf3CoreCost a61b611fa5a017e2
+const Builtins.Float.Muldf3.muldf3CostOf dc468472f0089192
+const Builtins.Float.Muldf3.muldf3Front 1990724c84fb17d9
+const Builtins.Float.Muldf3.muldf3Impl e76a8b6e92038636
+const Builtins.Float.Muldf3.muldf3Pack c78ead6549828046
+const Builtins.Float.Muldf3.muldf3PackCost d937a8c45e964473
+const Builtins.Float.Muldf3.muldf3Round b1274e66379903cc
+const Builtins.Float.Muldf3.muldf3RoundFinite e910366986ddc59e
+const Builtins.Float.Muldf3.muldf3RoundFiniteCost c12d381e5cd8c1a8
+const Builtins.Float.Muldf3.muldf3SpecialCost a4f63b30f598258d
+const Builtins.Float.Muldf3.normB fe494a2706fd5d41
+const Builtins.Float.Muldf3.normShift 05be27bc07fff452
+const Builtins.Float.Muldf3.normSig c986bf6366bb778b
+const Builtins.Float.Muldf3.popcount64 5bb505be99bc3d03
+const Builtins.Float.Muldf3.shl f7909e76ddd7e33c
+const Builtins.Float.Muldf3.shr af4fc8c6f7c1394a
+const Builtins.Float.Muldf3.signOf b2d6ed05cc8f5064
+const Builtins.Float.Muldf3.smear64 9e64f52ea8790e06
+const Builtins.Float.Muldf3.wideMul 7c5441ec6a4a2ee9
+const Builtins.Float.Mulsf3.mulsf3CostOf 209f38e609ad5c8a
+const Builtins.Float.Mulsf3.mulsfFrom117Cost b4e52e63177ac317
+const Builtins.Float.Mulsf3.mulsfFrom99Cost dfe2e2697c4f51b0
+const Builtins.Float.Mulsf3.mulsfHotFinCost 089da9ab16d3c905
+const Builtins.Float.Mulsf3.mulsfHotHTCost 6bc8e0e51298e84b
+const Builtins.Float.Mulsf3.mulsfNorm1Cost cc97f414f2b152df
+const Builtins.Float.Mulsf3.mulsfNorm2Cost f6c7d03089a98ce5
+const Builtins.Float.Mulsf3.mulsfNorm4Cost 615babb07119f072
+const Builtins.Float.Mulsf3.mulsfNorm8Cost e9990145627f36f5
+const Builtins.Float.Mulsf3.mulsfNormCost 3dd3a51986706d5d
+const Builtins.Float.Mulsf3.mulsfSpecialCost 4f9de981f584304f
+const Builtins.Float.Mulsf3.mulsfStickyCost 2197a6ea98db8da9
+const Builtins.Float.Mulsf3.mulsfSubHTCost ef20aec5afc68652
+const Builtins.Float.Powidf2.mulI 5e3e3068e48f2943
+const Builtins.Float.Powidf2.powidf2CostOf 0c22b453072932cd
+const Builtins.Float.Powidf2.powidf2Loop c1ea6e084fc58181
+const Builtins.Float.Powidf2.powidf2Loop._unary 522a58cd8e5a1653
+const Builtins.Float.Powidf2.powidf2LoopCostOf 16e8073d27c22ead
+const Builtins.Float.Powidf2.powidf2LoopCostOf._unary 5957b79428fffb21
+const Builtins.Float.Powidf2.powidf2RestCostOf 229cc578d95415b7
+const Builtins.Float.Powidf2.powidf2TrailCostOf 38c745554e0bdb40
+const Builtins.Float.Powidf2.powidf2TrailCostOf._unary 660dd707b50e5742
+const Builtins.Float.Powisf2.mulI af747ea79668d1b0
+const Builtins.Float.Powisf2.oneReg 761f1ee437c8f698
+const Builtins.Float.Powisf2.powisf2CostOf cb3c2c2ea9df57ec
+const Builtins.Float.Powisf2.powisfLoopCostOf c7216ada4fccaee1
+const Builtins.Float.Powisf2.powisfLoopCostOf._unary 89bf971490819e2a
+const Builtins.Float.Powisf2.powisfMask af93d4e0f5ed1934
+const Builtins.Float.Powisf2.powisfRestCostOf 77913b0fce3e7e4c
+const Builtins.Float.Powisf2.powisfTrailCostOf e27040c4381e26ab
+const Builtins.Float.Powisf2.powisfTrailCostOf._unary 189519811f5d056e
+const Builtins.Float.f32Arg 8bbbecb5c5b2123b
+const Builtins.Float.fmodCost 4af396400b998ae3
+const Builtins.Float.fmodNormMax 98ad3b0c23d4f8c0
+const Builtins.Float.fmodfAgrees a77351c14d751ab1
+const Builtins.Float.fmodfCost c76bbe2f48c87e04
+const Builtins.Float.fmodfNormMax 35c03ad0e8a299e7
+const Builtins.Float.keepNaN b04c4ad5db294855
+const Builtins.Float.keepNaN32 9be50c4d33200637
 const Builtins.Float.leResult 1904fa317ba16e83
+const Builtins.Float.leResultSf a872ecd11178f595
 const Builtins.Float.lo32 5ddecd94dfa8e236
+const Builtins.Float.mulsf3Impl 43875452e15fc074
+const Builtins.Float.mulsfFin 905b963b5dfb4dab
+const Builtins.Float.mulsfFrom117 d55e88c8619c552c
+const Builtins.Float.mulsfFrom99 2c439e4bf206d0da
+const Builtins.Float.mulsfHot 9e15a0f74fd1b210
+const Builtins.Float.mulsfHotHT 9ff7105b0b168e78
+const Builtins.Float.mulsfNorm eeee9930649ac46c
+const Builtins.Float.mulsfRnd e5f56d873907a157
+const Builtins.Float.mulsfSpecial 0f2f6e4dba755f58
+const Builtins.Float.mulsfStep 3a573faeb3718f49
+const Builtins.Float.mulsfSub 3333ae7800198ed3
+const Builtins.Float.mulsfSubHT f79c8e790e2f1225
+const Builtins.Float.mulsfSubn d6570790e62628e5
+const Builtins.Float.roundfResult f0eac51aa9c70dd9
 const Builtins.Float.unordResult 85a0f178e80d0359
+const Builtins.Float.unordResultSf f53bda43e435c039
 const Builtins.Mem.ByteEq 45d38ff3d7ceaa17
 const Builtins.Mem.Copied 974d7e489d47dd37
 const Builtins.Mem.Disjoint 00aed7e09f3c4621
@@ -40,9 +257,100 @@ const Builtins.Mem.V3 240853c28fb98c6e
 const Builtins.Mem.Writable 9f6a2653cf9e6d91
 const Builtins.Mem.memcmpCost f7faee2d681b4dbe
 const Builtins.Mem.memcpyCost f16d7492662b1afe
+const Builtins.Modti3.A ac41356c3e015afc
+const Builtins.Modti3.B e9bceed8dbd528f7
 const Builtins.Udivmod128.DivPre c2587ebcfb765c0c
+const Ieee754.Binary32.AgreesNaN 11541f0dcec350c9
+const Ieee754.Binary32.AgreesQNaN ec68c37e5dfc79e8
+const Ieee754.Binary32.Bits 0791f54809477110
+const Ieee754.Binary32.add fe82c96908ed3195
+const Ieee754.Binary32.add._sparseCasesOn_1 19b93a8533289991
+const Ieee754.Binary32.add.match_1 73db527f92608292
+const Ieee754.Binary32.biasedExp a99f2501cd4e6af7
+const Ieee754.Binary32.cbrt 01fc9ecb51dc7256
+const Ieee754.Binary32.cbrt.match_1 2581192e0578b13e
+const Ieee754.Binary32.ceil 8d0ada7ffaa0feb6
+const Ieee754.Binary32.decode f505e95c32911f29
+const Ieee754.Binary32.div 63276256041f31a6
+const Ieee754.Binary32.div.match_1 a6bc07db85642f40
+const Ieee754.Binary32.eq d875181478d7e011
+const Ieee754.Binary32.fdim 7a3796d763c37c67
+const Ieee754.Binary32.floor 2d39777dd3cc13f8
+const Ieee754.Binary32.fma 41bfacc5a051bfe7
+const Ieee754.Binary32.fma._sparseCasesOn_1 19b93a8533289991
+const Ieee754.Binary32.fma.match_1 3657fee3ebf095c1
+const Ieee754.Binary32.fmod e7aab9fefc110dee
+const Ieee754.Binary32.fmod._sparseCasesOn_1 8784dc016f946cfb
+const Ieee754.Binary32.fmod.match_1 aa4eaea401088303
+const Ieee754.Binary32.fraction 123d2021c74af3cb
+const Ieee754.Binary32.ge 1592c1e93c555c36
+const Ieee754.Binary32.gt 84ad8b77e569ccb3
+const Ieee754.Binary32.infBits a344b2306061064d
+const Ieee754.Binary32.isNaN f8ad0ca0936a39c7
+const Ieee754.Binary32.isQuietNaN df57ef75e462da58
+const Ieee754.Binary32.le aa361e1a2fa17974
+const Ieee754.Binary32.le._sparseCasesOn_1 01befa17fff0c4ef
+const Ieee754.Binary32.le.match_1 6fb46e0a366aef46
+const Ieee754.Binary32.lt b582164b2eebc1be
+const Ieee754.Binary32.ltMinMax c4c0c0c2de4dab53
+const Ieee754.Binary32.maximum f1a8790f03ee1772
+const Ieee754.Binary32.maximumNumber f97ed9a9f1489e78
+const Ieee754.Binary32.minimum 44deeec2653d1e7a
+const Ieee754.Binary32.minimumNumber 91e419de365999c0
+const Ieee754.Binary32.mul 380589cd4bcdd2a3
+const Ieee754.Binary32.mul.match_1 883a308b87c05421
+const Ieee754.Binary32.nanBits d83120009ec40300
+const Ieee754.Binary32.neg b8fe58f6ce2c527e
+const Ieee754.Binary32.ofBinary64 81bd9e0c4ea0321b
+const Ieee754.Binary32.ofInt128 087ed0380970ddce
+const Ieee754.Binary32.ofInt32 e1f5b46a5bfcd8cb
+const Ieee754.Binary32.ofInt64 77d001bae630ab35
+const Ieee754.Binary32.ofNat128 5e058b3a451f38aa
+const Ieee754.Binary32.ofNat32 9f6af2aabfe6a6b6
+const Ieee754.Binary32.ofNat64 4ca9cb68e11c1c81
+const Ieee754.Binary32.oneBits 5b6805f973de46f8
+const Ieee754.Binary32.pack 365dd69fd5159c3e
+const Ieee754.Binary32.powi 31d7d8ce25e06203
+const Ieee754.Binary32.powiLoop a27ef14ff1164466
+const Ieee754.Binary32.powiLoop._f b080d79f94be7eee
+const Ieee754.Binary32.powiLoop.match_1 917da56a953a4677
+const Ieee754.Binary32.quantum 85db8dcac7192a54
+const Ieee754.Binary32.round 1d502679276e597a
+const Ieee754.Binary32.roundEven 4bf45db364eaab4a
+const Ieee754.Binary32.roundExact f15e6f459148fe25
+const Ieee754.Binary32.roundNearestEven aed2df64901e1cff
+const Ieee754.Binary32.roundRat 76505cff54193f59
+const Ieee754.Binary32.roundToIntegral 3e4a0a5482989468
+const Ieee754.Binary32.roundToIntegral.match_1 2581192e0578b13e
+const Ieee754.Binary32.scaled 612530192c24afba
+const Ieee754.Binary32.sign 83dc51e480d16194
+const Ieee754.Binary32.signBit 0e02de2feaccc5a3
+const Ieee754.Binary32.sqrt aae4afb093057c67
+const Ieee754.Binary32.sqrt.match_1 2581192e0578b13e
+const Ieee754.Binary32.sub b946e57b49df65df
+const Ieee754.Binary32.toBinary64 ae6065b95c724ed5
+const Ieee754.Binary32.toBinary64.match_1 2581192e0578b13e
+const Ieee754.Binary32.toInt128Sat 4be11825c1fc5be4
+const Ieee754.Binary32.toInt64Sat bc4bc01167aa441b
+const Ieee754.Binary32.toNat128Sat 673b51d1d6e2fa7f
+const Ieee754.Binary32.toNat128Sat.match_1 d9f66bd23a3dbe3c
+const Ieee754.Binary32.toNat64Sat dffe17304b729f7d
+const Ieee754.Binary32.toNat64Sat.match_1 d9f66bd23a3dbe3c
+const Ieee754.Binary32.trunc 9e213de973c31db6
+const Ieee754.Binary32.truncNat ad7b1a1c197f862c
+const Ieee754.Binary32.unord ad4f1cd1515ed1fa
+const Ieee754.Binary32.zeroBits ffa829c3767ea62d
 const Ieee754.Binary64.AgreesNaN 44329da85a23c014
+const Ieee754.Binary64.AgreesQNaN 004f5c1580733432
 const Ieee754.Binary64.Bits 08a800b92adeaea5
+const Ieee754.Binary64.RoundDir 5f14ad87a0402f2b
+const Ieee754.Binary64.RoundDir.casesOn aecabd0bdbe806ec
+const Ieee754.Binary64.RoundDir.down a6489cd7390b99d8
+const Ieee754.Binary64.RoundDir.nearestAway a6489cd7390b99d8
+const Ieee754.Binary64.RoundDir.nearestEven a6489cd7390b99d8
+const Ieee754.Binary64.RoundDir.rec 07692ab34eb91db2
+const Ieee754.Binary64.RoundDir.towardZero a6489cd7390b99d8
+const Ieee754.Binary64.RoundDir.up a6489cd7390b99d8
 const Ieee754.Binary64.Value bf7347e88b75ea67
 const Ieee754.Binary64.Value.casesOn a14fe48ae0f16703
 const Ieee754.Binary64.Value.ctorIdx a2561ccfb97967a4
@@ -55,41 +363,93 @@ const Ieee754.Binary64.add c69ee791ee3b43c0
 const Ieee754.Binary64.add._sparseCasesOn_1 19b93a8533289991
 const Ieee754.Binary64.add.match_1 e9411400a391cee6
 const Ieee754.Binary64.biasedExp 937a67e3d45017de
+const Ieee754.Binary64.cbrt 262274ba1d332c82
+const Ieee754.Binary64.cbrt.match_1 2581192e0578b13e
+const Ieee754.Binary64.cbrtExtra 35c4a7b4ca17ab32
+const Ieee754.Binary64.cbrtGo 51dec844b06f418f
+const Ieee754.Binary64.cbrtGo._f c9695d274f361ea4
+const Ieee754.Binary64.cbrtGo.match_1 9186f22e2fb53168
+const Ieee754.Binary64.ceil 918e4462548bd34f
 const Ieee754.Binary64.decode f21b3bcb970f1bd0
 const Ieee754.Binary64.div c9c27b0e5129402d
 const Ieee754.Binary64.div.match_1 a6bc07db85642f40
 const Ieee754.Binary64.divExtra cac1be1fd20e3865
 const Ieee754.Binary64.eq e6daf151ff19b6cc
+const Ieee754.Binary64.fdim 73f2b6196cd42a65
+const Ieee754.Binary64.floor dec6472604cefbb3
+const Ieee754.Binary64.fma 856a941dc7d3001c
+const Ieee754.Binary64.fma._sparseCasesOn_1 19b93a8533289991
+const Ieee754.Binary64.fma.match_1 03cee1acc45eafef
+const Ieee754.Binary64.fmod 4e9ba1f6f5501f42
+const Ieee754.Binary64.fmod._sparseCasesOn_1 8784dc016f946cfb
+const Ieee754.Binary64.fmod.match_1 91846a5d716480bc
 const Ieee754.Binary64.fraction 8f23b81b8619386c
 const Ieee754.Binary64.ge 6f431280ef4ee991
 const Ieee754.Binary64.gt ec6f4c6870dc9bb9
+const Ieee754.Binary64.icbrt 7ffe5fba82292c66
 const Ieee754.Binary64.infBits bd00a9ae590bff9b
 const Ieee754.Binary64.instDecidableEqValue 2a1bfcca8ddc9d8f
 const Ieee754.Binary64.instDecidableEqValue.decEq e4856dcadec49aeb
 const Ieee754.Binary64.instDecidableEqValue.decEq.match_1 475a17e29e1f81cc
 const Ieee754.Binary64.instReprValue.repr.match_1 2581192e0578b13e
+const Ieee754.Binary64.int64Max 526397e1b40d8485
+const Ieee754.Binary64.int64Min 9b9e2c0987521444
 const Ieee754.Binary64.isNaN aa0cb74c9c9e4a3c
+const Ieee754.Binary64.isQuietNaN 266418c2f941c489
 const Ieee754.Binary64.le 689975d52f7a25fb
 const Ieee754.Binary64.le._sparseCasesOn_1 01befa17fff0c4ef
 const Ieee754.Binary64.le.match_1 60787b30e54f5cac
 const Ieee754.Binary64.lt 7eb1d121df835289
+const Ieee754.Binary64.ltMinMax b3a135d78b9e9438
+const Ieee754.Binary64.maximum 2ebfc820c2fc7a71
+const Ieee754.Binary64.maximumNumber ac089a8dca0dce42
+const Ieee754.Binary64.minimum e1a043307bc000e5
+const Ieee754.Binary64.minimumNumber 3ef833f557fd5d0a
 const Ieee754.Binary64.mul 98c05a98364c2d36
 const Ieee754.Binary64.mul.match_1 883a308b87c05421
+const Ieee754.Binary64.mulValue 47ebfd2e6482d06f
+const Ieee754.Binary64.mulValue.match_1 883a308b87c05421
 const Ieee754.Binary64.nanBits e3ca21cf1be4f940
 const Ieee754.Binary64.neg e63bbc74427032db
+const Ieee754.Binary64.ofInt128 c2dd3cb09be3fb9d
+const Ieee754.Binary64.ofInt32 ba294494195bb0d3
+const Ieee754.Binary64.ofInt64 9c67fad4c38f6c38
+const Ieee754.Binary64.ofNat128 112c891d53b81d56
+const Ieee754.Binary64.ofNat32 2499d244300e5c99
 const Ieee754.Binary64.ofNat64 23ada46f281db9d5
+const Ieee754.Binary64.oneBits 14685f16f9618c91
 const Ieee754.Binary64.pack ff01cc421321d28d
+const Ieee754.Binary64.powi 980c5d520bf7c1a2
+const Ieee754.Binary64.powiLoop 87d77fb86f232df2
+const Ieee754.Binary64.powiLoop._f 76fbf9e571ba3733
+const Ieee754.Binary64.powiLoop.match_1 1117746467a153bf
 const Ieee754.Binary64.quantum 95c24ea4fa3985d5
+const Ieee754.Binary64.round 95553678eae88b6c
+const Ieee754.Binary64.roundEven dec7035f26b5c946
 const Ieee754.Binary64.roundExact 19fb3f112e7acf1f
 const Ieee754.Binary64.roundNearestEven c9c813725d4b92e1
+const Ieee754.Binary64.roundToIntegral 64459c7acfabd611
+const Ieee754.Binary64.roundToIntegral.match_1 2581192e0578b13e
+const Ieee754.Binary64.roundUp 87d086638ba3ce40
+const Ieee754.Binary64.roundUp.match_1 f8502a82fc8a3696
 const Ieee754.Binary64.scaled f9c201c25f5a67c5
 const Ieee754.Binary64.shiftRightRNE 7a1bd8314de07852
 const Ieee754.Binary64.sign 91d1ad5a4cac1b40
 const Ieee754.Binary64.signBit 8a8bfcae347748e4
 const Ieee754.Binary64.signed a0b1c8c1221b05f9
+const Ieee754.Binary64.sqrt dedd206319755e05
+const Ieee754.Binary64.sqrt.match_1 2581192e0578b13e
+const Ieee754.Binary64.sqrtExtra cac1be1fd20e3865
 const Ieee754.Binary64.sub f8f50add24f34cec
+const Ieee754.Binary64.toInt128Sat 20e9b631f40c5236
+const Ieee754.Binary64.toInt64Sat d8a3c1d9df1bf9b4
+const Ieee754.Binary64.toInt64Sat.match_1 d9f66bd23a3dbe3c
+const Ieee754.Binary64.toNat128Sat 445704a7c0f216ea
+const Ieee754.Binary64.toNat128Sat.match_1 d9f66bd23a3dbe3c
 const Ieee754.Binary64.toNat64Sat b43500925e76fa65
 const Ieee754.Binary64.toNat64Sat.match_1 d9f66bd23a3dbe3c
+const Ieee754.Binary64.trunc d28dbbc6f51b6fc3
+const Ieee754.Binary64.truncNat ad7b1a1c197f862c
 const Ieee754.Binary64.unord c591c16aedaf12c9
 const Ieee754.Binary64.zeroBits fb940d7e14adfc1f
 const Sbpf.FrameOk 455e146384ada4cf

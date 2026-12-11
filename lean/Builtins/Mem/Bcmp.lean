@@ -3,7 +3,11 @@ import Builtins.Mem.Bcmp.WordEq
 import Builtins.Mem.Bcmp.WordNe
 import Builtins.Mem.Bcmp.WorstByte
 import Builtins.Mem.Bcmp.WorstWord
+import Builtins.Mem.Bcmp.WorstWord2
+import Builtins.Mem.Bcmp.WorstWord3
 import Builtins.Mem.Bcmp.WorstWord4
+import Builtins.Mem.Bcmp.Cu
+import Builtins.Mem.Bcmp.Cu1
 import Builtins.Mem.Bcmp.Spec
 import Builtins.Correct
 
@@ -93,16 +97,6 @@ from `bcmp_cu_straight` for `n = 0` and `n > 32`, `bcmp_cu_worst_byte` for `1 �
 and `bcmp_cu_worst_word` for `8 ≤ n ≤ 32`, proved in `Bcmp/Worst*.lean` with the scripts
 of `Memcmp/Worst.lean`). The class checks `bcmp_not_tight_zero`, `_sys`, `_byte` and
 `_word` are the earlier, more specific form. -/
-
-set_option maxHeartbeats 20000000 in
-theorem bcmp_cu_straight :
-    Satisfies Builtins.Generated.program ((Builtins.Generated.entry "bcmp").getD 0) memcmpCuSpec := by
-  memcmp_cu_tac ((Builtins.Generated.entry "bcmp").getD 0)
-
-set_option maxHeartbeats 20000000 in
-theorem bcmp_cu_byte1 :
-    Satisfies Builtins.Generated.program ((Builtins.Generated.entry "bcmp").getD 0) memcmpCu1Spec := by
-  memcmp_cu1_tac
 
 theorem bcmp_not_wrong_post :
     ¬ Correct Builtins.Generated.program ((Builtins.Generated.entry "bcmp").getD 0)

@@ -1,7 +1,11 @@
 //! Host-side harness: scenario and fuzz-input generation (not built for bpf).
 
+pub mod addsf;
 pub mod baseline;
+pub mod f32class;
 pub mod f64class;
+pub mod minmax;
+pub mod minmaxf;
 pub mod rng;
 
 use crate::wire::{self, MODE_SKIP};

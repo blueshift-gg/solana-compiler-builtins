@@ -1,0 +1,7 @@
+bit16 31
+bit31 21
+max 21
+odd_mid 29
+one 33
+small 29
+zero 27

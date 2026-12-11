@@ -3,7 +3,10 @@ import Builtins.Mem.Memcmp.WordEq
 import Builtins.Mem.Memcmp.WordNe
 import Builtins.Mem.Memcmp.WorstByte
 import Builtins.Mem.Memcmp.WorstWord
+import Builtins.Mem.Memcmp.WorstWord2
+import Builtins.Mem.Memcmp.WorstWord3
 import Builtins.Mem.Memcmp.WorstWord4
+import Builtins.Mem.Memcmp.Cu1
 import Builtins.Correct
 
 /-!
@@ -88,7 +91,7 @@ the instruction's accounts). So `memcmpCost` is tight at each `n` separately, on
 * the word loop, `8 ≤ n ≤ 32`: `memcmp_cu_worst_word` (difference in the last byte of the
   last word the loop compares, `77 + 55 (n / 8)`; one proof per `n / 8` that covers every
   `n % 8`, since the input depends only on `n / 8` and the tail bytes are never read;
-  `Memcmp/WorstWord.lean`, `Memcmp/WorstWord4.lean`).
+  `Memcmp/WorstWord.lean`, `WorstWord2.lean`, `WorstWord3.lean`, `WorstWord4.lean`).
 
 `Memcmp/Worst.lean` explains the choice of the worst inputs. The checks against the
 `memcmpSpecTight*` specs (the bound one lower on a whole path class) are the earlier, more
@@ -119,72 +122,6 @@ def memcmpSpecTightSys : Spec :=
 /-- The result plus one. -/
 def memcmpPostPlusOne (s s' : State) : Prop :=
   (s'.regs 0).setWidth 32 = BitVec.ofInt 32 (memcmpResult s.mem (s.regs 1) (s.regs 2) (s.regs 3).toNat + 1)
-
-/-- The straight-line paths, `n = 0` and the syscall path `n > 32`, take exactly
-`memcmpCost n` CUs. The loops' cut points get the invariant `False`: these paths miss
-them. -/
-def memcmpCuSpec : Spec where
-  pre s := memcmpSpec.pre s ∧ (32 < (s.regs 3).toNat ∨ (s.regs 3).toNat = 0) ∧ 2 ^ 64 ≤ s.cu
-  post s s' := s'.cu + memcmpCost (s.regs 3).toNat = s.cu
-  writes := memcmpSpec.writes
-  cuBound := memcmpSpec.cuBound
-
-def memcmpCuAnnot (e : Nat) : Annot Builtins.Generated.program where
-  cuts := [e + 11, e + 65]
-  inv j := if j = e + 11 ∨ j = e + 65 then some fun _ _ => False else none
-  variant j := if j = e + 11 ∨ j = e + 65 then some fun _ _ => 0 else none
-
-/-- The byte loop for `n = 1` with differing bytes takes 19 CUs (no cut points: the loop
-runs once). -/
-def memcmpCu1Spec : Spec where
-  pre s := memcmpSpec.pre s ∧ (s.regs 3).toNat = 1 ∧ s.mem (s.regs 1) ≠ s.mem (s.regs 2) ∧ 2 ^ 64 ≤ s.cu
-  post s s' := s'.cu + 19 = s.cu
-  writes := memcmpSpec.writes
-  cuBound := memcmpSpec.cuBound
-
-/-- The proofs of `memcmpCuSpec` (at entry `e`) and `memcmpCu1Spec`, shared with `bcmp`. -/
-syntax (name := memcmpCuTac) "memcmp_cu_tac" term:max : tactic
-syntax (name := memcmpCu1Tac) "memcmp_cu1_tac" : tactic
-
-macro_rules
-  | `(tactic| memcmp_cu_tac $e:term) => `(tactic| (
-    vcgen_unfold (a := memcmpCuAnnot $e) [memcmpCuSpec, memcmpSpec, memcmpCuAnnot, memcmpCost, V3,
-      Readable, StackOk, offScratch_def, readLE_one]
-    rename_i s0 hpre _
-    obtain ⟨⟨⟨len, hlen, hreg⟩, hra, hrb, ⟨hs1, hs2, hs3⟩, hsa, hsb⟩, hn, hcu⟩ := hpre
-    have hA := (s0.regs 1).isLt
-    have hB := (s0.regs 2).isLt
-    rw [hreg, accOk_v3Regions] at hra hrb
-    have htr : translate s0.regions true (s0.regs 10 + 18446744073709551612#64) 4 =
-        .ok { start := mmStackStart, len := maxCallDepth * stackFrameSize, writable := true } := by
-      rw [hreg]; apply translate_v3_stack <;> (try simp only [toNat_add', BitVec.toNat_ofNat]) <;> omega
-    simp only [htr, Except.ok.injEq, exists_eq_left']
-    all_goals vcgen_split
-    all_goals vcgen_destruct
-    all_goals vcgen_canon
-    all_goals first | vcgen_solve | (simp [mmStackStart]; omega)))
-  | `(tactic| memcmp_cu1_tac) => `(tactic| (
-    vcgen_unfold (a := { fuel := 30 }) [memcmpCu1Spec, memcmpSpec, memcmpCost, V3, Readable, StackOk,
-      offScratch_def, readLE_one]
-    rename_i s0 hpre _
-    obtain ⟨⟨⟨len, hlen, hreg⟩, hra, hrb, ⟨hs1, hs2, hs3⟩, hsa, hsb⟩, hn, hne, hcu⟩ := hpre
-    have hA := (s0.regs 1).isLt
-    have hB := (s0.regs 2).isLt
-    rw [hreg, accOk_v3Regions] at hra hrb
-    all_goals vcgen_split
-    all_goals vcgen_destruct
-    all_goals vcgen_canon
-    all_goals first | vcgen_solve | (simp [mmStackStart]; omega)))
-
-set_option maxHeartbeats 20000000 in
-theorem memcmp_cu_straight :
-    Satisfies Builtins.Generated.program ((Builtins.Generated.entry "memcmp").getD 0) memcmpCuSpec := by
-  memcmp_cu_tac ((Builtins.Generated.entry "memcmp").getD 0)
-
-set_option maxHeartbeats 20000000 in
-theorem memcmp_cu_byte1 :
-    Satisfies Builtins.Generated.program ((Builtins.Generated.entry "memcmp").getD 0) memcmpCu1Spec := by
-  memcmp_cu1_tac
 
 /-- `a = 0x300000000`, `b = 0x300000010` (the heap), `n`, `2^64` CUs, memory zero
 except byte `a`, which is `d`. -/

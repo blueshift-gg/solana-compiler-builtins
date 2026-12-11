@@ -24,6 +24,11 @@ open Sbpf
 
 namespace Builtins.Float.Divdf3
 
+/-- The cut point after the function: its invariant is `False`. -/
+theorem vc_250 : CutVC Builtins.Generated.program e₀ divdf3ImplSpec (ann e₀) (e₀ + 250) := by
+  intro s0 _ _ s hinv
+  simp [Annot.invAt, ann] at hinv
+
 -- The extraction found the entry (otherwise the proof would be about slot 0, the
 -- `getD` default).
 #guard (Builtins.Generated.entry "divdf3").isSome
@@ -33,6 +38,6 @@ theorem divdf3_impl :
     Satisfies Builtins.Generated.program ((Builtins.Generated.entry "divdf3").getD 0)
       divdf3ImplSpec :=
   vcgen_sound_split (by simp only [Sbpf.CutsAnnotated, ann]; decide) @vc_entry
-    ⟨@vc_50, @vc_105, @vc_113, @vc_160, @vc_168, @vc_203, @vc_212, @vc_231⟩
+    ⟨@vc_50, @vc_105, @vc_113, @vc_160, @vc_168, @vc_203, @vc_212, @vc_231, @vc_250⟩
 
 end Builtins.Float.Divdf3

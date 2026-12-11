@@ -50,9 +50,16 @@ theorem vc_424 : CutVC Builtins.Generated.program e₀ spec (ann e₀) (e₀ + 4
     have hv := split32 (s.regs 5).toNat
     have hvn1 : 2 ^ 31 ≤ (s.regs 5).toNat >>> 32 := by rw [Nat.shiftRight_eq_div_pow]; omega
     have hvn0 : (s.regs 5).toNat % 2 ^ 32 < 2 ^ 32 := Nat.mod_lt _ (by decide)
-    have hle := kle (un := (s.regs 3).toNat >>> 32) hv hvn1 hvn0 hut
-    simp only [Nat.reducePow] at hle
-    exact lcost_entry hle (by decide))
+    by_cases hM : (s0.regs 2).toNat ≤ 2 ^ 63
+    · rw [ml_mag hM]
+      have hle := kle1 (un := (s.regs 3).toNat >>> 32) hv hvn1 hvn0
+        (show (s0.regs 2).toNat >>> 1 ≤ 2 ^ 62 by rw [Nat.shiftRight_eq_div_pow]; omega)
+      simp only [Nat.reducePow] at hle
+      exact lcost_entry_m hle (by decide)
+    · rw [ml_nmag hM]
+      have hle := kle (un := (s.regs 3).toNat >>> 32) hv hvn1 hvn0 hut
+      simp only [Nat.reducePow] at hle
+      exact lcost_entry_t hle (by decide))
   all_goals (
     have hv63 : 9223372036854775808 ≤ (s.regs 5).toNat := by with_reducible assumption
     have hvl := (s.regs 5).isLt
