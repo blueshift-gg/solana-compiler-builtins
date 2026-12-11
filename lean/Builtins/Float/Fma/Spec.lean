@@ -29,7 +29,7 @@ def fmaSpec : Spec where
   -- The longest path through the body, which is loop-free (every jump is forward but the
   -- `goto`s back to the joins): a subnormal `z`, a product just below `-z` (cancelling
   -- to its last bit, `2^-1146`), every step of the normalization and the subnormal
-  -- rounding. It is feasible (`fma_not_cu264`), so the bound is exact.
-  cuBound _ := 265
+  -- rounding. It is feasible (`fma_not_cu248`), so the bound is exact.
+  cuBound _ := 249
 
 end Builtins.Float

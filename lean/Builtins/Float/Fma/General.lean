@@ -16,12 +16,13 @@ ABI: the `f64`s `x`, `y`, `z` in `r1`, `r2`, `r3`, the result's bits in `r0`.
 Contract: `r0` is IEEE 754-2019 `fusedMultiplyAdd` (`Binary64.fma`,
 `Ieee754/Binary64/Fma.lean`): `x · y + z` computed exactly and rounded once to nearest, ties
 to even, with overflow to `±∞`, gradual underflow and the signed zeros of an exact zero sum
-(`+0`, or `-0` for two negative zero terms); a quiet NaN (the bytecode returns
-`0x7ff8000000000000`) for a NaN operand, `∞ · 0` (even with a NaN `z`) and `∞ - ∞`
-(`AgreesQNaN`).
+(`+0`, or `-0` for two negative zero terms); a quiet NaN for a NaN operand, `∞ · 0` (even
+with a NaN `z`) and `∞ - ∞` (`AgreesQNaN`): `z` itself for a quiet NaN `z` and finite
+factors, else `0x7ff8000000000000`.
 
-The function spills to its own frame (the sign word on every path, the special operands'
-fields on theirs), so its `pre` is `FrameOk`, which every call entry meets; it makes no call.
+The function spills to its own frame (on the special operands' path: `|z|` and the
+unpacked factors' fields), so its `pre` is `FrameOk`, which every call entry meets; it makes
+no call.
 
 The bytecode (`src/float/fma.rs`): the product's significand `m_x · m_y` (exact, 106 bits,
 from 32-bit halves) and `z`'s are placed in 128-bit words at `p = m_x·m_y·2^19` and
@@ -29,12 +30,14 @@ from 32-bit halves) and `z`'s are placed in 128-bit words at `p = m_x·m_y·2^19
 normalizing), the one whose last bit has the smaller exponent shifted right by the
 difference with the bits shifted out ORed into its last bit, the two added or subtracted
 (negated if negative), the sum's top word (with the low word as a sticky bit) normalized to
-`[2^61, 2^62)`, and rounded once (9 bits for a normal result, more for a subnormal one).
+`[2^61, 2^62)`, and rounded once (9 bits for a normal result, more for a subnormal one). For
+`z = ±0` (finite nonzero factors) the product is the sum, normalized and rounded at its own
+exponent, with no alignment or addition.
 
 Proof, in two layers:
 
 1. `fma_impl_at` (`Builtins/Float/Fma/Layer1.lean`): the bytecode computes `fmaImpl r1 r2 r3`
-   (`Builtins/Float/Fma/Impl.lean`) within 265 CUs, cut at the joins
+   (`Builtins/Float/Fma/Impl.lean`) within 249 CUs, cut at the joins
    (`Builtins/Float/Fma/Annot.lean`); the variants are the longest paths, since the longest
    path through the function is feasible.
 2. `fmaImpl_agrees` (`Builtins/Float/Fma/Math.lean`): the transcription agrees with
@@ -42,7 +45,7 @@ Proof, in two layers:
 
 No vacuity: `fma_not_wrong_post` refutes the post with the result plus one on
 `1.5 · 2 + 0.5 = 3.5`; `fma_faults_local` (`Builtins/Float/Fma/Worst.lean`) runs the costliest
-input (265 CUs) in the kernel with 264 CUs, so `fma_not_cu264` refutes every bound below 265.
+input (249 CUs) in the kernel with 248 CUs, so `fma_not_cu248` refutes every bound below 249.
 
 Every theorem here is about any program `p` that holds the code from a slot `e`
 (`Contains p e Generated.Code.fma`): the proofs run on the code alone (`Generated.Code.fma.prog`,
@@ -86,7 +89,7 @@ theorem fma_correct_at (p : Program) (e : Nat) (h : Contains p e Generated.Code.
 
 /-- `1.5 · 2 + 0.5 = 3.5` in f64. -/
 def fmaWitnessAt (e : Nat) : State :=
-  argState e 265 0x3ff8000000000000#64 0x4000000000000000#64 0x3fe0000000000000#64 0
+  argState e 249 0x3ff8000000000000#64 0x4000000000000000#64 0x3fe0000000000000#64 0
 
 /-- The result plus one. -/
 def fmaPostPlusOne (s s' : State) : Prop :=
@@ -114,11 +117,11 @@ theorem fma_not_wrong_post_at (p : Program) (e : Nat) (h : Contains p e Generate
       rw [h2] at h1
       revert h1; decide
 
-/-- No spec bound below 265 holds: the worst feasible input runs out of 264 CUs, so the
+/-- No spec bound below 249 holds: the worst feasible input runs out of 248 CUs, so the
 spec's bound is exact. -/
-theorem fma_not_cu264_at (p : Program) (e : Nat) (h : Contains p e Generated.Code.fma) :
-    ¬ Satisfies p e { fmaSpec with cuBound := fun _ => 264 } :=
-  Satisfies.refute_fault (argState e 264 0x1f625a23d31fa3df#64 0x1f606d9d380627e1#64
+theorem fma_not_cu248_at (p : Program) (e : Nat) (h : Contains p e Generated.Code.fma) :
+    ¬ Satisfies p e { fmaSpec with cuBound := fun _ => 248 } :=
+  Satisfies.refute_fault (argState e 248 0x1f625a23d31fa3df#64 0x1f606d9d380627e1#64
       0x800000012d7de3bf#64 0)
     (callEntry_frameOk (argState_callEntry p _ _ _ _ _ _)) rfl
     (argState_frames _ _ _ _ _ _) (Nat.le_refl _) (fma_faults_at p e h)

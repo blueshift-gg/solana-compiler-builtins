@@ -29,14 +29,14 @@ def powidf2Entry : Nat := (Generated.entry "powidf2").getD 0
 theorem powidf2_contains : Contains Generated.program powidf2Entry Generated.Code.powidf2 :=
   contains_of_chunks _ rfl (by decide) (by decide +kernel)
 
-/-- Its calls at slots 21, 39, 46, 58, 81 and 88 reach `__muldf3`'s entry. -/
+/-- Its calls at slots 19, 29, 37, 51, 61 and 69 reach `__muldf3`'s entry. -/
 theorem powidf2_calls_mul :
     ∀ k ∈ powidf2MulSites, CallsTo Generated.program (powidf2Entry + k) muldf3Entry := by
   simp only [powidf2MulSites, List.mem_cons, List.not_mem_nil, or_false]
   rintro k (rfl | rfl | rfl | rfl | rfl | rfl) <;> exact callsTo_of_view _ _ _ (by decide +kernel)
 
-/-- Its call at slot 75 reaches `__divdf3`'s entry. -/
-theorem powidf2_calls_div : CallsTo Generated.program (powidf2Entry + 75) divdf3Entry :=
+/-- Its call at slot 76 reaches `__divdf3`'s entry. -/
+theorem powidf2_calls_div : CallsTo Generated.program (powidf2Entry + 76) divdf3Entry :=
   callsTo_of_view _ _ _ (by decide +kernel)
 
 /-- `__powidf2` computes `powidf2Impl` and uses exactly `powidf2CostOf a b` CUs. -/
@@ -63,7 +63,7 @@ theorem powidf2_not_wrong_post :
   powidf2_not_wrong_post_at _ _ _ _ powidf2_contains muldf3_contains divdf3_contains
     powidf2_calls_mul powidf2_calls_div
 
-/-- The bound is reached: one CU less fails on `a = 0x1`, `b = 2`, which runs out of 225 CUs
+/-- The bound is reached: one CU less fails on `a = 0x1`, `b = 1`, which runs out of 17 CUs
 (`Powidf2.Worst.faults`). -/
 theorem powidf2_not_cu :
     ¬ Satisfies Generated.program powidf2Entry
@@ -71,12 +71,12 @@ theorem powidf2_not_cu :
   powidf2_not_cu_at _ _ _ _ powidf2_contains muldf3_contains divdf3_contains
     powidf2_calls_mul powidf2_calls_div
 
-/-- The input `a = 0x1`, `b = 2` as a concrete call entry at the harness entry with `cu` CUs. -/
+/-- The input `a = 0x1`, `b = 1` as a concrete call entry at the harness entry with `cu` CUs. -/
 def Powidf2.Worst.witness (cu : Nat) : State := Powidf2.Worst.witnessAt powidf2Entry cu
 
-/-- With 225 CUs the input runs out before it returns (`Powidf2/Worst.lean`). -/
+/-- With 17 CUs the input runs out before it returns (`Powidf2/Worst.lean`). -/
 theorem Powidf2.Worst.faults :
-    (runRet Builtins.Generated.program 300 (Powidf2.Worst.witness 225)).isFault = true :=
+    (runRet Builtins.Generated.program 300 (Powidf2.Worst.witness 17)).isFault = true :=
   Powidf2.Worst.faults_at _ _ _ _ powidf2_contains muldf3_contains divdf3_contains
     powidf2_calls_mul powidf2_calls_div
 

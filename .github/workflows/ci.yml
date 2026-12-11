@@ -71,11 +71,8 @@ jobs:
         with:
           toolchain: ${{ steps.nightly.outputs.version }}
           components: rust-src
-      - name: Install sbpf linker (build from source)
-        uses: taiki-e/install-action@v2
-        with:
-          tool: sbpf-linker@0.2.8
-          fallback: cargo-install
+      - name: Install sbpf linker
+        uses: ./.github/actions/sbpf-linker
       # Scenarios and CU baselines in debug, then the differential fuzzer in
       # release with FUZZ_ITERS per builtin (see the Makefile).
       - name: Run tests
@@ -286,11 +283,8 @@ jobs:
           key: ${{ runner.os }}-cargo-xtask-${{ steps.rustc.outputs.version }}-${{ hashFiles('xtask/Cargo.lock', 'program-test/Cargo.lock') }}
           restore-keys: |
             ${{ runner.os }}-cargo-xtask-${{ steps.rustc.outputs.version }}-
-      - name: Install sbpf linker (build from source)
-        uses: taiki-e/install-action@v2
-        with:
-          tool: sbpf-linker@0.2.8
-          fallback: cargo-install
+      - name: Install sbpf linker
+        uses: ./.github/actions/sbpf-linker
       - name: Install elan
         run: |
           curl -sSfL https://raw.githubusercontent.com/leanprover/elan/v4.5.0/elan-init.sh | sh -s -- -y --default-toolchain none

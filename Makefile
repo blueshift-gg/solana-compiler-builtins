@@ -15,7 +15,7 @@ SBPF_LINKER_VERSION := 0.2.8
 define check_linker
 	@v=$$(sbpf-linker --version 2>/dev/null | head -n1 | awk '{print $$2}'); \
 	if [ "$$v" != "$(SBPF_LINKER_VERSION)" ]; then \
-		msg="sbpf-linker $${v:-not found}, expected $(SBPF_LINKER_VERSION) (cargo install sbpf-linker --version $(SBPF_LINKER_VERSION) --locked)"; \
+		msg="sbpf-linker $${v:-not found}, expected $(SBPF_LINKER_VERSION) (the release binary at https://github.com/blueshift-gg/sbpf-linker/releases/tag/v$(SBPF_LINKER_VERSION))"; \
 		if [ "$(1)" = fail ] || [ -n "$$CI" ]; then echo "error: $$msg" >&2; exit 1; fi; \
 		echo "warning: $$msg; bytes and CUs may differ from the committed ones" >&2; \
 	fi
@@ -130,8 +130,8 @@ prove-so:
 # pass (its three libcalls are the proved bytes); build it with weak-linkage, whose
 # libcalls are upstream compiler_builtins' under fat LTO (README, "Overriding a
 # builtin"), and require `verify-so --asm` to fail on them (exit 1) and `prove-so
-# --asm` to find the three copies; and require a listing of one build to be
-# rejected for the other's .so (exit 2).
+# --asm` to find the three copies (and the first build's as the proved code); and
+# require a listing of one build to be rejected for the other's .so (exit 2).
 FIXTURE_DIR := verify-so-fixture/target
 # $(call fixture_build,<name>,<cargo flags>): a build in its own target dir (so its
 # listing is the only one there), its .so and listing kept as <name>.so{,.s}.
@@ -149,6 +149,9 @@ verify-so-fixture:
 	@$(XTASK_RUN) prove-so --asm $(abspath $(FIXTURE_DIR))/weak.so.s --no-lake --name FixtureWeak $(abspath $(FIXTURE_DIR))/weak.so \
 		| tee $(abspath $(FIXTURE_DIR))/prove-so.txt; grep -q ': 3 libcall copies differ' $(abspath $(FIXTURE_DIR))/prove-so.txt \
 		|| { echo "prove-so --asm must find the weak-linkage build's three copies" >&2; exit 1; }
+	@$(XTASK_RUN) prove-so --asm $(abspath $(FIXTURE_DIR))/strong.so.s --no-lake --name FixtureStrong $(abspath $(FIXTURE_DIR))/strong.so \
+		| tee $(abspath $(FIXTURE_DIR))/prove-so-strong.txt; grep -q ': 0 libcall copies differ from the proved bodies, 3 are the proved code' $(abspath $(FIXTURE_DIR))/prove-so-strong.txt \
+		|| { echo "prove-so --asm must find the harness-profile build's three copies of the proved code" >&2; exit 1; }
 	@$(XTASK_RUN) verify-so --asm $(abspath $(FIXTURE_DIR))/strong.so.s $(abspath $(FIXTURE_DIR))/weak.so; \
 		test $$? -eq 2 || { echo "verify-so --asm must reject another build's listing" >&2; exit 1; }
 	@echo "verify-so-fixture: ok"
@@ -181,10 +184,11 @@ fingerprint-check:
 
 # Build the Lean proofs and every Lean executable, failing on any warning (--wfail;
 # lake replays an up-to-date module's warnings, so they fail every run), then enforce
-# the no-sorry/axiom rules on lean/proved.txt.
+# the no-sorry/axiom rules on lean/proved.txt. ProveSoDeps.lean (run by `xtask
+# prove-so`, in no library) is elaborated too, so that it does not rot.
 lean:
 	@cd lean && lake build --wfail && lake build --wfail ieee-check spec-check cu-bound spec-print \
-		&& ../scripts/lean-check.sh
+		&& lake env lean -DwarningAsError=true ProveSoDeps.lean && ../scripts/lean-check.sh
 
 # Differential test of the Lean model (Sbpf, from the sbpf-lean dependency)
 # against solana-sbpf 0.23.0: sbpf-lean's regression cases, the coverage sweep

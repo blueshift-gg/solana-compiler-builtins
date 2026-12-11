@@ -120,17 +120,12 @@ scoped macro "addsf_use_inv" : tactic => `(tactic| (
   addsf_clear_impl))
 
 /-- `vc_run` with this file's annotation and invariants, keeping shift amounts in the form
-`n.toNat % 64` (the `toNat` lemmas that would push them into `Nat` arithmetic left out).
-`vc_run` passes the lemmas to a `simp only` before its `simp`; each left-out lemma is added
-before it is erased so that the `simp only` (which does not have it) does not warn: the
-pair is a no-op there, and an erasure in the `simp`. -/
+`n.toNat % 64` (the `toNat` lemmas that would push them into `Nat` arithmetic left out). -/
 scoped syntax "addsf_run" : tactic
 
 macro_rules
   | `(tactic| addsf_run) => `(tactic| vc_run [addsfImplSpec, addsf_ann, addsf_I14, addsf_I26,
       addsf_I37, addsf_I60, addsf_I104, addsf_I116, addsf_I131,
-      Sbpf.toNat_add', Sbpf.toNat_sub', Sbpf.toNat_mul', BitVec.toNat_shiftLeft,
-      BitVec.toNat_ushiftRight, BitVec.toNat_and, BitVec.toNat_neg,
       -Sbpf.toNat_add', -Sbpf.toNat_sub', -Sbpf.toNat_mul', -BitVec.toNat_shiftLeft,
       -BitVec.toNat_ushiftRight, -BitVec.toNat_and, -BitVec.toNat_neg])
 

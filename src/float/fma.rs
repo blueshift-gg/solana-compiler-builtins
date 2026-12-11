@@ -8,8 +8,8 @@ const IMPLICIT: u64 = 1 << 52;
 const LO32: u64 = 0xFFFF_FFFF;
 
 /// `x · y + z` in f64, computed exactly and rounded once to nearest, ties to
-/// even (IEEE 754-2019 `fusedMultiplyAdd`). A NaN result is the quiet NaN
-/// `f64::NAN`.
+/// even (IEEE 754-2019 `fusedMultiplyAdd`). A NaN result is a quiet NaN:
+/// `z` itself for a quiet NaN `z` and finite `x`, `y`, else `f64::NAN`.
 ///
 /// A finite operand is its significand `m` (with the implicit bit, or the
 /// fraction of a subnormal or zero) times `2^(e - 1075)`, `e` its biased
@@ -24,7 +24,8 @@ const LO32: u64 = 0xFFFF_FFFF;
 /// are lost only when `s ≥ 2^54` or when its last bit lies below `2^-1076`.
 /// The top 63 bits of `s` (`[2^62, 2^63)`, the rest ORed into the last bit)
 /// are then rounded once: 10 bits off for a normal result, more for a
-/// subnormal one.
+/// subnormal one. For `z = ±0` (and `x`, `y` finite and nonzero) the sum is
+/// the product itself, at its own exponent: no alignment, no addition.
 #[cfg_attr(feature = "weak-linkage", linkage = "weak_odr")]
 #[inline(never)]
 #[cfg_attr(target_arch = "bpf", unsafe(no_mangle))]
@@ -35,87 +36,102 @@ pub extern "C" fn fma(x: f64, y: f64, z: f64) -> f64 {
     let ec = c >> 52 & 0x7FF;
     // `x · y = p · 2^(ea + eb - 2169)`, `z = q · 2^(ec - 1147)` (`p`, `q`
     // below); `d` is the difference of those exponents, `e` the biased
-    // exponent of the result minus 1 for a sum `s` (at `q`'s exponent) with
-    // `s >> 64` in `[2^61, 2^62)`.
-    let (ma, mb, mc, d, e, sg);
-    // `(e + 1) & 0x7FE` is 0 for a special exponent field (0 or 2047) only.
-    let t = |e: u64| e.wrapping_add(1) & 0x7FE;
-    if t(ea).wrapping_mul(t(eb)).wrapping_mul(t(ec)) == 0 {
-        cold_path();
-        let (sp, sc) = ((a ^ b) & SIGN, c & SIGN);
-        let (aa, ab, ac) = (a & !SIGN, b & !SIGN, c & !SIGN);
-        if aa > INF || ab > INF || ac > INF {
-            return f64::from_bits(QNAN);
-        }
-        if aa == INF || ab == INF {
-            // An infinite product, unless the other factor is zero.
-            if aa == 0 || ab == 0 || (ac == INF && sc != sp) {
-                return f64::from_bits(QNAN);
+    // exponent of the result minus 1 for a sum `s = sh·2^64 + sl` (at `q`'s
+    // exponent, or the product's for `z = ±0`) with `sh` in `[2^61, 2^62)`;
+    // `sign` the result's sign bit.
+    let (mut sh, mut sl, mut e, mut sign);
+    'sum: {
+        let (ma, mb, mc, d, sg);
+        // `(e + 1) & 0x7FE` is 0 for a special exponent field (0 or 2047)
+        // only.
+        let t = |e: u64| e.wrapping_add(1) & 0x7FE;
+        if t(ea).wrapping_mul(t(eb)).wrapping_mul(t(ec)) == 0 {
+            cold_path();
+            if ea == 0x7FF || eb == 0x7FF {
+                // An infinite or NaN factor: NaN for a NaN operand, an
+                // infinity times zero (with no NaN, one factor infinite,
+                // `|x| ^ |y| = ∞` exactly when the other is zero), or
+                // `∞ - ∞`.
+                if a << 1 > INF << 1
+                    || b << 1 > INF << 1
+                    || (ec == 0x7FF && c << 12 != 0)
+                    || (a ^ b) << 1 == INF << 1
+                    || (ec == 0x7FF && (a ^ b ^ c) & SIGN != 0)
+                {
+                    return f64::from_bits(QNAN);
+                }
+                return f64::from_bits(INF | (a ^ b) & SIGN);
             }
-            return f64::from_bits(INF | sp);
-        }
-        if ac == INF {
-            return z;
-        }
-        if aa == 0 || ab == 0 {
-            // An exact zero product: `z`, or `-0` for two negative zeros.
+            if ec == 0x7FF {
+                // A finite product and an infinite or NaN `z`: `z`, quieted
+                // if it is a signaling NaN (a fraction below `2^51` but not
+                // 0).
+                cold_path();
+                if (c << 12) as i64 > 0 {
+                    cold_path();
+                    return f64::from_bits(QNAN);
+                }
+                return z;
+            }
+            let sp = (a ^ b) & SIGN;
+            let (aa, ab, ac) = (a & !SIGN, b & !SIGN, c & !SIGN);
+            if aa == 0 || ab == 0 {
+                // An exact zero product: `z`, or `-0` for two negative zeros.
+                if ac == 0 {
+                    return f64::from_bits(sp & c);
+                }
+                return z;
+            }
+            // A subnormal factor: its fraction at exponent 1 (one more than
+            // its exponent field).
+            let (ta, tb) = (normal(aa), normal(ab));
+            ma = aa & FRAC | ta << 52;
+            mb = ab & FRAC | tb << 52;
+            let (ea, eb) = (ea | ta ^ 1, eb | tb ^ 1);
             if ac == 0 {
-                return f64::from_bits(sp & sc);
+                // `z = ±0`: the sum is the product, at its exponent.
+                (sh, sl) = product(ma, mb);
+                e = ea.wrapping_add(eb).wrapping_sub(1022);
+                sign = sp;
+                break 'sum;
             }
-            return z;
+            let tc = normal(c);
+            mc = c & FRAC | tc << 52;
+            let ec = ec | tc ^ 1;
+            d = ea.wrapping_add(eb).wrapping_sub(ec).wrapping_sub(1022);
+            e = ec;
+            sg = sp | (a ^ b ^ c) >> 63;
+        } else {
+            d = ea.wrapping_add(eb).wrapping_sub(ec).wrapping_sub(1022);
+            e = ec;
+            sg = (a ^ b) & SIGN | (a ^ b ^ c) >> 63;
+            ma = a & FRAC | IMPLICIT;
+            mb = b & FRAC | IMPLICIT;
+            mc = c & FRAC | IMPLICIT;
         }
-        // A subnormal or zero operand: its fraction at exponent 1 (one more
-        // than its exponent field).
-        let (ta, tb, tc) = (normal(a), normal(b), normal(c));
-        ma = a & FRAC | ta << 52;
-        mb = b & FRAC | tb << 52;
-        mc = c & FRAC | tc << 52;
-        let (ea, eb, ec) = (ea | ta ^ 1, eb | tb ^ 1, ec | tc ^ 1);
-        d = ea.wrapping_add(eb).wrapping_sub(ec).wrapping_sub(1022);
-        e = ec;
-        sg = sp | (sp ^ sc) >> 63;
-    } else {
-        d = ea.wrapping_add(eb).wrapping_sub(ec).wrapping_sub(1022);
-        e = ec;
-        sg = (a ^ b) & SIGN | (a ^ b ^ c) >> 63;
-        ma = a & FRAC | IMPLICIT;
-        mb = b & FRAC | IMPLICIT;
-        mc = c & FRAC | IMPLICIT;
-    }
-    // `p = (ma · mb) << 19 = (ma << 10) · (mb << 9)`, from 32-bit halves:
-    // the high halves are below `2^31` and `2^30`, so the middle sum stays
-    // below `2^64`.
-    let (ah, al, bh, bl) = (ma >> 22, ma << 42 >> 32, mb >> 23, mb << 41 >> 32);
-    let t0 = al.wrapping_mul(bl);
-    let mid = ah
-        .wrapping_mul(bl)
-        .wrapping_add(al.wrapping_mul(bh))
-        .wrapping_add(t0 >> 32);
-    let mut pl = t0 & LO32 | mid << 32;
-    let mut ph = ah.wrapping_mul(bh).wrapping_add(mid >> 32);
-    // `q = mc << 72`.
-    let (mut qh, mut ql) = (mc << 8, 0u64);
-    let mut e = e;
-    if (d as i64) >= 0 {
-        (qh, ql) = jam_q(qh, d);
-        e = e.wrapping_add(d);
-    } else {
-        (ph, pl) = jam_p(ph, pl, d.wrapping_neg());
-    }
-    // `sg`: the product's sign bit, and 1 when `z`'s sign differs.
-    let mut sign = sg;
-    let (mut sh, mut sl);
-    if sg & 1 == 0 {
-        sl = pl.wrapping_add(ql);
-        sh = ph.wrapping_add(qh).wrapping_add((sl < ql) as u64);
-    } else {
-        sign = sg.wrapping_sub(1);
-        sl = pl.wrapping_sub(ql);
-        sh = ph.wrapping_sub(qh).wrapping_sub((pl < ql) as u64);
-        if (sh as i64) < 0 {
-            sign ^= SIGN;
-            sh = (!sh).wrapping_add((sl == 0) as u64);
-            sl = sl.wrapping_neg();
+        let (mut ph, mut pl) = product(ma, mb);
+        // `q = mc << 72`.
+        let (mut qh, mut ql) = (mc << 8, 0u64);
+        if (d as i64) >= 0 {
+            (qh, ql) = jam_q(qh, d);
+            e = e.wrapping_add(d);
+        } else {
+            (ph, pl) = jam_p(ph, pl, d.wrapping_neg());
+        }
+        // `sg`: the product's sign bit, and 1 when `z`'s sign differs.
+        sign = sg;
+        if sg & 1 == 0 {
+            sl = pl.wrapping_add(ql);
+            sh = ph.wrapping_add(qh).wrapping_add((sl < ql) as u64);
+        } else {
+            sign = sg.wrapping_sub(1);
+            sl = pl.wrapping_sub(ql);
+            sh = ph.wrapping_sub(qh).wrapping_sub((pl < ql) as u64);
+            if (sh as i64) < 0 {
+                sign ^= SIGN;
+                sh = (!sh).wrapping_add((sl == 0) as u64);
+                sl = sl.wrapping_neg();
+            }
         }
     }
     // `w`: the top bits of `s` from `sh`, the rest of `s` ORed into its last
@@ -193,6 +209,23 @@ pub extern "C" fn fma(x: f64, y: f64, z: f64) -> f64 {
         .wrapping_add(w.wrapping_shr(k) & 1)
         .wrapping_shr(k);
     f64::from_bits(r | sign)
+}
+
+/// `p = (ma · mb) << 19 = (ma << 10) · (mb << 9)` as `(high, low)` words,
+/// from 32-bit halves: the high halves are below `2^31` and `2^30`, so the
+/// middle sum stays below `2^64`.
+#[inline(always)]
+fn product(ma: u64, mb: u64) -> (u64, u64) {
+    let (ah, al, bh, bl) = (ma >> 22, ma << 42 >> 32, mb >> 23, mb << 41 >> 32);
+    let t0 = al.wrapping_mul(bl);
+    let mid = ah
+        .wrapping_mul(bl)
+        .wrapping_add(al.wrapping_mul(bh))
+        .wrapping_add(t0 >> 32);
+    (
+        ah.wrapping_mul(bh).wrapping_add(mid >> 32),
+        t0 & LO32 | mid << 32,
+    )
 }
 
 /// 1 for an f64 `a` with a nonzero exponent field, else 0: `(a & E) + E` with

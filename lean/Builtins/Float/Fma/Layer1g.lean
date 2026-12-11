@@ -3,9 +3,8 @@ import Builtins.Float.Fma.Annot
 /-!
 # `fma`, layer 1: the alignment of the product (obligation)
 
-The obligation of `fmaAnnot`'s cut point `e + 118` (`Builtins/Float/Fma/Annot.lean`): the
-product shifted right by `k = 1022 - D ≥ 1`, to the reload of the sign word (`e + 188`),
-which stays in the frame.
+The obligation of `fmaAnnot`'s cut point `e + 155` (`Builtins/Float/Fma/Annot.lean`): the
+product shifted right by `k = 1022 - D ≥ 1`, to the sum (`e + 225`).
 -/
 
 namespace Builtins.Float.Fma
@@ -19,11 +18,11 @@ set_option maxRecDepth 200000
 set_option maxHeartbeats 4000000
 set_option Elab.async false
 
-theorem vc_118 : CutVC Builtins.Generated.Code.fma.prog e₀ fmaImplSpec (fmaAnnot e₀) (e₀ + 118) := by
+theorem vc_155 : CutVC Builtins.Generated.Code.fma.prog e₀ fmaImplSpec (fmaAnnot e₀) (e₀ + 155) := by
   simp only [Sbpf.CutVC, Sbpf.reduceClosedGetD]
   intro s0 _ _ s hinv
-  fma_inv hinv I118
-  muldf3_exec [fmaAnnot, fmaImplSpec, fmaSpec, I188, ← hinv]
+  fma_inv hinv I155
+  muldf3_exec [fmaAnnot, fmaImplSpec, fmaSpec, I225, ← hinv]
   all_goals clear hinv
   fma_close [fmaAlignP, Fmaf.fmafJam]
 

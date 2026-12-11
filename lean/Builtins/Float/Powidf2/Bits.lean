@@ -102,8 +102,6 @@ end Builtins.Float.Powidf2
 
 namespace Builtins.Float.Powidf2
 
-open Ieee754.Binary64 (oneBits)
-
 theorem powidf2_and_one_iff (y : BitVec 64) : y &&& 1#64 = 0#64 ↔ y.toNat % 2 = 0 := by
   rw [← BitVec.toNat_inj, BitVec.toNat_and]
   simp only [BitVec.toNat_ofNat]
@@ -133,30 +131,6 @@ theorem powidf2Abs_toNat' (x : BitVec 64) : (powidf2Abs x).toNat = (x.setWidth 3
     rw [powidf2_toInt]; split <;> omega
   omega
 
-/-! ## Unfolding the transcription one round -/
-
-theorem powidf2Loop_done {a r n : BitVec 64} (h : n ≤ 1#64) : powidf2Loop a r n = r := by
-  rw [powidf2Loop]; simp [h]
-
-theorem powidf2Loop_step {a r n : BitVec 64} (h : ¬ n ≤ 1#64) :
-    powidf2Loop a r n =
-      powidf2Loop (mulI a a) (if n &&& 2#64 = 0#64 then r else mulI r (mulI a a)) (n >>> 1) := by
-  rw [powidf2Loop]; simp only [h, ite_false]
-
-theorem powidf2Trail_odd {a n : BitVec 64} (h0 : n ≠ 0#64) (h : ¬ n &&& 1#64 = 0#64) :
-    powidf2Trail a n = powidf2Loop a a n := by
-  rw [powidf2Trail]; simp [h0, h]
-
-theorem powidf2Trail_even {a n : BitVec 64} (h0 : n ≠ 0#64) (h : n &&& 1#64 = 0#64) :
-    powidf2Trail a n = powidf2Trail (mulI a a) (n >>> 1) := by
-  rw [powidf2Trail]; simp [h0, h]
-
-/-- `powidf2Impl` on the exponent register `x`. -/
-theorem powidf2Impl_reg (a x : BitVec 64) :
-    powidf2Impl a (x.setWidth 32) =
-      if (x.setWidth 32).toInt < 0 then Divdf3.divdf3Impl oneBits (powidf2Trail a (powidf2Abs x))
-      else if powidf2Abs x = 0#64 then oneBits else powidf2Trail a (powidf2Abs x) := rfl
-
 end Builtins.Float.Powidf2
 
 namespace Builtins.Float.Powidf2
@@ -183,70 +157,92 @@ end Builtins.Float.Powidf2
 
 namespace Builtins.Float.Powidf2
 
-/-! ## The parity of `|b|` -/
+/-! ## The bit mask `2^k` -/
 
-theorem powidf2Abs_odd {x : BitVec 64} (h : ¬ powidf2Abs x &&& 1#64 = 0#64) :
-    (powidf2Abs x).toNat % 2 = 1 := by
-  rw [powidf2_and_one_iff] at h; omega
+/-- The bit `k` of the mask register `m = 2^k`. -/
+def powidf2Log (m : BitVec 64) : Nat := m.toNat.log2
 
-theorem powidf2Abs_even {x : BitVec 64} (h : powidf2Abs x &&& 1#64 = 0#64) :
-    (powidf2Abs x).toNat % 2 = 0 := by
-  rwa [powidf2_and_one_iff] at h
+theorem powidf2Mask_toNat {k : Nat} (hk : k < 64) : (powidf2Mask k).toNat = 2 ^ k := by
+  rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (Nat.pow_lt_pow_right (by decide) hk)
+
+theorem powidf2Log_mask {k : Nat} (hk : k < 64) : powidf2Log (powidf2Mask k) = k := by
+  unfold powidf2Log; rw [powidf2Mask_toNat hk, Nat.log2_two_pow]
+
+theorem powidf2Mask_shl (k : Nat) : powidf2Mask k <<< 1 = powidf2Mask (k + 1) := by
+  apply BitVec.eq_of_toNat_eq
+  rw [BitVec.toNat_shiftLeft, BitVec.toNat_ofNat, BitVec.toNat_ofNat, Nat.shiftLeft_eq,
+    Nat.pow_one, Nat.mod_mul_mod, ← Nat.pow_succ]
+
+theorem powidf2Mask_two : (2#64 : BitVec 64) = powidf2Mask 1 := rfl
+
+theorem powidf2Log_two : powidf2Log 2#64 = 1 := by decide
+
+theorem powidf2_and_mask_iff (n : BitVec 64) {k : Nat} (hk : k < 64) :
+    n &&& powidf2Mask k = 0#64 ↔ n.toNat / 2 ^ k % 2 = 0 := by
+  rw [← BitVec.toNat_inj, BitVec.toNat_and, powidf2Mask_toNat hk]
+  simp only [BitVec.toNat_ofNat, Nat.zero_mod]
+  constructor
+  · intro h
+    have h' : (n.toNat &&& 2 ^ k).testBit k = (0 : Nat).testBit k := by rw [h]
+    rw [Nat.testBit_and, Nat.testBit_two_pow_self, Bool.and_true, Nat.zero_testBit,
+      Nat.testBit_eq_decide_div_mod_eq, decide_eq_false_iff_not] at h'
+    omega
+  · intro h
+    apply Nat.eq_of_testBit_eq; intro i
+    simp only [Nat.testBit_and, Nat.testBit_two_pow, Nat.zero_testBit]
+    by_cases hi : k = i
+    · subst hi
+      simp only [decide_true, Bool.and_true, Nat.testBit_eq_decide_div_mod_eq,
+        decide_eq_false_iff_not]
+      omega
+    · simp [hi]
+
+theorem powidf2_mask_and_iff (n : BitVec 64) {k : Nat} (hk : k < 64) :
+    powidf2Mask k &&& n = 0#64 ↔ n.toNat / 2 ^ k % 2 = 0 := by
+  rw [BitVec.and_comm]; exact powidf2_and_mask_iff n hk
+
+theorem powidf2_lt_mask_iff (n : BitVec 64) {k : Nat} (hk : k < 64) :
+    n < powidf2Mask k ↔ n.toNat < 2 ^ k := by
+  rw [BitVec.lt_def, powidf2Mask_toNat hk]
+
+/-- `2^k ≤ N`, `N < 2^32`: `k < 32`. -/
+theorem powidf2_k_lt {N k : Nat} (h1 : 2 ^ k ≤ N) (h2 : N < 2 ^ 32) : k < 32 := by
+  rcases Nat.lt_or_ge k 32 with hk | hk
+  · exact hk
+  · have : 2 ^ 32 ≤ 2 ^ k := Nat.pow_le_pow_right (by decide) hk
+    omega
+
+/-- A trailing-zero round: bits below `k` and bit `k` clear, so bits below `k + 1` clear. -/
+theorem powidf2_mod_succ {N k : Nat} (h1 : N % 2 ^ k = 0) (h2 : N / 2 ^ k % 2 = 0) :
+    N % 2 ^ (k + 1) = 0 := by
+  rw [Nat.pow_succ, Nat.mod_mul]
+  rw [h1, h2]; simp
+
+/-- `N ≠ 0` with its bits below `k` clear is at least `2^k`. -/
+theorem powidf2_le_of_mod {N k : Nat} (h0 : N ≠ 0) (h1 : N % 2 ^ k = 0) : 2 ^ k ≤ N :=
+  Nat.le_of_dvd (by omega) (Nat.dvd_of_mod_eq_zero h1)
+
+/-- A zero bit `k` of `N ≥ 2^k`: `N ≥ 2^(k + 1)`. -/
+theorem powidf2_le_succ {N k : Nat} (h1 : 2 ^ k ≤ N) (h2 : N / 2 ^ k % 2 = 0) :
+    2 ^ (k + 1) ≤ N := by
+  have hq : 1 ≤ N / 2 ^ k := (Nat.le_div_iff_mul_le (Nat.two_pow_pos k)).2 (by omega)
+  have hq2 : 2 ≤ N / 2 ^ k := by omega
+  have := (Nat.le_div_iff_mul_le (Nat.two_pow_pos k)).1 hq2
+  rw [Nat.pow_succ]; omega
+
+end Builtins.Float.Powidf2
+
+
+namespace Builtins.Float.Powidf2
+
+theorem powidf2Mask_one : powidf2Mask 1 = 2#64 := rfl
 
 end Builtins.Float.Powidf2
 
 namespace Builtins.Float.Powidf2
 
-theorem powidf2Loop_done' {a r n : BitVec 64} (h : n < 2#64) : powidf2Loop a r n = r :=
-  powidf2Loop_done (by bv_omega)
-
-theorem powidf2Loop_step' {a r n : BitVec 64} (h : 2#64 ≤ n) :
-    powidf2Loop a r n =
-      powidf2Loop (mulI a a) (if n &&& 2#64 = 0#64 then r else mulI r (mulI a a)) (n >>> 1) :=
-  powidf2Loop_step (by bv_omega)
-
-end Builtins.Float.Powidf2
-
-namespace Builtins.Float.Powidf2
-
-/-! ## The loops' rounds, on the bytecode's path conditions -/
-
-theorem powidf2_shr_and_one (n : BitVec 64) : (n >>> 1) &&& 1#64 = 0#64 ↔ n &&& 2#64 = 0#64 := by
-  rw [powidf2_and_one_iff, powidf2_and_two_iff, powidf2_toNat_shr1]
-
-theorem powidf2_shr_ne_zero {n : BitVec 64} (h : ¬ n &&& 2#64 = 0#64) : n >>> 1 ≠ 0#64 := by
-  rw [powidf2_and_two_iff] at h
-  intro h0
-  have := congrArg BitVec.toNat h0
-  rw [powidf2_toNat_shr1] at this
-  simp at this
-  omega
-
-theorem powidf2_shr_ne_zero' {n : BitVec 64} (hne : n ≠ 0#64) (hev : n &&& 1#64 = 0#64) :
-    n >>> 1 ≠ 0#64 := by
-  rw [powidf2_and_one_iff] at hev
-  intro h0
-  have := congrArg BitVec.toNat h0
-  rw [powidf2_toNat_shr1] at this
-  apply hne; apply BitVec.eq_of_toNat_eq; simp at this ⊢; omega
-
-/-- A round of the trailing-zero loop that ends it: bit 1 of `n` is set. -/
-theorem powidf2Trail_next_odd {a n : BitVec 64} (hne : n ≠ 0#64) (hev : n &&& 1#64 = 0#64)
-    (h2 : ¬ n &&& 2#64 = 0#64) :
-    powidf2Trail a n = powidf2Loop (mulI a a) (mulI a a) (n >>> 1) := by
-  rw [powidf2Trail_even hne hev, powidf2Trail_odd (powidf2_shr_ne_zero h2)
-    (by rw [powidf2_shr_and_one]; exact h2)]
-
-theorem powidf2_toNat_shr1' (n : BitVec 64) : n.toNat >>> 1 = (n >>> 1).toNat := by
-  rw [powidf2_toNat_shr1, Nat.shiftRight_eq_div_pow, Nat.pow_one]
-
-end Builtins.Float.Powidf2
-
-namespace Builtins.Float.Powidf2
-
-theorem powidf2Loop_done_shr {a r n : BitVec 64} (h : n ≤ 3#64) : powidf2Loop a r (n >>> 1) = r :=
-  powidf2Loop_done (by bv_omega)
-
-theorem powidf2_shr_ge {n : BitVec 64} (h : 3#64 < n) : 2#64 ≤ n >>> 1 := by bv_omega
+/-- The bytecode tests `m &&& n`, the transcription `n &&& m`. -/
+theorem powidf2_mask_and_comm (k : Nat) (n : BitVec 64) : powidf2Mask k &&& n = n &&& powidf2Mask k :=
+  BitVec.and_comm _ _
 
 end Builtins.Float.Powidf2

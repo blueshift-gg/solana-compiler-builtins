@@ -12,6 +12,7 @@ mod cu;
 mod difftest;
 mod extract;
 mod git;
+mod lean_tree;
 mod libcall_probe;
 mod libcalls;
 mod listing;
@@ -35,7 +36,8 @@ const USAGE: &str = "usage: xtask cu-check <base-ref>
        xtask cu-bounds [--cu-bound PATH]
        xtask proof-aid <cfg|worst> ...
        xtask verify-so [--asm FILE] [--all] [--proved DIR] [--lean FILE [--namespace NS]] <program.so>
-       xtask prove-so [--asm FILE] [--name NAME] [--only a,b] [--no-lake] [--proved DIR] <program.so>
+       xtask prove-so [--asm FILE] [--name NAME] [--only a,b] [--no-lake] [--rerun-same]
+                      [--proved DIR] <program.so | Program.lean>
 
 cu-check: fail if a CU baseline (program-test/cu/*.txt) of the working tree is worse
   than at <base-ref>: a scenario's CU rose, a scenario is missing (renamed or removed),
@@ -112,18 +114,22 @@ verify-so: find each libcall's proved body (lean/Builtins/Generated) in an sBPF 
                   Builtins/Generated/Program.lean) to FILE, in namespace NS (default
                   Builtins.Example), to test or prove its own copies of the libcalls
 
-prove-so: prove the program's own copies of the libcalls that differ from the proved
-  bodies (those verify-so reports DIFFERENT; without --asm also every function calling
-  a memory syscall): write the program and one proof per copy to lean/ProveSo/NAME/, stating
-  `Correct program slot <name>Sem`, and build each with Lake; reports each copy as
-  PROVED, FAILED (with Lean's first error) or unsupported (a loop, internal calls,
-  or a libcall without a generated proof); fails unless every copy is proved
-  (see prove_so.rs)
+prove-so: prove each of the program's copies of the libcalls (every function verify-so
+  names a libcall, the proved ones included; without --asm also every function calling a
+  memory syscall) against its libcall's semantics: write the program and one module per
+  copy to lean/ProveSo/NAME/, stating `Correct program slot <name>Sem`, and build each with
+  Lake. A copy of the proved code applies the builtin's `_correct_at`; another re-runs the
+  builtin's own proof on the copy's code, then the libcall's template if it has one.
+  Reports each copy as PROVED, FAILED (with Lean's first error) or unsupported (with the
+  reason); fails unless every copy is proved. The input may be a program's Program.lean
+  (verify-so --lean) instead of its .so (see prove_so.rs)
   --asm FILE      as for verify-so: the copies by name (exact); without it, best effort
   --name NAME     the Lean namespace ProveSo.NAME and directory (default: from the
                   file name, e.g. libfoo_bar.so -> LibfooBar)
   --only a,b      only these libcalls (registry names: memset, adddf3, ...)
-  --no-lake       write the files, do not build them
+  --no-lake       write the files, do not build them (a re-run needs Lake: not written)
+  --rerun-same    re-run the builtin's proof on a copy of the proved code too (a test
+                  of the re-run)
   --proved DIR    as for verify-so";
 
 fn usage_exit(msg: &str) -> ! {
@@ -313,6 +319,7 @@ fn prove_so_main(root: &Path, args: &[String]) {
         only: None,
         lake: true,
         asm: None,
+        rerun_same: false,
     };
     let mut so = None;
     let mut it = args.iter();
@@ -328,12 +335,13 @@ fn prove_so_main(root: &Path, args: &[String]) {
             "--only" => o.only = Some(val("--only").split(',').map(String::from).collect()),
             "--proved" => o.proved = PathBuf::from(val("--proved")),
             "--no-lake" => o.lake = false,
+            "--rerun-same" => o.rerun_same = true,
             _ if a.starts_with('-') => usage_exit(&format!("unknown argument {a}")),
             _ if so.is_none() => so = Some(PathBuf::from(a)),
-            _ => usage_exit("prove-so takes one .so"),
+            _ => usage_exit("prove-so takes one program"),
         }
     }
-    o.so = so.unwrap_or_else(|| usage_exit("prove-so needs a .so"));
+    o.so = so.unwrap_or_else(|| usage_exit("prove-so needs a program (.so or Program.lean)"));
     match prove_so::main(root, &o) {
         Ok(true) => {}
         Ok(false) => std::process::exit(1),

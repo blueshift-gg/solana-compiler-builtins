@@ -10,7 +10,8 @@ import Builtins.Float.RoundIntMath
 The model (`Ieee754/Binary64/Powi.lean`) runs compiler-rt's loop with the model's `mul` and
 `div`; the transcription runs the same products in the same order with `__muldf3`'s and
 `__divdf3`'s transcriptions, which agree with `mul` and `div` up to NaN payloads
-(`Muldf3.muldf3Impl_agrees`, `Divdf3.divdf3Impl_agrees`). The one difference is the first
+(`Muldf3.muldf3Impl_agrees`, `Divdf3.divdf3Impl_agrees`). The bit `k` the transcription's
+loops take with the mask `2^k` is the low bit of the model's `n / 2^k`. The one difference is the first
 product `1 · a`, which the bytecode skips (`r = a`): `1 · a = a` for every non-NaN `a`
 (`powidf2_mul_one`), and a NaN for a NaN. A NaN operand makes every later product a NaN on
 both sides, so agreement up to NaN payloads carries through the chain
@@ -162,65 +163,128 @@ theorem powidf2_mul_one (a : Bits) : AgreesNaN (mul oneBits a) a := by
       powidf2_roundExact_decode hda]
     exact powidf2_agrees_refl a
 
-/-! ## The loops -/
+/-! ## The loops
 
-/-- The main loop: the transcription's `powidf2Loop a' r' N`, the low bit of `N` taken, is the
-model's loop from just after that bit's multiplication (`r`), as long as the fuel `k` covers
-the bits left. -/
-theorem powidf2_loop_agrees (k : Nat) :
-    ∀ (N : BitVec 64) (a a' r r' : Bits), N.toNat / 2 < 2 ^ k → AgreesNaN a a' → AgreesNaN r r' →
-      AgreesNaN (if N.toNat / 2 = 0 then r else powiLoop k (mul a a) r (N.toNat / 2))
-        (powidf2Loop a' r' N) := by
-  induction k with
-  | zero =>
-    intro N a a' r r' hk _ hr
-    rw [ite_eq_left (by simp at hk; omega), powidf2Loop_done (by bv_omega)]
-    exact hr
-  | succ k ih =>
-    intro N a a' r r' hk ha hr
-    by_cases h0 : N.toNat / 2 = 0
-    · rw [ite_eq_left h0, powidf2Loop_done (by bv_omega)]; exact hr
-    rw [ite_eq_right h0, powidf2Loop_step (by bv_omega)]
-    have hN : (N >>> 1).toNat = N.toNat / 2 := powidf2_toNat_shr1 N
-    have := ih (N >>> 1) (mul a a) (mulI a' a')
-      (if N.toNat / 2 % 2 = 1 then mul r (mul a a) else r)
-      (if N &&& 2#64 = 0#64 then r' else mulI r' (mulI a' a'))
-      (by rw [hN]; rw [Nat.pow_succ] at hk; omega) (powidf2_agrees_mul ha ha)
-      (by
-        by_cases h2 : N &&& 2#64 = 0#64
-        · have := (powidf2_and_two_iff N).mp h2
-          rw [ite_eq_left h2, ite_eq_right (by omega)]; exact hr
-        · have := mt (powidf2_and_two_iff N).mpr h2
-          rw [ite_eq_right h2, ite_eq_left (by omega)]
-          exact powidf2_agrees_mul hr (powidf2_agrees_mul ha ha))
-    rw [hN] at this
-    exact this
+The transcription's loops on `n` with the mask `2^k` are the model's loop on `n / 2^k`: the
+mask's bit is `n / 2^k % 2`, and the mask passes `n` exactly when `n / 2^k / 2 = 0`. -/
 
-/-- The trailing-zero loop: the transcription's `powidf2Trail a' N` is the model's loop from
-`r = 1` on the bits of `N ≠ 0`. -/
-theorem powidf2_trail_agrees (k : Nat) :
-    ∀ (N : BitVec 64) (a a' : Bits), N ≠ 0#64 → N.toNat < 2 ^ k → AgreesNaN a a' →
-      AgreesNaN (powiLoop k a oneBits N.toNat) (powidf2Trail a' N) := by
-  induction k with
+theorem powidf2_div_succ (N k : Nat) : N / 2 ^ k / 2 = N / 2 ^ (k + 1) := by
+  rw [Nat.div_div_eq_div_mul, Nat.pow_succ]
+
+theorem powidf2_lt_succ_iff (N k : Nat) : N < 2 ^ (k + 1) ↔ N / 2 ^ k / 2 = 0 := by
+  rw [powidf2_div_succ, Nat.div_eq_zero_iff_lt (Nat.two_pow_pos _)]
+
+/-- The main loop from the bit `k`: `powidf2Loop A R N k` is the model's loop from the power
+`a · a` and the accumulator `r` on `N / 2^k`, `32 - k` rounds of fuel. -/
+theorem powidf2_loop_agrees (F : Nat) : ∀ (k : Nat) (A R N : BitVec 64) (a r : Bits),
+    F + k = 32 → 2 ^ k ≤ N.toNat → N.toNat < 2 ^ 32 → AgreesNaN a A → AgreesNaN r R →
+      AgreesNaN (powiLoop F (mul a a) r (N.toNat / 2 ^ k)) (powidf2Loop A R N k) := by
+  induction F with
   | zero =>
-    intro N a a' hN hk _
-    exfalso; apply hN; apply BitVec.eq_of_toNat_eq; simp at hk ⊢; omega
-  | succ k ih =>
-    intro N a a' hN hk ha
-    have hN0 : N.toNat ≠ 0 := fun h => hN (BitVec.eq_of_toNat_eq (by simpa using h))
-    show AgreesNaN (let r := if N.toNat % 2 = 1 then mul oneBits a else oneBits
-      if N.toNat / 2 = 0 then r else powiLoop k (mul a a) r (N.toNat / 2)) _
+    intro k A R N a r hF hk hN _ _
+    have : 2 ^ 32 ≤ 2 ^ k := Nat.pow_le_pow_right (by decide) (by omega)
+    omega
+  | succ F ih =>
+    intro k A R N a r hF hk hN ha hr
+    have hk32 : k < 32 := powidf2_k_lt hk hN
+    rw [powidf2Loop_step (by omega)]
+    have hq1 : 1 ≤ N.toNat / 2 ^ k := (Nat.le_div_iff_mul_le (Nat.two_pow_pos _)).2 (by omega)
+    show AgreesNaN (let r' := if N.toNat / 2 ^ k % 2 = 1 then mul r (mul a a) else r
+      if N.toNat / 2 ^ k / 2 = 0 then r' else powiLoop F (mul (mul a a) (mul a a)) r'
+        (N.toNat / 2 ^ k / 2)) _
     dsimp only
-    by_cases hodd : N.toNat % 2 = 1
-    · rw [ite_eq_left hodd, powidf2Trail_odd hN (by rw [powidf2_and_one_iff]; omega)]
-      exact powidf2_loop_agrees k N a a' (mul oneBits a) a'
-        (by rw [Nat.pow_succ] at hk; omega) ha (powidf2_agrees_trans (powidf2_mul_one a) ha)
-    · have hev : N &&& 1#64 = 0#64 := by rw [powidf2_and_one_iff]; omega
-      rw [ite_eq_right hodd, ite_eq_right (by omega), powidf2Trail_even hN hev]
-      have hN1 : (N >>> 1).toNat = N.toNat / 2 := powidf2_toNat_shr1 N
-      have := ih (N >>> 1) (mul a a) (mulI a' a') (powidf2_shr_ne_zero' hN hev)
-        (by rw [hN1]; rw [Nat.pow_succ] at hk; omega) (powidf2_agrees_mul ha ha)
-      rwa [hN1] at this
+    have haa := powidf2_agrees_mul ha ha
+    by_cases hb : N &&& powidf2Mask k = 0#64
+    · have hb' := (powidf2_and_mask_iff N (by omega)).mp hb
+      rw [ite_eq_left hb, ite_eq_right (by omega), ite_eq_right (by omega), powidf2_div_succ]
+      exact ih (k + 1) _ R N _ r (by omega) (powidf2_le_succ hk hb') hN haa hr
+    · have hb' : N.toNat / 2 ^ k % 2 = 1 := by
+        have := mt (powidf2_and_mask_iff N (k := k) (by omega)).mpr hb; omega
+      rw [ite_eq_right hb, ite_eq_left hb']
+      by_cases hl : N < powidf2Mask (k + 1)
+      · have hl' := (powidf2_lt_succ_iff N.toNat k).mp ((powidf2_lt_mask_iff N (by omega)).mp hl)
+        rw [ite_eq_left hl, ite_eq_left hl']
+        exact powidf2_agrees_mul hr haa
+      · have hl' : ¬ N.toNat / 2 ^ k / 2 = 0 := fun h =>
+          hl ((powidf2_lt_mask_iff N (by omega)).mpr ((powidf2_lt_succ_iff N.toNat k).mpr h))
+        rw [ite_eq_right hl, ite_eq_right hl', powidf2_div_succ]
+        have hk1 : 2 ^ (k + 1) ≤ N.toNat := by
+          have := mt (powidf2_lt_mask_iff N (k := k + 1) (by omega)).mpr hl; omega
+        exact ih (k + 1) _ _ N _ _ (by omega) hk1 hN haa (powidf2_agrees_mul hr haa)
+
+/-- The lowest set bit (bit `k - 1`, its power `a`): `powidf2Rest A N k` is the model's
+`r = 1 · a` and the rest of its loop. -/
+theorem powidf2_rest_agrees (k : Nat) (A N : BitVec 64) (a : Bits) (hk : k ≤ 32)
+    (hN : N.toNat < 2 ^ 32) (ha : AgreesNaN a A) :
+    AgreesNaN (if N.toNat / 2 ^ k = 0 then mul oneBits a
+      else powiLoop (32 - k) (mul a a) (mul oneBits a) (N.toNat / 2 ^ k)) (powidf2Rest A N k) := by
+  unfold powidf2Rest
+  by_cases hl : N < powidf2Mask k
+  · have hl' : N.toNat / 2 ^ k = 0 :=
+      (Nat.div_eq_zero_iff_lt (Nat.two_pow_pos _)).2 ((powidf2_lt_mask_iff N (by omega)).mp hl)
+    rw [ite_eq_left hl, ite_eq_left hl']
+    exact powidf2_agrees_trans (powidf2_mul_one a) ha
+  · have hl' : ¬ N.toNat / 2 ^ k = 0 := by
+      have := mt (powidf2_lt_mask_iff N (k := k) (by omega)).mpr hl
+      rw [Nat.div_eq_zero_iff_lt (Nat.two_pow_pos _)]; omega
+    rw [ite_eq_right hl, ite_eq_right hl']
+    have hk2 : 2 ^ k ≤ N.toNat := by
+      have := mt (powidf2_lt_mask_iff N (k := k) (by omega)).mpr hl; omega
+    exact powidf2_loop_agrees (32 - k) k A A N a (mul oneBits a) (by
+      have := powidf2_k_lt hk2 hN; omega) hk2 hN ha (powidf2_agrees_trans (powidf2_mul_one a) ha)
+
+/-- The trailing-zero loop from the bit `k` (the bits below clear): the model's loop from
+the power `a · a` and `r = 1` on `N / 2^k`. -/
+theorem powidf2_trail_agrees (F : Nat) : ∀ (k : Nat) (A N : BitVec 64) (a : Bits),
+    F + k = 32 → N ≠ 0#64 → N.toNat % 2 ^ k = 0 → N.toNat < 2 ^ 32 → AgreesNaN a A →
+      AgreesNaN (powiLoop F (mul a a) oneBits (N.toNat / 2 ^ k)) (powidf2Trail A N k) := by
+  induction F with
+  | zero =>
+    intro k A N a hF hN0 hmod hN _
+    have hN0' : N.toNat ≠ 0 := fun h => hN0 (BitVec.eq_of_toNat_eq (by simpa using h))
+    have := powidf2_le_of_mod hN0' hmod
+    have : 2 ^ 32 ≤ 2 ^ k := Nat.pow_le_pow_right (by decide) (by omega)
+    omega
+  | succ F ih =>
+    intro k A N a hF hN0 hmod hN ha
+    have hN0' : N.toNat ≠ 0 := fun h => hN0 (BitVec.eq_of_toNat_eq (by simpa using h))
+    have hk := powidf2_le_of_mod hN0' hmod
+    have hk32 : k < 32 := powidf2_k_lt hk hN
+    rw [powidf2Trail_step (by omega)]
+    show AgreesNaN (let r' := if N.toNat / 2 ^ k % 2 = 1 then mul oneBits (mul a a) else oneBits
+      if N.toNat / 2 ^ k / 2 = 0 then r' else powiLoop F (mul (mul a a) (mul a a)) r'
+        (N.toNat / 2 ^ k / 2)) _
+    dsimp only
+    have haa := powidf2_agrees_mul ha ha
+    by_cases hb : N &&& powidf2Mask k = 0#64
+    · have hb' := (powidf2_and_mask_iff N (by omega)).mp hb
+      have hq1 : 1 ≤ N.toNat / 2 ^ k := (Nat.le_div_iff_mul_le (Nat.two_pow_pos _)).2 (by omega)
+      rw [ite_eq_left hb, ite_eq_right (by omega), ite_eq_right (by omega), powidf2_div_succ]
+      exact ih (k + 1) _ N _ (by omega) hN0 (powidf2_mod_succ hmod hb') hN haa
+    · have hb' : N.toNat / 2 ^ k % 2 = 1 := by
+        have := mt (powidf2_and_mask_iff N (k := k) (by omega)).mpr hb; omega
+      rw [ite_eq_right hb, ite_eq_left hb', powidf2_div_succ,
+        show F = 32 - (k + 1) by omega]
+      exact powidf2_rest_agrees (k + 1) _ N _ (by omega) hN haa
+
+/-- From the base: the model's loop on `N ≠ 0` from `r = 1`. -/
+theorem powidf2_start_agrees (A N : BitVec 64) (hN0 : N ≠ 0#64) (hN : N.toNat < 2 ^ 32) :
+    AgreesNaN (powiLoop 32 A oneBits N.toNat) (powidf2Start A N) := by
+  have ha : AgreesNaN A A := powidf2_agrees_refl A
+  have hN0' : N.toNat ≠ 0 := fun h => hN0 (BitVec.eq_of_toNat_eq (by simpa using h))
+  unfold powidf2Start
+  show AgreesNaN (let r' := if N.toNat % 2 = 1 then mul oneBits A else oneBits
+    if N.toNat / 2 = 0 then r' else powiLoop 31 (mul A A) r' (N.toNat / 2)) _
+  dsimp only
+  by_cases hb : N &&& 1#64 = 0#64
+  · have hb' := (powidf2_and_one_iff N).mp hb
+    rw [ite_eq_left hb, ite_eq_right (by omega), ite_eq_right (by omega)]
+    have := powidf2_trail_agrees 31 1 A N A rfl hN0 (by simpa using hb') hN ha
+    simpa using this
+  · have hb' : N.toNat % 2 = 1 := by have := mt (powidf2_and_one_iff N).mpr hb; omega
+    rw [ite_eq_right hb, ite_eq_left hb']
+    have := powidf2_rest_agrees 1 A N A (by omega) hN ha
+    simpa using this
 
 /-- **`__powidf2`'s transcription is compiler-rt's `powi` on the model.** -/
 theorem powidf2Impl_agrees (a : BitVec 64) (b : BitVec 32) :
@@ -230,6 +294,7 @@ theorem powidf2Impl_agrees (a : BitVec 64) (b : BitVec 32) :
     simp at *; omega
   have hN : (BitVec.ofNat 64 b.toInt.natAbs).toNat = b.toInt.natAbs := by
     rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (by omega)
+  have hN32 : (BitVec.ofNat 64 b.toInt.natAbs).toNat < 2 ^ 32 := by rw [hN]; omega
   unfold powi powidf2Impl
   dsimp only
   by_cases hs : b.toInt < 0
@@ -237,7 +302,7 @@ theorem powidf2Impl_agrees (a : BitVec 64) (b : BitVec 32) :
     have hne : BitVec.ofNat 64 b.toInt.natAbs ≠ 0#64 := by
       intro h; have := congrArg BitVec.toNat h; rw [hN] at this; simp at this; omega
     apply powidf2_agrees_div
-    have := powidf2_trail_agrees 32 _ a a hne (by rw [hN]; omega) (powidf2_agrees_refl a)
+    have := powidf2_start_agrees a _ hne hN32
     rwa [hN] at this
   · rw [ite_eq_right hs, ite_eq_right hs]
     by_cases h0 : BitVec.ofNat 64 b.toInt.natAbs = 0#64
@@ -246,7 +311,7 @@ theorem powidf2Impl_agrees (a : BitVec 64) (b : BitVec 32) :
       rw [this]
       exact powidf2_agrees_refl _
     · rw [ite_eq_right h0]
-      have := powidf2_trail_agrees 32 _ a a h0 (by rw [hN]; omega) (powidf2_agrees_refl a)
+      have := powidf2_start_agrees a _ h0 hN32
       rwa [hN] at this
 
 end Builtins.Float.Powidf2

@@ -9,7 +9,7 @@ import Builtins.Float.Divdf3.Exact
 `powidf2ExactSpec`: the bytecode of `__powidf2` returns `powidf2Impl a b` and uses exactly
 `powidf2CostOf a b` CUs (`Builtins/Float/Powidf2/Cost.lean`). The annotation has the four
 loop heads and their invariants (`Builtins/Float/Powidf2/Annot.lean`), each with the CU clause `s.cu + cost = s0.cu + rest`, `rest` the cost of the rest of the loops on the live
-registers (`powidf2TrailCostOf`, `powidf2LoopCostOf`, and `1 / r` for `b < 0`). The calls
+registers (`powidf2TrailCostOf`, `powidf2LoopCostOf`, which count the `1 / r` of `b < 0`). The calls
 are summarized by the exact specs of `__muldf3` and `__divdf3` where the local program holds
 them (`Muldf3.muldf3_cu_exact_at`, `Divdf3.divdf3_cu_exact_at`), so each call costs its callee's exact cost on its operands. The
 variant is the CUs left minus the CUs the return will leave (`PRem`), as for `__muldf3`.
@@ -33,34 +33,44 @@ def powidf2ExactSpec : Spec where
 /-- The CU clause: `rest` CUs still needed. -/
 def PCuEq (s0 s : State) (rest : Nat) : Prop := s.cu + pcost s0 = s0.cu + rest
 
-def XI19 (s0 s : State) : Prop :=
-  I19 s0 s ∧ PCuEq s0 s (powidf2TrailCostOf false (s.regs 7) (s.regs 8))
-def XI36 (s0 s : State) : Prop :=
-  I36 s0 s ∧ PCuEq s0 s (powidf2LoopCostOf (s.regs 6) (s.regs 7) (s.regs 8) + 3)
-def XI56 (s0 s : State) : Prop :=
-  I56 s0 s ∧ PCuEq s0 s (powidf2TrailCostOf true (s.regs 6) (s.regs 8))
-def XI78 (s0 s : State) : Prop :=
-  I78 s0 s ∧ PCuEq s0 s (powidf2LoopCostOf (s.regs 7) (s.regs 6) (s.regs 8) + 7 +
-    Divdf3.divdf3CostOf oneBits (powidf2Loop (s.regs 7) (s.regs 6) (s.regs 8)))
+def XI17 (s0 s : State) : Prop :=
+  I17 s0 s ∧ PCuEq s0 s (powidf2TrailCostOf false (s.regs 7) (nOf s0) (powidf2Log (s.regs 9)))
+def XI27 (s0 s : State) : Prop :=
+  I27 s0 s ∧
+    PCuEq s0 s (powidf2LoopCostOf false (s.regs 0) (s.regs 7) (nOf s0) (powidf2Log (s.regs 9)))
+def XI49 (s0 s : State) : Prop :=
+  I49 s0 s ∧ PCuEq s0 s (powidf2TrailCostOf true (s.regs 6) (nOf s0) (powidf2Log (s.regs 7)))
+def XI59 (s0 s : State) : Prop :=
+  I59 s0 s ∧
+    PCuEq s0 s (powidf2LoopCostOf true (s.regs 0) (s.regs 6) (nOf s0) (powidf2Log (s.regs 7)))
 
 /-- The variant of every loop head: the CUs left minus the CUs the return will leave (the
 cost behind `cuv`, which nothing unfolds, so that the symbolic execution does not evaluate
 it). -/
 def PRem (s0 s : State) : Nat := s.cu - (s0.cu - Builtins.Udivmod128.cuv (pcost s0))
 
-/-- The loop heads of `ann`, with the invariants `XI…`, the variant `PRem`, and the exact
-specs of the callees. -/
+/-- `__muldf3`'s exact spec as a call summary: its code at slot 80 of the local program
+(`Generated.Code.powidf2.len`, a literal so that the call's target matches it). -/
+def mulCall : CallSpec powidf2Q :=
+  ⟨80, Muldf3.muldf3ExactSpec, Muldf3.muldf3_cu_exact_at _ _ powidf2Q_muldf3⟩
+
+/-- `__divdf3`'s exact spec as a call summary: its code at slot 358 of the local program
+(`Generated.Code.powidf2.len + Generated.Code.muldf3.len`). -/
+def divCall : CallSpec powidf2Q :=
+  ⟨358, Divdf3.divdf3ExactSpec, Divdf3.divdf3_cu_exact_at _ _ powidf2Q_divdf3⟩
+
+/-- The loop heads with the invariants `XI…`, the variant `PRem`, and the exact specs of the
+callees. -/
 def annX (e : Nat) : Annot powidf2Q where
-  cuts := [e + 19, e + 36, e + 56, e + 78]
+  cuts := [e + 17, e + 27, e + 49, e + 59]
   inv := fun j =>
-    if j = e + 19 then some XI19 else if j = e + 36 then some XI36
-    else if j = e + 56 then some XI56 else if j = e + 78 then some XI78 else none
+    if j = e + 17 then some XI17 else if j = e + 27 then some XI27
+    else if j = e + 49 then some XI49 else if j = e + 59 then some XI59 else none
   variant := fun _ => some PRem
   calls := fun j =>
-    if j = e + 21 ∨ j = e + 39 ∨ j = e + 46 ∨ j = e + 58 ∨ j = e + 81 ∨ j = e + 88 then
-      some ⟨93, Muldf3.muldf3ExactSpec, Muldf3.muldf3_cu_exact_at _ _ powidf2Q_muldf3⟩
-    else if j = e + 75 then
-      some ⟨371, Divdf3.divdf3ExactSpec, Divdf3.divdf3_cu_exact_at _ _ powidf2Q_divdf3⟩
+    if j = e + 19 ∨ j = e + 29 ∨ j = e + 37 ∨ j = e + 51 ∨ j = e + 61 ∨ j = e + 69 then
+      some mulCall
+    else if j = e + 76 then some divCall
     else none
 
 /-- The exponent is negative (the entry's case split). -/

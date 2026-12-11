@@ -24,14 +24,14 @@ def fmaEntry : Nat := (Generated.entry "fma").getD 0
 theorem fma_contains : Contains Generated.program fmaEntry Generated.Code.fma :=
   contains_of_chunks _ rfl (by decide) (by decide +kernel)
 
-/-- Layer 1: the bytecode computes `fmaImpl r1 r2 r3` within 265 CUs. -/
+/-- Layer 1: the bytecode computes `fmaImpl r1 r2 r3` within 249 CUs. -/
 theorem Fma.fma_impl : Satisfies Builtins.Generated.program fmaEntry fmaImplSpec :=
   fma_impl_at _ _ fma_contains
 
-/-- With 264 CUs the worst input runs out before it returns. -/
+/-- With 248 CUs the worst input runs out before it returns. -/
 theorem fma_faults :
     (runRet Generated.program 400
-      (argState fmaEntry 264 0x1f625a23d31fa3df#64 0x1f606d9d380627e1#64
+      (argState fmaEntry 248 0x1f625a23d31fa3df#64 0x1f606d9d380627e1#64
         0x800000012d7de3bf#64 0)).isFault = true :=
   fma_faults_at _ _ fma_contains
 
@@ -47,10 +47,10 @@ theorem fma_not_wrong_post :
     ¬ Correct Generated.program fmaEntry { fmaSem with post := fmaPostPlusOne } :=
   fma_not_wrong_post_at _ _ fma_contains
 
-/-- No spec bound below 265 holds: the worst feasible input runs out of 264 CUs, so the
+/-- No spec bound below 249 holds: the worst feasible input runs out of 248 CUs, so the
 spec's bound is exact. -/
-theorem fma_not_cu264 :
-    ¬ Satisfies Generated.program fmaEntry { fmaSpec with cuBound := fun _ => 264 } :=
-  fma_not_cu264_at _ _ fma_contains
+theorem fma_not_cu248 :
+    ¬ Satisfies Generated.program fmaEntry { fmaSpec with cuBound := fun _ => 248 } :=
+  fma_not_cu248_at _ _ fma_contains
 
 end Builtins.Float

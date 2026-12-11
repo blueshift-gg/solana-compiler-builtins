@@ -3,9 +3,9 @@ import Builtins.Float.Fma.Annot
 /-!
 # `fma`, layer 1: the product (obligations)
 
-The obligations of `fmaAnnot`'s cut points `e + 88` (`Builtins/Float/Fma/Annot.lean`): the
-106-bit product from 32-bit halves, to the alignment (`e + 117`), and `e + 117`: the choice
-of the operand to shift (`e + 142` or `e + 118`); the sign word stays in the frame.
+The obligations of `fmaAnnot`'s cut points `e + 125` (`Builtins/Float/Fma/Annot.lean`): the
+106-bit product from 32-bit halves, to the alignment (`e + 154`), and `e + 154`: the choice
+of the operand to shift (`e + 179` or `e + 155`).
 -/
 
 namespace Builtins.Float.Fma
@@ -19,19 +19,19 @@ set_option maxRecDepth 200000
 set_option maxHeartbeats 4000000
 set_option Elab.async false
 
-theorem vc_88 : CutVC Builtins.Generated.Code.fma.prog e₀ fmaImplSpec (fmaAnnot e₀) (e₀ + 88) := by
+theorem vc_125 : CutVC Builtins.Generated.Code.fma.prog e₀ fmaImplSpec (fmaAnnot e₀) (e₀ + 125) := by
   simp only [Sbpf.CutVC, Sbpf.reduceClosedGetD]
   intro s0 _ _ s hinv
-  fma_inv hinv I88
-  muldf3_exec [fmaAnnot, fmaImplSpec, fmaSpec, I117, ← hinv]
+  fma_inv hinv I125
+  muldf3_exec [fmaAnnot, fmaImplSpec, fmaSpec, I154, ← hinv]
   all_goals clear hinv
   fma_close [fmaMain]
 
-theorem vc_117 : CutVC Builtins.Generated.Code.fma.prog e₀ fmaImplSpec (fmaAnnot e₀) (e₀ + 117) := by
+theorem vc_154 : CutVC Builtins.Generated.Code.fma.prog e₀ fmaImplSpec (fmaAnnot e₀) (e₀ + 154) := by
   simp only [Sbpf.CutVC, Sbpf.reduceClosedGetD]
   intro s0 _ _ s hinv
-  fma_inv hinv I117
-  muldf3_exec [fmaAnnot, fmaImplSpec, fmaSpec, I118, I142, ← hinv]
+  fma_inv hinv I154
+  muldf3_exec [fmaAnnot, fmaImplSpec, fmaSpec, I155, I179, ← hinv]
   all_goals clear hinv
   fma_close [fmaAlign]
 

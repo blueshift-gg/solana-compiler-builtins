@@ -633,10 +633,12 @@ def powiExps : List Bits :=
    powiReg 0 0xffffffff, powiReg 0x80000001 0]
 
 /-- The costliest input found (`proof-aid worst powidf2`), the kernel-run input of
-`powidf2_not_cu` (`a = 0x1`, `b = 2`, `Powidf2/Worst.lean`), and every special base with every
-exponent of `powiExps`. -/
+`powidf2_not_cu` (`a = 0x1`, `b = 1`, `Powidf2/Worst.lean`), the least subnormal squared
+(`b = 2`, `__muldf3`'s costliest path), and every special base with every exponent of
+`powiExps`. -/
 def powiArgs : List (Bits × Bits) :=
-  [(H 0x3ff0000000041936, H 0x80000001), (H 0x1, H 2), (H 0x3ff0000000000001, H 0x7fffffff)] ++
+  [(H 0x3ff0000000041936, H 0x80000001), (H 0x1, H 1), (H 0x1, H 2),
+   (H 0x3ff0000000000001, H 0x7fffffff)] ++
   specials.toList.flatMap fun a => powiExps.map fun b => (H a, b)
 
 /-- A base from `f64` or near 1 (long chains stay finite), an exponent small or any `i32`,

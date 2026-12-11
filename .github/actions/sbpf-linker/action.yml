@@ -1,0 +1,26 @@
+name: Install sbpf-linker
+description: >
+  The release binary of the sbpf-linker version the Makefile pins (SBPF_LINKER_VERSION),
+  checked against the SHA-256 below. It links LLVM statically, unlike a `cargo install`
+  build, which loads rustc's libLLVM at run time.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        set -euo pipefail
+        version=$(sed -n 's/^SBPF_LINKER_VERSION := //p' Makefile)
+        # Bump together with SBPF_LINKER_VERSION (the release's SHA256SUMS).
+        case "$version" in
+          0.2.8) sha=6866d137068b2844b568cd6da5a3b51b92ac074a5d551eb8c3ba28dc442ba964 ;;
+          *) echo "no checksum for sbpf-linker $version in .github/actions/sbpf-linker" >&2; exit 1 ;;
+        esac
+        test "$(uname -sm)" = "Linux x86_64" || { echo "x86_64 Linux only" >&2; exit 1; }
+        tar=sbpf-linker-x86_64-unknown-linux-musl.tar.gz
+        curl -fsSL -o "$RUNNER_TEMP/$tar" \
+          "https://github.com/blueshift-gg/sbpf-linker/releases/download/v$version/$tar"
+        echo "$sha  $RUNNER_TEMP/$tar" | sha256sum -c -
+        mkdir -p "$HOME/.cargo/bin"
+        tar -xzf "$RUNNER_TEMP/$tar" -C "$HOME/.cargo/bin" sbpf-linker
+        echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+        "$HOME/.cargo/bin/sbpf-linker" --version

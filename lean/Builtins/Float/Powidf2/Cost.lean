@@ -8,63 +8,82 @@ import Builtins.Float.Divdf3.Cost
 `powidf2CostOf a b` is the number of CUs the harness build of `__powidf2` uses on the base
 `a` and the exponent `b`: its own instructions, which depend only on the bits of `n = |b|`,
 plus the exact cost of each call (`Muldf3.muldf3CostOf`, `Divdf3.divdf3CostOf`) on the
-values the call gets, which the loops of the transcription compute (`powidf2Trail`,
-`powidf2Loop`, `Builtins/Float/Powidf2/Impl.lean`). It follows the loops: the entry (12 for
-`b = 0`; else 16 and 2 more for an even `n`, or 13 and 1 more for `b < 0`), 9 own CUs per
-trailing zero bit (with its squaring), 4 to leave (`b ≥ 0`) or 9 and `1 / r` (`b < 0`),
-and, when bits are left past the lowest set one, 3 (resp. 2) more and the main loop: 11
-own CUs per round (with its squaring) and 5 more (with its product into `r`) when the
-round's bit is set. These are the per-round constants of the bound of
-`Builtins/Float/Powidf2/Spec.lean` with each call at its exact cost instead of its bound.
+values the call gets, which the loops of the transcription compute
+(`Builtins/Float/Powidf2/Impl.lean`). It follows the loops (slots relative to the entry `e`,
+`Builtins/Float/Powidf2/Annot.lean`):
+
+* the entry: 12 CUs for `b = 0`; for `b > 0`, 15 to the parity test's target, and 1 more to
+  the trailing-zero loop (`e + 17`) for an even `n` (an odd one goes to `e + 25`); for
+  `b < 0`, 14 to `e + 49` or `e + 57`;
+* a round of the trailing-zero loop (`powidf2TrailCostOf`): 8 own CUs and the squaring;
+* the lowest set bit (`powidf2RestCostOf`): if no bit is left, 3 CUs to return `a`
+  (`b > 0`) or 7 and `1 / a` (`b < 0`), else 2 to the main loop;
+* a round of the main loop (`powidf2LoopCostOf`): 7 own CUs and the squaring for a zero bit;
+  for a set bit 7 more and the product into `r`, then to the next round 1 more (`b > 0`,
+  a `goto`) or none (`b < 0`), or to return `r`, 2 (`b > 0`) or 6 and `1 / r` (`b < 0`).
+
+The loops' `32 < k` stops are never reached (`n < 2^32`); they cost `0`.
 -/
 
 namespace Builtins.Float.Powidf2
 
 open Ieee754.Binary64 (oneBits)
 
-/-- The main loop's cost (`powidf2Loop`) from the power `a`, the accumulator `r` and the bits
-`n` left: per round 11 own CUs and the squaring, and 5 more and the product into `r` when bit 1
-of `n` is set. -/
-def powidf2LoopCostOf (a r n : BitVec 64) : Nat :=
-  if n ≤ 1#64 then 0
+/-- The main loop's cost (`powidf2Loop`). -/
+def powidf2LoopCostOf (neg : Bool) (a r n : BitVec 64) (k : Nat) : Nat :=
+  if 32 < k then 0
   else
-    let a' := mulI a a
-    11 + Muldf3.muldf3CostOf a a + (if n &&& 2#64 = 0#64 then 0 else 5 + Muldf3.muldf3CostOf r a') +
-      powidf2LoopCostOf a' (if n &&& 2#64 = 0#64 then r else mulI r a') (n >>> 1)
-termination_by n.toNat
-decreasing_by
-  simp only [BitVec.not_le] at *
-  rw [BitVec.toNat_ushiftRight]
-  simp only [Nat.shiftRight_eq_div_pow, Nat.pow_one]
-  rw [BitVec.lt_def] at *
-  simp at *
-  omega
+    7 + Muldf3.muldf3CostOf a a +
+      (if n &&& powidf2Mask k = 0#64 then powidf2LoopCostOf neg (mulI a a) r n (k + 1)
+       else 7 + Muldf3.muldf3CostOf r (mulI a a) +
+         (if n < powidf2Mask (k + 1) then
+            (if neg then 6 + Divdf3.divdf3CostOf oneBits (mulI r (mulI a a)) else 2)
+          else (if neg then 0 else 1) +
+            powidf2LoopCostOf neg (mulI a a) (mulI r (mulI a a)) n (k + 1)))
+termination_by 33 - k
 
-/-- From the lowest set bit of `n` (`r = a`): 4 CUs to leave (`b ≥ 0`), or 9 and `1 / r`
-(`b < 0`), and, when bits are left, 3 (resp. 2) and the main loop. -/
-@[irreducible] def powidf2RestCostOf (neg : Bool) (a n : BitVec 64) : Nat :=
-  (if neg then 9 + Divdf3.divdf3CostOf oneBits (powidf2Loop a a n) else 4) +
-    (if n < 2#64 then 0 else (if neg then 2 else 3) + powidf2LoopCostOf a a n)
+/-- From the lowest set bit (`powidf2Rest`). -/
+@[irreducible] def powidf2RestCostOf (neg : Bool) (a n : BitVec 64) (k : Nat) : Nat :=
+  if n < powidf2Mask k then (if neg then 7 + Divdf3.divdf3CostOf oneBits a else 3)
+  else 2 + powidf2LoopCostOf neg a a n k
 
-/-- The trailing-zero loop's cost (`powidf2Trail`, `n ≠ 0`): 9 own CUs and the squaring per
-zero bit, then `powidf2RestCostOf`. -/
-def powidf2TrailCostOf (neg : Bool) (a n : BitVec 64) : Nat :=
-  if n = 0#64 then 0
-  else if n &&& 1#64 = 0#64 then
-    9 + Muldf3.muldf3CostOf a a + powidf2TrailCostOf neg (mulI a a) (n >>> 1)
-  else powidf2RestCostOf neg a n
-termination_by n.toNat
-decreasing_by
-  rw [BitVec.toNat_ushiftRight]
-  simp only [Nat.shiftRight_eq_div_pow, Nat.pow_one]
-  have : n.toNat ≠ 0 := fun h => by apply ‹¬n = 0#64›; exact BitVec.eq_of_toNat_eq (by simp [h])
-  omega
+/-- The trailing-zero loop's cost (`powidf2Trail`). -/
+def powidf2TrailCostOf (neg : Bool) (a n : BitVec 64) (k : Nat) : Nat :=
+  if 32 < k then 0
+  else
+    8 + Muldf3.muldf3CostOf a a +
+      (if n &&& powidf2Mask k = 0#64 then powidf2TrailCostOf neg (mulI a a) n (k + 1)
+       else powidf2RestCostOf neg (mulI a a) n (k + 1))
+termination_by 33 - k
 
 /-- The CUs `__powidf2` uses on the base `a` and the exponent `b` (`powidf2_cu_exact`). -/
 @[irreducible] def powidf2CostOf (a : BitVec 64) (b : BitVec 32) : Nat :=
   let n : BitVec 64 := BitVec.ofNat 64 b.toInt.natAbs
-  if b.toInt < 0 then 13 + (if n &&& 1#64 = 0#64 then 1 else 0) + powidf2TrailCostOf true a n
+  if b.toInt < 0 then
+    14 + (if n &&& 1#64 = 0#64 then powidf2TrailCostOf true a n 1
+      else powidf2RestCostOf true a n 1)
   else if n = 0#64 then 12
-  else 16 + (if n &&& 1#64 = 0#64 then 2 else 0) + powidf2TrailCostOf false a n
+  else 15 + (if n &&& 1#64 = 0#64 then 1 + powidf2TrailCostOf false a n 1
+    else powidf2RestCostOf false a n 1)
+
+/-! ## One round at a time -/
+
+theorem powidf2LoopCostOf_step {neg : Bool} {a r n : BitVec 64} {k : Nat} (hk : k ≤ 32) :
+    powidf2LoopCostOf neg a r n k =
+      7 + Muldf3.muldf3CostOf a a +
+        (if n &&& powidf2Mask k = 0#64 then powidf2LoopCostOf neg (mulI a a) r n (k + 1)
+         else 7 + Muldf3.muldf3CostOf r (mulI a a) +
+           (if n < powidf2Mask (k + 1) then
+              (if neg then 6 + Divdf3.divdf3CostOf oneBits (mulI r (mulI a a)) else 2)
+            else (if neg then 0 else 1) +
+              powidf2LoopCostOf neg (mulI a a) (mulI r (mulI a a)) n (k + 1))) := by
+  rw [powidf2LoopCostOf]; simp only [show ¬ 32 < k by omega, ite_false]
+
+theorem powidf2TrailCostOf_step {neg : Bool} {a n : BitVec 64} {k : Nat} (hk : k ≤ 32) :
+    powidf2TrailCostOf neg a n k =
+      8 + Muldf3.muldf3CostOf a a +
+        (if n &&& powidf2Mask k = 0#64 then powidf2TrailCostOf neg (mulI a a) n (k + 1)
+         else powidf2RestCostOf neg (mulI a a) n (k + 1)) := by
+  rw [powidf2TrailCostOf]; simp only [show ¬ 32 < k by omega, ite_false]
 
 end Builtins.Float.Powidf2

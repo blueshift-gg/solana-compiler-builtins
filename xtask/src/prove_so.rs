@@ -1,38 +1,45 @@
 //! `xtask prove-so`: prove a program's own copies of the libcalls.
 //!
-//! `verify-so` accepts a libcall copy only when it is the proved harness body,
-//! byte for byte. A program built with other flags (opt-level, overflow checks,
-//! LTO mode) compiles the libcalls differently: the corpus of
-//! CONTRIBUTING.md ("Verifying a program's libcalls") shows that at
-//! `opt-level = 3` with fat LTO, as in the harness, `memset`, `memmove` and
-//! `memcmp` already differ, and at other levels almost every libcall does.
-//! Each such copy must still meet its libcall's semantics, `<name>Sem`
+//! `verify-so` accepts a libcall copy when it is the proved harness body, byte
+//! for byte; that a theorem then covers it is an argument, not a Lean proof. A
+//! program built with other flags (opt-level, overflow checks, LTO mode)
+//! compiles the libcalls differently (CONTRIBUTING.md, "Verifying a program's
+//! libcalls"). Every copy must meet its libcall's semantics, `<name>Sem`
 //! (`Builtins/Correct.lean`). This task states that as a Lean theorem,
 //! `Correct <program> <slot> <name>Sem`, writes its proof, and runs Lake on it:
 //!
 //! 1. find the copies: with the program's listing (`--asm`), every function
-//!    it names as a libcall that is not the proved body
-//!    ([`verify_so::check_named`], exact); without it, the functions
-//!    `verify-so` reports as a different copy of a libcall
+//!    it names as a libcall ([`verify_so::check_named`], exact); without it,
+//!    the functions `verify-so` reports as a proved or different copy
 //!    ([`verify_so::check`]), plus every function whose body calls a memory
 //!    syscall (`sol_memset_` for `memset`, ...), which finds the small memory
 //!    libcalls the similarity heuristic misses (best effort);
 //! 2. write the program as `lean/ProveSo/<Name>/Program.lean` (as
 //!    `verify-so --lean` does);
-//! 3. for each copy, classify its body ([`Shape`]): loop-free and without
-//!    internal calls is the supported class today. Its CU bound is computed
-//!    from the CFG ([`Shape::bound`]: the longest path, plus `memOpCost n` per
-//!    syscall on it), and its proof is the canonical proof script of the
-//!    libcall ([`template`]) re-run on the copy at that bound;
+//! 3. for each copy, compare its code and its callees' with the proved codes
+//!    ([`substitutions`]). Every builtin is proved for any program that holds
+//!    its code (`<name>_correct_at`, CONTRIBUTING.md, "Proofs about a
+//!    builtin's own code"), so:
+//!    * a copy of the proved code (its calls reaching the proved callees) is
+//!      proved by that theorem, with `Contains` for the copy and its callees
+//!      and `CallsTo` for its call sites decided on the program
+//!      ([`correct_at_args`]): nothing is re-run;
+//!    * otherwise, the builtin's own proof is re-run on the copy: its proof
+//!      modules are re-elaborated with the copy's code (and any differing
+//!      callee's) in place of `Builtins.Generated.Code.<name>`
+//!      ([`lean_tree::copy_tree`]), without the theorems about the code that
+//!      its `_correct_at` does not use (`lean/ProveSoDeps.lean`), and that
+//!      theorem is applied as above. It holds when the copy runs the same proof: the
+//!      cut points at the same offsets, within the harness's CU bound. It is
+//!      tried only when the copy calls at the proved code's call sites and
+//!      loops where it does ([`rerun_gate`]);
+//!    * failing that, the libcall's template ([`template`], nine libcalls):
+//!      its canonical proof script with the copy's own bound from its CFG
+//!      ([`Shape::bound`]), for loop-free copies and memory copies whose
+//!      inline loops beside the syscall unroll;
 //! 4. build each proof module with Lake, one at a time, and report it proved
 //!    (`#print axioms` showing only the allowed axioms) or failed, with the
 //!    first error (the goal Lean could not close).
-//!
-//! Copies with a loop (`memcmp`, `__udivti3`), with internal calls (the
-//! `opt-level = "z"` floats call outlined helpers), or of the large floats
-//! (`__adddf3`, `__muldf3`, `__divdf3`, whose proofs cut at join nodes with
-//! invariants tied to the harness's registers) are reported as unsupported,
-//! with the reason.
 //!
 //! The generated files are not committed (`lean/ProveSo` is in .gitignore) and
 //! not a default Lake target (lean/lakefile.toml).
@@ -47,6 +54,7 @@ use sbpf_lean_conformance::{elf, generate};
 
 use crate::{
     extract::{self, body},
+    lean_tree,
     verify_so::{self, Status},
 };
 
@@ -145,8 +153,8 @@ impl Shape {
 
     /// How to prove a copy of this shape, in the order to try: the canonical
     /// script as it is on a loop-free body; on a body with loops but no
-    /// syscall in a loop (and a memory libcall, whose inline loops run at most
-    /// twice), the loops unrolled by symbolic execution within `fuel`
+    /// syscall in a loop and a syscall elsewhere (a memory libcall, whose
+    /// inline loops, below the syscall's threshold, run at most twice), the loops unrolled by symbolic execution within `fuel`
     /// instructions per path ([`Strategy::Unroll`]), for one to three more
     /// trips around the longest cycle. Too little fuel cuts a feasible path
     /// (the proof fails), too much unrolls infeasible ones far (it times out),
@@ -160,6 +168,15 @@ impl Shape {
         }
         if !mem || self.syscall_in_cycle {
             return Err("has a loop (needs invariants at its loop headers)".into());
+        }
+        if self.syscall_sites == 0 {
+            // No syscall: the loops do all the work, for every length, so no
+            // fuel covers them (unrolling them only times out).
+            return Err(
+                "its loops copy, set or compare every byte, with no syscall (they \
+                        need invariants at their loop headers)"
+                    .into(),
+            );
         }
         Ok((1..=3)
             .map(|k| Strategy::Unroll {
@@ -325,22 +342,27 @@ fn syscall_libcalls(hash: u32) -> &'static [&'static str] {
 /// A libcall copy to prove: (registry name, slot).
 pub type Copy = (String, u64);
 
-/// The copies of `prog` that are not the proved bodies (module doc, step 1).
+/// The copies of `prog` without the listing (module doc, step 1): the
+/// functions that are a proved body, those `verify-so` reports as a different
+/// copy, and every function whose body calls a memory syscall.
 pub fn copies(p: &verify_so::Proved, prog: &[u8], vaddr: u64, entry: u64) -> Vec<Copy> {
     let r = verify_so::check(p, prog, vaddr, entry);
     let mut out: BTreeSet<Copy> = BTreeSet::new();
-    let mut proved: BTreeSet<Copy> = BTreeSet::new();
+    let mut proved_slots: BTreeSet<u64> = BTreeSet::new();
     for (n, st) in &r.rows {
         match st {
             Status::Different(d, f) => {
                 out.extend(d.iter().map(|(s, _)| (n.clone(), *s)));
-                proved.extend(f.iter().map(|s| (n.clone(), *s)));
+                out.extend(f.iter().map(|s| (n.clone(), *s)));
+                proved_slots.extend(f);
             }
-            Status::Proved(f) => proved.extend(f.iter().map(|s| (n.clone(), *s))),
+            Status::Proved(f) => {
+                out.extend(f.iter().map(|s| (n.clone(), *s)));
+                proved_slots.extend(f);
+            }
             Status::Absent => {}
         }
     }
-    let proved_slots: BTreeSet<u64> = proved.iter().map(|c| c.1).collect();
     for s in verify_so::function_starts(prog, vaddr, entry) {
         if proved_slots.contains(&s) {
             continue;
@@ -354,12 +376,11 @@ pub fn copies(p: &verify_so::Proved, prog: &[u8], vaddr: u64, entry: u64) -> Vec
             }
         }
     }
-    out.into_iter().filter(|c| !proved.contains(c)).collect()
+    out.into_iter().collect()
 }
 
-/// The copies of `prog` that are not the proved bodies, by name (`--asm`):
-/// every function the listing names as a libcall ([`verify_so::check_named`])
-/// that is not the proved body, with the helpers it calls.
+/// The copies of `prog` by name (`--asm`): every function the listing names
+/// as a libcall ([`verify_so::check_named`]), with the helpers it calls.
 pub fn copies_named(
     p: &verify_so::Proved,
     prog: &[u8],
@@ -369,13 +390,123 @@ pub fn copies_named(
     let r = verify_so::check_named(p, prog, l, lay);
     let mut out = Vec::new();
     for (n, st) in r.rows {
-        if let verify_so::Named::Different(cs) = st {
-            for c in cs.into_iter().filter(|c| c.diff.is_some()) {
+        if let verify_so::Named::Different(cs) | verify_so::Named::Proved(cs) = st {
+            for c in cs {
                 out.push(((n.clone(), c.at), c.helpers));
             }
         }
     }
     out
+}
+
+/// The codes a copy's proof must substitute for the proved ones: the copy's
+/// own (`name` at `at`) and, recursively, each callee's, wherever it is not the
+/// proved code ([`extract::code_of`]: the same bytes, a call's `imm` aside), as
+/// (builtin, slot in `prog`); empty for a copy that is the proved code with
+/// the proved callees. With `force`, the copy's own code is substituted even
+/// when it is the proved one (a self-test of the re-run). `Err` when the
+/// copy's calls are not at the proved code's call sites (the proofs state the
+/// call sites).
+pub fn substitutions(
+    p: &verify_so::Proved,
+    prog: &[u8],
+    name: &str,
+    at: u64,
+    force: bool,
+) -> Result<BTreeMap<String, u64>, String> {
+    fn go(
+        p: &verify_so::Proved,
+        prog: &[u8],
+        name: &str,
+        at: u64,
+        force: bool,
+        out: &mut BTreeMap<String, u64>,
+    ) -> Result<(), String> {
+        let e = p
+            .entries
+            .iter()
+            .find(|(n, _)| n == name)
+            .ok_or(format!("{name}: no proved entry"))?
+            .1;
+        let hc = extract::code_of(&p.text, e)?;
+        let pc = extract::code_of(prog, at)?;
+        let sites = |c: &extract::CodeOf| c.calls.iter().map(|x| x.0).collect::<Vec<_>>();
+        if sites(&hc) != sites(&pc) {
+            return Err(format!(
+                "{}'s copy at slot {at} calls at offsets {:?}, the proved code at {:?} (the \
+                 proofs state the call sites)",
+                verify_so::symbol(name),
+                sites(&pc),
+                sites(&hc)
+            ));
+        }
+        if force || hc.bytes != pc.bytes {
+            if out.get(name).is_some_and(|&s| s != at) {
+                return Err(format!(
+                    "two different copies of {} (slots {} and {at}) in one proof",
+                    verify_so::symbol(name),
+                    out[name]
+                ));
+            }
+            out.insert(name.to_string(), at);
+        }
+        for ((_, ht), (_, pt)) in hc.calls.iter().zip(&pc.calls) {
+            let callee = p
+                .entries
+                .iter()
+                .find(|(_, e)| e == ht)
+                .ok_or(format!("{name}: a proved call reaches no builtin"))?
+                .0
+                .clone();
+            go(p, prog, &callee, *pt, false, out)?;
+        }
+        Ok(())
+    }
+    let mut out = BTreeMap::new();
+    go(p, prog, name, at, force, &mut out)?;
+    Ok(out)
+}
+
+/// The back edges of the body at `at`, as offsets from `at`.
+fn loop_offsets(text: &[u8], at: u64) -> BTreeSet<(u64, u64)> {
+    back_edges(text, at)
+        .into_iter()
+        .map(|(u, h)| (u - at, h - at))
+        .collect()
+}
+
+/// Whether the builtin's own proof can be re-run on a copy that substitutes
+/// `subst`: each substituted code must loop where the proved one does (its
+/// proof cuts every loop at fixed offsets; on a loop elsewhere the symbolic
+/// execution would unroll it without end).
+pub fn rerun_gate(
+    p: &verify_so::Proved,
+    prog: &[u8],
+    subst: &BTreeMap<String, u64>,
+) -> Result<(), String> {
+    for (n, &at) in subst {
+        let e = p.entries.iter().find(|(m, _)| m == n).map(|x| x.1);
+        let Some(e) = e else { continue };
+        let (h, c) = (loop_offsets(&p.text, e), loop_offsets(prog, at));
+        if h != c {
+            return Err(format!(
+                "{}'s copy at slot {at} {} where the proved code {} (its proof cuts the proved \
+                 code's loops)",
+                verify_so::symbol(n),
+                if c.is_empty() {
+                    "has no loop".to_string()
+                } else {
+                    format!("loops (back edges at offsets {c:?})")
+                },
+                if h.is_empty() {
+                    "has none".to_string()
+                } else {
+                    format!("loops at {h:?}")
+                }
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// The Lean module name of a copy's proof: `Memset5452`.
@@ -411,7 +542,7 @@ fn template(name: &str) -> Option<(&'static str, &'static str, &'static str)> {
     const MEM_OPEN: &str = "Sbpf Builtins.Mem";
     Some(match name {
         "memset" => (
-            "Builtins.Mem.Memset",
+            "Builtins.Mem.Memset.General",
             MEM_OPEN,
             r#"theorem verified : Verified program entry (memsetSem.withBound bound) :=
   show Verified _ _ { memsetSpec with cuBound := bound } from
@@ -424,7 +555,7 @@ fn template(name: &str) -> Option<(&'static str, &'static str, &'static str)> {
 theorem correct : Correct program entry memsetSem := verified.correct"#,
         ),
         "memmove" => (
-            "Builtins.Mem.Memmove",
+            "Builtins.Mem.Memmove.General",
             MEM_OPEN,
             r#"theorem verified : Verified program entry (memmoveSem.withBound bound) :=
   show Verified _ _ { memmoveSpec with cuBound := bound } from
@@ -437,7 +568,7 @@ theorem correct : Correct program entry memsetSem := verified.correct"#,
 theorem correct : Correct program entry memmoveSem := verified.correct"#,
         ),
         "memcpy" => (
-            "Builtins.Mem.Memcpy",
+            "Builtins.Mem.Memcpy.General",
             MEM_OPEN,
             r#"theorem verified : Verified program entry (memcpySem.withBound bound) :=
   show Verified _ _ { memcpySpec with cuBound := bound } from
@@ -450,7 +581,7 @@ theorem correct : Correct program entry memmoveSem := verified.correct"#,
 theorem correct : Correct program entry memcpySem := verified.correct"#,
         ),
         "floatundidf" => (
-            "Builtins.Float.Floatundidf",
+            "Builtins.Float.Floatundidf.General",
             "Sbpf Builtins.Float Ieee754.Binary64",
             r#"def implSpec : Spec := { floatundidfImplSpec with cuBound := bound }
 
@@ -474,7 +605,7 @@ theorem verified : Verified program entry (floatundidfSem.withBound bound) :=
 theorem correct : Correct program entry floatundidfSem := verified.correct"#,
         ),
         "fixunsdfdi" => (
-            "Builtins.Float.Fixunsdfdi",
+            "Builtins.Float.Fixunsdfdi.General",
             "Sbpf Builtins.Float Ieee754.Binary64",
             r#"def implSpec : Spec := { fixunsdfdiImplSpec with cuBound := bound }
 
@@ -496,20 +627,20 @@ theorem correct : Correct program entry fixunsdfdiSem := verified.correct"#,
         "gedf2" | "gtdf2" => {
             if name == "gedf2" {
                 (
-                    "Builtins.Float.Gedf2",
+                    "Builtins.Float.Gedf2.General",
                     "Sbpf Builtins.Float Ieee754.Binary64",
                     GEDF2,
                 )
             } else {
                 (
-                    "Builtins.Float.Gtdf2",
+                    "Builtins.Float.Gtdf2.General",
                     "Sbpf Builtins.Float Ieee754.Binary64",
                     GTDF2,
                 )
             }
         }
         "negdf2" => (
-            "Builtins.Float.Negdf2",
+            "Builtins.Float.Negdf2.General",
             "Sbpf Builtins.Float",
             r#"theorem verified : Verified program entry (negdf2Sem.withBound bound) :=
   show Verified _ _ { negdf2Spec with cuBound := bound } from
@@ -521,7 +652,7 @@ theorem correct : Correct program entry fixunsdfdiSem := verified.correct"#,
 theorem correct : Correct program entry negdf2Sem := verified.correct"#,
         ),
         "multi3" => (
-            "Builtins.Multi3",
+            "Builtins.Multi3.General",
             "Sbpf Builtins Builtins.Mul64",
             r#"theorem verified : Verified program entry (multi3Sem.withBound bound) :=
   show Verified _ _ { multi3Spec with cuBound := bound } from
@@ -587,10 +718,7 @@ fn is_mem(name: &str) -> bool {
 pub fn plan(name: &str, shape: &Shape) -> Result<Vec<Strategy>, String> {
     let sts = shape.strategies(is_mem(name))?;
     if template(name).is_none() {
-        return Err(format!(
-            "no generated proof for {name} (its harness proof cuts at join nodes with \
-             invariants over the harness's registers)"
-        ));
+        return Err(format!("no template for {}", verify_so::symbol(name)));
     }
     Ok(sts)
 }
@@ -656,10 +784,238 @@ end {ns}.{m}
     ))
 }
 
+/// The facts (Lean theorems) and the arguments that apply `ca` (a builtin's
+/// `_correct_at`) to the program `prog` (Lean name `program`) at slot `at`:
+/// `Contains` for the copy and each callee, `CallsTo` for each call site,
+/// read off the theorem's binders, with each slot taken from the program's
+/// calls. `entry` names `at`.
+pub fn correct_at_args(
+    idx: &lean_tree::Index,
+    ca: &lean_tree::CorrectAt,
+    prog: &[u8],
+    at: u64,
+    program: &str,
+) -> Result<(Vec<String>, Vec<String>), String> {
+    let target = |k: u64| -> Result<u64, String> {
+        let i = slot(prog, at + k);
+        if !is_internal_call(i) || i[0] != 0x85 {
+            return Err(format!("no call at slot {at} + {k}"));
+        }
+        u64::try_from(at as i64 + k as i64 + 1 + imm(i) as i64)
+            .map_err(|_| format!("the call at slot {at} + {k} leaves the text"))
+    };
+    let call_site = |ty: &str| -> Option<(u64, String)> {
+        let r = ty.strip_prefix("CallsTo p (e + ")?;
+        let (k, v) = r.split_once(") ")?;
+        Some((k.trim().parse().ok()?, v.trim().to_string()))
+    };
+    let forall_sites = |ty: &str| -> Option<(String, String)> {
+        let r = ty.strip_prefix("∀ k ∈ ")?;
+        let (s, rest) = r.split_once(", ")?;
+        let v = rest.strip_prefix("CallsTo p (e + k) ")?;
+        Some((s.to_string(), v.trim().to_string()))
+    };
+    let code_of_ty = |ty: &str| -> Option<(String, String)> {
+        let w: Vec<&str> = ty.split_whitespace().collect();
+        match w.as_slice() {
+            ["Contains", "p", v, c] => Some((v.to_string(), c.rsplit("Code.").next()?.to_string())),
+            _ => None,
+        }
+    };
+    // Each slot variable: `e` is the copy; a callee's from a call site.
+    let mut vars: BTreeMap<String, String> = BTreeMap::new();
+    vars.insert("e".into(), "entry".into());
+    let mut sites: BTreeMap<String, (String, Vec<u64>)> = BTreeMap::new();
+    for b in &ca.binders {
+        if let Some((k, v)) = call_site(&b.ty) {
+            vars.insert(v, target(k)?.to_string());
+        } else if let Some((s, v)) = forall_sites(&b.ty) {
+            let full = idx
+                .resolve(&s, &ca.ns)
+                .ok_or(format!("{}: cannot find {s}", ca.theorem))?;
+            let ks = lean_tree::list_items(idx, &full)
+                .filter(|ks| !ks.is_empty())
+                .ok_or(format!("{}: cannot read the list {full}", ca.theorem))?;
+            vars.insert(v.clone(), target(ks[0])?.to_string());
+            sites.insert(s, (full, ks));
+        }
+    }
+    let var = |v: &str| {
+        vars.get(v)
+            .cloned()
+            .ok_or(format!("{}: no slot for `{v}`", ca.theorem))
+    };
+    let mut facts = Vec::new();
+    let mut args = Vec::new();
+    for b in &ca.binders {
+        for n in &b.names {
+            let ty = b.ty.as_str();
+            if ty == "Program" {
+                args.push(program.to_string());
+            } else if ty == "Nat" {
+                args.push(var(n)?);
+            } else if let Some((v, c)) = code_of_ty(ty) {
+                let at_v = var(&v)?;
+                let f = format!("contains_{c}");
+                facts.push(format!(
+                    "/-- The program holds the code of `{c}` at slot {at_v}. -/\ntheorem {f} : \
+                     Contains {program} {at_v} Builtins.Generated.Code.{c} :=\n  contains_of_chunks _ rfl \
+                     (by decide) (by decide +kernel)"
+                ));
+                args.push(f);
+            } else if let Some((k, v)) = call_site(ty) {
+                let f = format!("calls_{k}");
+                facts.push(format!(
+                    "/-- The call at slot `entry + {k}` reaches slot {t}. -/\ntheorem {f} : \
+                     CallsTo {program} (entry + {k}) {t} :=\n  callsTo_of_view _ _ _ (by decide +kernel)",
+                    t = var(&v)?
+                ));
+                args.push(f);
+            } else if let Some((s, v)) = forall_sites(ty) {
+                let (full, ks) = &sites[&s];
+                let f = format!("calls_{}", s.rsplit('.').next().unwrap_or(&s));
+                let pat = vec!["rfl"; ks.len()].join(" | ");
+                facts.push(format!(
+                    "/-- The calls at slots `entry + k`, `k ∈ {s}`, reach slot {t}. -/\ntheorem {f} : \
+                     ∀ k ∈ {full}, CallsTo {program} (entry + k) {t} := by\n  intro k hk\n  \
+                     simp only [{full}, List.mem_cons, List.not_mem_nil, or_false] at hk\n  \
+                     rcases hk with {pat} <;> exact callsTo_of_view _ _ _ (by decide +kernel)",
+                    t = var(&v)?
+                ));
+                args.push(f);
+            } else {
+                return Err(format!("{}: cannot supply `({n} : {ty})`", ca.theorem));
+            }
+        }
+    }
+    Ok((facts, args))
+}
+
+/// The module that proves `Correct program entry <sem>` for a copy from the
+/// builtin's `_correct_at` (`ca`), imported from `general` (its own module,
+/// or the re-run's copy of it).
+#[allow(clippy::too_many_arguments)]
+pub fn correct_module(
+    ns: &str,
+    m: &str,
+    general: &str,
+    ca: &lean_tree::CorrectAt,
+    facts: &[String],
+    args: &[String],
+    at: u64,
+    about: &str,
+    so: &str,
+) -> String {
+    let program = format!("{ns}.program");
+    let view = if facts.iter().any(|f| f.contains("callsTo_of_view")) {
+        format!(
+            "/-- The text read a few bytes at a time, for `callsTo_of_view`. -/\ninstance : \
+             TextView {program}.text := TextView.ofChunks _ _ _\n\n"
+        )
+    } else {
+        String::new()
+    };
+    format!(
+        "import {general}
+import {ns}.Program
+
+/-! Generated by `xtask prove-so` (xtask/src/prove_so.rs) from `{so}`. Do not edit.
+
+{about} -/
+
+namespace {ns}.{m}
+
+open Sbpf
+
+{view}/-- The copy's entry slot. -/
+abbrev entry : Nat := {at}
+
+{facts}
+
+/-- The copy meets `{sem}`, the semantics every build of the libcall must meet:
+`{thm}`. -/
+theorem correct : Correct {program} entry {sem} :=
+  {thm} {args}
+
+end {ns}.{m}
+
+#print axioms {ns}.{m}.correct
+",
+        facts = facts.join("\n\n"),
+        sem = ca.sem,
+        thm = ca.theorem,
+        args = args.join(" "),
+    )
+}
+
+/// `lean/ProveSoDeps.lean` on `ca`: the declarations its theorem uses.
+fn theorem_deps(lean_dir: &Path, ca: &lean_tree::CorrectAt) -> Result<lean_tree::Deps, String> {
+    let (ok, out) = lake(lean_dir, &["build", &ca.module])?;
+    if !ok {
+        return Err(format!(
+            "lake build {} failed (build the proofs first: make lean):\n{}",
+            ca.module,
+            first_error(&out)
+        ));
+    }
+    let out = Command::new("lake")
+        .args([
+            "env",
+            "lean",
+            "--run",
+            "ProveSoDeps.lean",
+            &ca.module,
+            &ca.theorem,
+        ])
+        .current_dir(lean_dir)
+        .output()
+        .map_err(|e| format!("lake: {e}"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "ProveSoDeps.lean {}: {}",
+            ca.theorem,
+            String::from_utf8_lossy(&out.stderr)
+        ));
+    }
+    lean_tree::parse_deps(&String::from_utf8_lossy(&out.stdout))
+}
+
+/// A copy's code, as a `Builtins.Generated.Code.<name>` module of its own.
+fn code_module_src(name: &str, prog: &[u8], at: u64, so: &str) -> Result<String, String> {
+    let c = extract::code_of(prog, at)?;
+    let mut be = c.bytes.clone();
+    be.reverse();
+    let hex: String = be.iter().map(|b| format!("{b:02x}")).collect();
+    let hex = hex.trim_start_matches('0');
+    Ok(format!(
+        "import Builtins.Code
+
+/-! Generated by `xtask prove-so` (xtask/src/prove_so.rs) from `{so}`. Do not edit. In place of
+the harness's `Builtins/Generated/Code/{module}.lean`: the code of the program's copy of
+`{sym}` at slot {at}, so that the builtin's proofs, re-elaborated against it, are about that
+copy. -/
+
+namespace Builtins.Generated.Code
+
+/-- The code of the copy of `{sym}` at slot {at}: {slots} slots. -/
+def {name} : Sbpf.Code where
+  bytes := 0x{hex}
+  len := {slots}
+
+end Builtins.Generated.Code
+",
+        module = extract::code_module(name),
+        sym = verify_so::symbol(name),
+        slots = c.slots,
+        hex = if hex.is_empty() { "0" } else { hex },
+    ))
+}
+
 /// The outcome of one copy.
 #[derive(Debug, PartialEq)]
 pub enum Outcome {
-    Proved,
+    /// By `how` ([`How`]).
+    Proved(How),
     /// The first error Lake printed (the goal it could not close).
     Failed(String),
     /// Axioms outside [`ALLOWED_AXIOMS`].
@@ -667,6 +1023,30 @@ pub enum Outcome {
     Unsupported(String),
     /// Written, Lake not run (`--no-lake`).
     Written,
+}
+
+/// How a copy was proved.
+#[derive(Debug, Clone, PartialEq)]
+pub enum How {
+    /// The proved code (and callees): the builtin's `_correct_at` applied.
+    Same,
+    /// The builtin's own proof re-run on the copy's code (`modules` re-elaborated).
+    Rerun { modules: usize },
+    /// The libcall's template ([`template`]) by this strategy.
+    Template(String),
+}
+
+impl std::fmt::Display for How {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            How::Same => write!(f, "the proved code"),
+            How::Rerun { modules } => write!(
+                f,
+                "its builtin's proof re-run on its code, {modules} modules"
+            ),
+            How::Template(s) => write!(f, "template, {s}"),
+        }
+    }
 }
 
 /// The axioms `#print axioms` lists in `out` (Lean prints
@@ -706,9 +1086,9 @@ pub fn first_error(out: &str) -> String {
         .join("\n")
 }
 
-fn lake_build(lean_dir: &Path, module: &str) -> Result<(bool, String), String> {
+fn lake(lean_dir: &Path, args: &[&str]) -> Result<(bool, String), String> {
     let out = Command::new("lake")
-        .args(["build", module])
+        .args(args)
         .env("LEAN_NUM_THREADS", "3")
         .current_dir(lean_dir)
         .output()
@@ -723,8 +1103,8 @@ fn lake_build(lean_dir: &Path, module: &str) -> Result<(bool, String), String> {
 
 /// Build `module` and judge it: proved when Lake succeeds and `#print axioms`
 /// lists only [`ALLOWED_AXIOMS`].
-fn build_outcome(lean_dir: &Path, module: &str) -> Result<Outcome, String> {
-    let (ok, out) = lake_build(lean_dir, module)?;
+fn build_outcome(lean_dir: &Path, module: &str, how: How) -> Result<Outcome, String> {
+    let (ok, out) = lake(lean_dir, &["build", module])?;
     Ok(match (ok, axioms_in(&out)) {
         (false, _) => Outcome::Failed(first_error(&out)),
         (true, None) => Outcome::Failed("no `#print axioms` output".into()),
@@ -734,7 +1114,7 @@ fn build_outcome(lean_dir: &Path, module: &str) -> Result<Outcome, String> {
                 .filter(|a| !ALLOWED_AXIOMS.contains(&a.as_str()))
                 .collect();
             if bad.is_empty() {
-                Outcome::Proved
+                Outcome::Proved(how)
             } else {
                 Outcome::BadAxioms(bad)
             }
@@ -750,19 +1130,71 @@ pub struct Options {
     pub lake: bool,
     /// The linker's listing: find the copies by name (exact).
     pub asm: Option<PathBuf>,
+    /// Re-run the builtin's proof even on a copy of the proved code (a test of
+    /// the re-run itself).
+    pub rerun_same: bool,
+}
+
+/// The program to prove copies in: its text, where it is placed, and its
+/// `Program.lean`.
+struct Prog {
+    text: Vec<u8>,
+    vaddr: u64,
+    entry: u64,
+    lean: String,
+}
+
+fn program_of_so(bytes: &[u8], so: &Path, header: &str, ns: &str) -> Result<Prog, String> {
+    if bytes.len() < 52 || u32::from_le_bytes(bytes[48..52].try_into().unwrap()) != 3 {
+        return Err(format!(
+            "{}: not an sBPF v3 ELF (e_flags must be 3)",
+            so.display()
+        ));
+    }
+    let elf = elf::parse(bytes)?;
+    let lean = extract::program_lean_in(bytes, &elf.text, elf.vaddr, header, ns);
+    Ok(Prog {
+        text: elf.text,
+        vaddr: elf.vaddr,
+        entry: elf.entry,
+        lean,
+    })
+}
+
+/// A program already written as Lean (`verify-so --lean`, `lean/Builtins/Example/Program.lean`):
+/// its text, `vaddr` and `soSha256`, re-written in namespace `ns`. Its ELF entry is not
+/// recorded, so slot 0 stands for it (best effort finds functions from the calls anyway).
+fn program_of_lean(src: &str, header: &str, ns: &str) -> Result<Prog, String> {
+    let (text, sha) = verify_so::parse_program_lean(src)?;
+    let vaddr = src
+        .split_once("def vaddr : BitVec 64 := 0x")
+        .and_then(|(_, r)| {
+            let h: String = r.chars().take_while(char::is_ascii_hexdigit).collect();
+            u64::from_str_radix(&h, 16).ok()
+        })
+        .ok_or("Program.lean: no `def vaddr : BitVec 64 := 0x...`")?;
+    let lean = extract::program_lean_in(b"", &text, vaddr, header, ns)
+        .replace(&extract::sha256_hex(b""), &sha);
+    Ok(Prog {
+        text,
+        vaddr,
+        entry: 0,
+        lean,
+    })
+}
+
+/// What one copy needs, before Lake runs.
+struct Job<'a> {
+    name: &'a str,
+    at: u64,
+    helpers: &'a [String],
+    m: String,
 }
 
 /// `xtask prove-so`; whether every copy was proved (`Err`: it could not run).
 pub fn main(root: &Path, o: &Options) -> Result<bool, String> {
     let p = verify_so::load_proved(&o.proved)?;
-    let bytes = std::fs::read(&o.so).map_err(|e| format!("{}: {e}", o.so.display()))?;
-    if bytes.len() < 52 || u32::from_le_bytes(bytes[48..52].try_into().unwrap()) != 3 {
-        return Err(format!(
-            "{}: not an sBPF v3 ELF (e_flags must be 3)",
-            o.so.display()
-        ));
-    }
-    let elf = elf::parse(&bytes)?;
+    let input = std::fs::read(&o.so).map_err(|e| format!("{}: {e}", o.so.display()))?;
     let file =
         o.so.file_name()
             .map_or(String::new(), |n| n.to_string_lossy().into_owned());
@@ -777,16 +1209,25 @@ pub fn main(root: &Path, o: &Options) -> Result<bool, String> {
     let header = format!(
         "/-! Generated by `xtask prove-so` (xtask/src/prove_so.rs) from\n`{file}`. Do not edit. -/"
     );
-    let program = extract::program_lean_in(&bytes, &elf.text, elf.vaddr, &header, &ns);
+    let prog = if o.so.extension().is_some_and(|x| x == "lean") {
+        if o.asm.is_some() {
+            return Err("--asm needs the .so, not its Lean text".into());
+        }
+        program_of_lean(&String::from_utf8_lossy(&input), &header, &ns)?
+    } else {
+        program_of_so(&input, &o.so, &header, &ns)?
+    };
+    let text = &prog.text;
     let pf = dir.join("Program.lean");
-    std::fs::write(&pf, program).map_err(|e| format!("{}: {e}", pf.display()))?;
+    std::fs::write(&pf, &prog.lean).map_err(|e| format!("{}: {e}", pf.display()))?;
+    let idx = lean_tree::Index::read(&lean_dir)?;
 
     let mut cs: Vec<(Copy, Vec<String>)> = match &o.asm {
         Some(asm) => {
-            let (l, lay) = verify_so::load_listing(asm, &elf.text, elf.vaddr, elf.entry)?;
-            copies_named(&p, &elf.text, &l, &lay)
+            let (l, lay) = verify_so::load_listing(asm, text, prog.vaddr, prog.entry)?;
+            copies_named(&p, text, &l, &lay)
         }
-        None => copies(&p, &elf.text, elf.vaddr, elf.entry)
+        None => copies(&p, text, prog.vaddr, prog.entry)
             .into_iter()
             .map(|c| (c, Vec::new()))
             .collect(),
@@ -794,10 +1235,22 @@ pub fn main(root: &Path, o: &Options) -> Result<bool, String> {
     if let Some(only) = &o.only {
         cs.retain(|((n, _), _)| only.contains(n));
     }
+    // Callees before their callers (a caller's proof needs its callees').
+    let calls = |at: u64| {
+        extract::code_of(text, at)
+            .map(|c| c.calls.len())
+            .unwrap_or(0)
+    };
+    cs.sort_by_key(|((n, at), _)| (calls(*at), n.clone(), *at));
+    let differ = cs
+        .iter()
+        .filter(|((n, at), _)| !substitutions(&p, text, n, *at, false).is_ok_and(|s| s.is_empty()))
+        .count();
     println!(
-        "{}: {} libcall copies differ from the proved bodies; proofs in {}",
+        "{}: {differ} libcall copies differ from the proved bodies, {} are the proved code; \
+         proofs in {}",
         o.so.display(),
-        cs.len(),
+        cs.len() - differ,
         dir.display()
     );
     match &o.asm {
@@ -808,7 +1261,7 @@ pub fn main(root: &Path, o: &Options) -> Result<bool, String> {
         ),
     }
     if o.lake && !cs.is_empty() {
-        let (ok, out) = lake_build(&lean_dir, &format!("{ns}.Program"))?;
+        let (ok, out) = lake(&lean_dir, &["build", &format!("{ns}.Program")])?;
         if !ok {
             return Err(format!(
                 "lake build {ns}.Program failed:\n{}",
@@ -816,54 +1269,37 @@ pub fn main(root: &Path, o: &Options) -> Result<bool, String> {
             ));
         }
     }
-    let mut results = Vec::new();
+    let mut deps_cache: BTreeMap<String, lean_tree::Deps> = BTreeMap::new();
+    let mut results: Vec<(Copy, Outcome)> = Vec::new();
     for ((n, at), helpers) in &cs {
-        let shape = Shape::of(&elf.text, *at).ok_or("a body leaves the text")?;
-        let mut how = String::new();
-        let outcome = match plan(n, &shape) {
-            Err(_) if shape.calls && !helpers.is_empty() => Outcome::Unsupported(format!(
-                "calls {} (needs a call summary)",
-                helpers.join(", ")
-            )),
-            Err(why) => Outcome::Unsupported(why),
-            Ok(sts) => {
-                let m = module_name(n, *at);
-                let f = dir.join(format!("{m}.lean"));
-                let mut outcome = Outcome::Written;
-                let mut tried = Vec::new();
-                for st in &sts {
-                    let src = proof_module(&ns, n, *at, &shape, st, &file)?;
-                    std::fs::write(&f, src).map_err(|e| format!("{}: {e}", f.display()))?;
-                    how = match st {
-                        Strategy::LoopFree => "loop-free".into(),
-                        Strategy::Unroll { fuel } => format!("unrolled, fuel {fuel}"),
-                    };
-                    if !o.lake {
-                        break;
-                    }
-                    tried.push(how.clone());
-                    outcome = build_outcome(&lean_dir, &format!("{ns}.{m}"))?;
-                    if outcome == Outcome::Proved {
-                        break;
-                    }
-                }
-                if let (Outcome::Failed(e), true) = (&outcome, tried.len() > 1) {
-                    outcome = Outcome::Failed(format!("tried {}; last: {e}", tried.join(", ")));
-                }
-                outcome
-            }
+        let job = Job {
+            name: n,
+            at: *at,
+            helpers,
+            m: module_name(n, *at),
         };
+        let outcome = prove_one(
+            &job,
+            o,
+            &p,
+            text,
+            &idx,
+            &lean_dir,
+            &dir,
+            &ns,
+            &file,
+            &results,
+            &mut deps_cache,
+        )?;
         let sym = verify_so::symbol(n);
         match &outcome {
-            Outcome::Proved => println!(
-                "  {sym:<14} slot {at:<6} PROVED     {ns}.{}.correct ({} slots, {how})",
-                module_name(n, *at),
-                shape.slots,
-            ),
-            Outcome::Written => println!(
-                "  {sym:<14} slot {at:<6} written    {ns}.{}",
-                module_name(n, *at)
-            ),
+            Outcome::Proved(how) => {
+                println!(
+                    "  {sym:<14} slot {at:<6} PROVED     {ns}.{}.correct ({how})",
+                    job.m
+                )
+            }
+            Outcome::Written => println!("  {sym:<14} slot {at:<6} written    {ns}.{}", job.m),
             Outcome::Unsupported(why) => {
                 println!("  {sym:<14} slot {at:<6} unsupported: {why}")
             }
@@ -877,12 +1313,16 @@ pub fn main(root: &Path, o: &Options) -> Result<bool, String> {
                 }
             }
         }
-        results.push(outcome);
+        results.push(((n.clone(), *at), outcome));
     }
-    let count = |f: fn(&Outcome) -> bool| results.iter().filter(|r| f(r)).count();
+    let count = |f: fn(&Outcome) -> bool| results.iter().filter(|r| f(&r.1)).count();
     println!(
-        "{} proved, {} failed, {} unsupported{}",
-        count(|r| matches!(r, Outcome::Proved)),
+        "{} proved ({} the proved code, {} by re-running its proof, {} by a template), {} \
+         failed, {} unsupported{}",
+        count(|r| matches!(r, Outcome::Proved(_))),
+        count(|r| matches!(r, Outcome::Proved(How::Same))),
+        count(|r| matches!(r, Outcome::Proved(How::Rerun { .. }))),
+        count(|r| matches!(r, Outcome::Proved(How::Template(_)))),
         count(|r| matches!(r, Outcome::Failed(_) | Outcome::BadAxioms(_))),
         count(|r| matches!(r, Outcome::Unsupported(_))),
         if o.lake {
@@ -893,7 +1333,190 @@ pub fn main(root: &Path, o: &Options) -> Result<bool, String> {
     );
     Ok(results
         .iter()
-        .all(|r| matches!(r, Outcome::Proved | Outcome::Written)))
+        .all(|r| matches!(r.1, Outcome::Proved(_) | Outcome::Written)))
+}
+
+/// Prove one copy: the proved code by its `_correct_at`; otherwise its
+/// builtin's proof re-run on its code ([`substitutions`], [`rerun_gate`],
+/// [`lean_tree::copy_tree`]), then its template's strategies, if it has one.
+#[allow(clippy::too_many_arguments)]
+fn prove_one(
+    job: &Job,
+    o: &Options,
+    p: &verify_so::Proved,
+    text: &[u8],
+    idx: &lean_tree::Index,
+    lean_dir: &Path,
+    dir: &Path,
+    ns: &str,
+    file: &str,
+    done: &[(Copy, Outcome)],
+    deps_cache: &mut BTreeMap<String, lean_tree::Deps>,
+) -> Result<Outcome, String> {
+    let (n, at, m) = (job.name, job.at, &job.m);
+    let f = dir.join(format!("{m}.lean"));
+    let tree = dir.join(m);
+    if tree.exists() {
+        std::fs::remove_dir_all(&tree).map_err(|e| format!("{}: {e}", tree.display()))?;
+    }
+    let write = |src: &str| std::fs::write(&f, src).map_err(|e| format!("{}: {e}", f.display()));
+    let sym = verify_so::symbol(n);
+    let ca = lean_tree::find_correct_at(idx, n)?;
+    let slots = body(text, at).map_or(0, |b| b.len());
+    let mut why = Vec::new();
+    // What was tried and failed: the re-run, the template's last strategy.
+    let mut fails: Vec<(String, Outcome)> = Vec::new();
+    match substitutions(p, text, n, at, o.rerun_same) {
+        Ok(subst) if subst.is_empty() => {
+            let (facts, args) = correct_at_args(idx, &ca, text, at, &format!("{ns}.program"))?;
+            write(&correct_module(
+                ns,
+                m,
+                &ca.module,
+                &ca,
+                &facts,
+                &args,
+                at,
+                &format!(
+                    "The copy of `{sym}` at slot {at} ({slots} slots) is the proved code, its calls \
+                     reaching the proved callees, so `{}` applies.",
+                    ca.theorem
+                ),
+                file,
+            ))?;
+            if !o.lake {
+                return Ok(Outcome::Written);
+            }
+            return build_outcome(lean_dir, &format!("{ns}.{m}"), How::Same);
+        }
+        Ok(subst) => {
+            let unproved: Vec<String> = subst
+                .iter()
+                .filter(|(c, &s)| (c.as_str(), s) != (n, at))
+                .filter(|(c, &s)| {
+                    done.iter().any(|((dn, ds), r)| {
+                        dn == *c && *ds == s && !matches!(r, Outcome::Proved(_))
+                    })
+                })
+                .map(|(c, s)| format!("{}'s copy at slot {s}", verify_so::symbol(c)))
+                .collect();
+            if !unproved.is_empty() {
+                why.push(format!(
+                    "calls {}, which {} not proved",
+                    unproved.join(", "),
+                    if unproved.len() == 1 { "is" } else { "are" }
+                ));
+            } else if let Err(e) = rerun_gate(p, text, &subst) {
+                why.push(e);
+            } else {
+                // The builtin's own proof, re-elaborated with the copy's code.
+                let mut code = BTreeMap::new();
+                for (c, &s) in &subst {
+                    code.insert(
+                        format!("Builtins.Generated.Code.{}", extract::code_module(c)),
+                        code_module_src(c, text, s, file)?,
+                    );
+                }
+                if !deps_cache.contains_key(n) {
+                    if !o.lake {
+                        write(&format!(
+                            "-- {sym}: the re-run needs the built proofs (run without --no-lake)\n"
+                        ))?;
+                        return Ok(Outcome::Written);
+                    }
+                    deps_cache.insert(n.to_string(), theorem_deps(lean_dir, &ca)?);
+                }
+                let prefix = format!("{ns}.{m}");
+                let copied = lean_tree::copy_tree(idx, &deps_cache[n], &code, &prefix, &tree)?;
+                let general = copied.get(&ca.module).cloned().unwrap_or(ca.module.clone());
+                let (facts, args) = correct_at_args(idx, &ca, text, at, &format!("{ns}.program"))?;
+                let subst_list: Vec<String> = subst
+                    .iter()
+                    .map(|(c, s)| format!("`{}` (slot {s})", verify_so::symbol(c)))
+                    .collect();
+                write(&correct_module(
+                    ns,
+                    m,
+                    &general,
+                    &ca,
+                    &facts,
+                    &args,
+                    at,
+                    &format!(
+                        "The copy of `{sym}` at slot {at} ({slots} slots) is not the proved code. \
+                         Its builtin's proof modules are re-elaborated under `{prefix}` with the \
+                         code of {} in place of the harness's (`Builtins.Generated.Code.*`), each \
+                         module as it is but for its imports and without the theorems about the \
+                         code that `{}` does not use, so `{}` there is about this copy.",
+                        subst_list.join(", "),
+                        ca.theorem,
+                        ca.theorem
+                    ),
+                    file,
+                ))?;
+                if !o.lake {
+                    return Ok(Outcome::Written);
+                }
+                let how = How::Rerun {
+                    modules: copied.len(),
+                };
+                match build_outcome(lean_dir, &format!("{ns}.{m}"), how)? {
+                    Outcome::Proved(h) => return Ok(Outcome::Proved(h)),
+                    other => fails.push(("re-run of its proof".to_string(), other)),
+                }
+            }
+        }
+        Err(e) => why.push(e),
+    }
+    // The template, with the copy's own bound.
+    let shape = Shape::of(text, at).ok_or("a body leaves the text")?;
+    match plan(n, &shape) {
+        Err(e) => {
+            if shape.calls && !job.helpers.is_empty() {
+                why.push(format!("calls {}", job.helpers.join(", ")));
+            } else {
+                why.push(e);
+            }
+        }
+        Ok(sts) => {
+            let mut tried = Vec::new();
+            let mut last = None;
+            for st in &sts {
+                write(&proof_module(ns, n, at, &shape, st, file)?)?;
+                let how = match st {
+                    Strategy::LoopFree => "loop-free".to_string(),
+                    Strategy::Unroll { fuel } => format!("unrolled, fuel {fuel}"),
+                };
+                if !o.lake {
+                    return Ok(Outcome::Written);
+                }
+                tried.push(how.clone());
+                match build_outcome(lean_dir, &format!("{ns}.{m}"), How::Template(how))? {
+                    Outcome::Proved(h) => return Ok(Outcome::Proved(h)),
+                    other => last = Some((format!("template ({})", tried.join(", ")), other)),
+                }
+            }
+            fails.extend(last);
+        }
+    }
+    if fails.is_empty() {
+        return Ok(Outcome::Unsupported(why.join("; ")));
+    }
+    let mut msg = String::new();
+    if !why.is_empty() {
+        msg.push_str(&format!("(not tried otherwise: {})\n", why.join("; ")));
+    }
+    for (what, r) in &fails {
+        match r {
+            Outcome::Failed(e) => {
+                let e: Vec<&str> = e.lines().take(12).collect();
+                msg.push_str(&format!("{what} failed:\n{}\n", e.join("\n")));
+            }
+            Outcome::BadAxioms(a) => msg.push_str(&format!("{what}: axioms {a:?}\n")),
+            _ => {}
+        }
+    }
+    Ok(Outcome::Failed(msg.trim_end().to_string()))
 }
 
 #[cfg(test)]
@@ -971,16 +1594,33 @@ mod tests {
         assert!(s.has_loop && !s.calls);
         // Without the back edge: 0, 1, 2 (3 instructions); the cycle 0, 1 (2).
         assert_eq!((s.longest, s.cycle), (3, 2));
-        // A memory libcall's loop is unrolled for 1..3 more trips; a float's is not.
+        // With no syscall the loop does all the work (upstream's `memcpy`):
+        // unrolling cannot cover every length, so it is not tried.
+        assert!(plan("memcpy", &s).unwrap_err().contains("every byte"));
+        // 0: r1 += 1; 1: if r1 != 5 goto 0; 2: call sol_memset_; 3: exit
+        let t = [
+            ins(0x07, 1, 0, 1),
+            ins(0x55, 1, -2, 5),
+            ins(0x85, 0, 0, generate::SYS_MEMSET as i32),
+            EXIT,
+        ]
+        .concat();
+        let s = Shape::of(&t, 0).unwrap();
+        assert_eq!((s.longest, s.cycle, s.syscall_sites), (4, 2, 1));
+        // A memory libcall's inline loop (beside its syscall) is unrolled for
+        // 1..3 more trips; a float's is not.
         let sts = plan("memset", &s).unwrap();
         assert_eq!(
             sts,
-            [5, 7, 9].map(|fuel| Strategy::Unroll { fuel }).to_vec()
+            [6, 8, 10].map(|fuel| Strategy::Unroll { fuel }).to_vec()
         );
-        assert_eq!(sts[0].annot(), "{ fuel := 5 }");
-        assert_eq!(s.bound(true, &sts[0]), "fun _ => 5");
+        assert_eq!(sts[0].annot(), "{ fuel := 6 }");
+        assert_eq!(
+            s.bound(true, &sts[0]),
+            "fun s => 6 + 1 * memOpCost (s.regs 3).toNat"
+        );
         let m = proof_module("ProveSo.X", "memset", 0, &s, &sts[0], "x.so").unwrap();
-        assert!(m.contains("mem_vcgen (a := { fuel := 5 })"));
+        assert!(m.contains("mem_vcgen (a := { fuel := 6 })"));
         assert!(m.contains("set_option maxHeartbeats 1000000"));
         let e = plan("floatundidf", &s).unwrap_err();
         assert!(e.contains("loop"));
@@ -1013,7 +1653,7 @@ mod tests {
             "prog.so",
         )
         .unwrap();
-        assert!(m.starts_with("import Builtins.Mem.Memset\nimport ProveSo.Heavy.Program\n"));
+        assert!(m.starts_with("import Builtins.Mem.Memset.General\nimport ProveSo.Heavy.Program\n"));
         assert!(m.contains("namespace ProveSo.Heavy.Memset5452\n"));
         assert!(m.contains("abbrev entry : Nat := 5452\n"));
         assert!(
@@ -1024,7 +1664,7 @@ mod tests {
         assert!(m.contains("mem_vcgen (a := {})") && !m.contains("ANNOT"));
         assert!(!m.contains("maxHeartbeats"));
         let e = plan("adddf3", &s).unwrap_err();
-        assert!(e.contains("no generated proof"));
+        assert!(e.contains("no template"));
     }
 
     #[test]
@@ -1116,10 +1756,14 @@ mod tests {
             copies_named(&p, &prog, &l, &lay),
             [(("memset".to_string(), 2), vec![])]
         );
+        assert_eq!(
+            substitutions(&p, &prog, "memset", 2, false).unwrap().len(),
+            1
+        );
         // By likeness (no listing), fill is taken for a memset copy too.
         assert!(copies(&p, &prog, 0x1_0000_0000, 0).contains(&("memset".to_string(), 4)));
-        // The proved body under its name is not a copy to prove, a clone of it
-        // that differs is.
+        // The proved body under its name is a copy (of the proved code), and so
+        // is a clone of it that differs.
         let prog = [
             ins(0x85, 0x10, 0, 1), // 0: call memset
             ins(0x85, 0x10, 0, 2), // 1: call memset.specialized.1
@@ -1134,7 +1778,17 @@ mod tests {
         let lay = crate::listing::layout(&l, &prog, 0x1_0000_0000, 0).unwrap();
         assert_eq!(
             copies_named(&p, &prog, &l, &lay),
-            [(("memset".to_string(), 4), vec![])]
+            [
+                (("memset".to_string(), 2), vec![]),
+                (("memset".to_string(), 4), vec![])
+            ]
+        );
+        assert!(substitutions(&p, &prog, "memset", 2, false)
+            .unwrap()
+            .is_empty());
+        assert_eq!(
+            substitutions(&p, &prog, "memset", 2, true).unwrap(),
+            BTreeMap::from([("memset".to_string(), 2)])
         );
     }
 
@@ -1151,7 +1805,187 @@ mod tests {
             copies(&p, &prog, 0x1_0000_0000, 0),
             [("memset".to_string(), 0)]
         );
-        // The proved body itself is not a copy to prove.
-        assert!(copies(&p, &p.text, 0x1_0000_0000, 0).is_empty());
+        // The proved body itself is a copy, of the proved code.
+        assert_eq!(
+            copies(&p, &p.text, 0x1_0000_0000, 0),
+            [("memset".to_string(), 0)]
+        );
+    }
+    /// The proved `__f` (slot 0) calls `__g` (slot 3, a leaf).
+    fn caller_proved() -> verify_so::Proved {
+        verify_so::Proved {
+            text: [
+                ins(0xb7, 1, 0, 1),    // 0: f: r1 = 1
+                ins(0x85, 0x10, 0, 1), // 1: call g (slot 3)
+                EXIT,                  // 2
+                ins(0xb7, 0, 0, 7),    // 3: g: r0 = 7
+                EXIT,
+            ]
+            .concat(),
+            so_sha256: String::new(),
+            entries: vec![("f".into(), 0), ("g".into(), 3)],
+        }
+    }
+
+    #[test]
+    fn substitutions_follow_the_callees() {
+        let p = caller_proved();
+        // A program with g first, then f (its call reaching g): the proved code.
+        let prog = [
+            ins(0xb7, 0, 0, 7), // 0: g
+            EXIT,
+            ins(0xb7, 1, 0, 1),     // 2: f
+            ins(0x85, 0x10, 0, -4), // 3: call g (slot 0)
+            EXIT,
+        ]
+        .concat();
+        assert!(substitutions(&p, &prog, "f", 2, false).unwrap().is_empty());
+        // g returns 8: f's own code is the proved one, its callee's is not.
+        let mut g8 = prog.clone();
+        g8[4] = 8;
+        assert_eq!(
+            substitutions(&p, &g8, "f", 2, false).unwrap(),
+            BTreeMap::from([("g".to_string(), 0)])
+        );
+        // f calls one slot later: the proof's call site is not there.
+        let moved = [
+            ins(0xb7, 0, 0, 7),
+            EXIT,
+            ins(0xb7, 1, 0, 1),
+            ins(0xb7, 1, 0, 1),
+            ins(0x85, 0x10, 0, -5),
+            EXIT,
+        ]
+        .concat();
+        assert!(substitutions(&p, &moved, "f", 2, false)
+            .unwrap_err()
+            .contains("offsets [2]"));
+    }
+
+    #[test]
+    fn rerun_needs_the_loops_where_the_proof_cuts() {
+        // Proved: g at 3 is loop-free. A copy of g that loops is not re-run.
+        let p = caller_proved();
+        let looping = [ins(0x07, 0, 0, 1), ins(0x55, 0, -2, 5), EXIT].concat();
+        let e = rerun_gate(&p, &looping, &BTreeMap::from([("g".to_string(), 0)])).unwrap_err();
+        assert!(e.contains("loops (back edges at offsets {(1, 0)})") && e.contains("has none"));
+        let flat = [ins(0xb7, 0, 0, 8), EXIT].concat();
+        assert!(rerun_gate(&p, &flat, &BTreeMap::from([("g".to_string(), 0)])).is_ok());
+    }
+
+    fn index(mods: &[(&str, &str)]) -> lean_tree::Index {
+        lean_tree::Index {
+            mods: mods
+                .iter()
+                .map(|(n, src)| {
+                    (
+                        n.to_string(),
+                        lean_tree::Module {
+                            imports: lean_tree::imports(src),
+                            src: src.to_string(),
+                        },
+                    )
+                })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn correct_at_arguments() {
+        let idx = index(&[
+            (
+                "Builtins.F.General",
+                "import X\n\nnamespace Builtins.F\n\ndef fSem : SemSpec := s\n\n\
+                 theorem f_correct_at (p : Program) (e e' : Nat) (h : Contains p e Generated.Code.f)\n    \
+                 (hc : CallsTo p (e + 1) e') (ha : Contains p e' Generated.Code.g) :\n    \
+                 Correct p e fSem :=\n  sorry\n\nend Builtins.F\n",
+            ),
+            (
+                "Builtins.P.General",
+                "namespace Builtins.P\n\ndef pSites : List Nat := [1, 3]\n\ndef pSem : SemSpec := s\n\n\
+                 theorem p_correct_at (p : Program) (e em : Nat) (h : Contains p e Generated.Code.p)\n    \
+                 (hm : Contains p em Generated.Code.g) (hcm : ∀ k ∈ pSites, CallsTo p (e + k) em) :\n    \
+                 Correct p e pSem :=\n  sorry\n\nend Builtins.P\n",
+            ),
+        ]);
+        let ca = lean_tree::find_correct_at(&idx, "f").unwrap();
+        assert_eq!(ca.module, "Builtins.F.General");
+        assert_eq!(ca.theorem, "Builtins.F.f_correct_at");
+        assert_eq!(ca.sem, "Builtins.F.fSem");
+        // The program: f at 2 (its call at 2 + 1 reaching slot 0).
+        let prog = [
+            ins(0xb7, 0, 0, 7),
+            EXIT,
+            ins(0xb7, 1, 0, 1),
+            ins(0x85, 0x10, 0, -4),
+            EXIT,
+        ]
+        .concat();
+        let (facts, args) = correct_at_args(&idx, &ca, &prog, 2, "Q.program").unwrap();
+        assert_eq!(
+            args,
+            [
+                "Q.program",
+                "entry",
+                "0",
+                "contains_f",
+                "calls_1",
+                "contains_g"
+            ]
+        );
+        assert!(facts[0]
+            .contains("theorem contains_f : Contains Q.program entry Builtins.Generated.Code.f"));
+        assert!(facts[1].contains("theorem calls_1 : CallsTo Q.program (entry + 1) 0"));
+        assert!(facts[2]
+            .contains("theorem contains_g : Contains Q.program 0 Builtins.Generated.Code.g"));
+        let m = correct_module(
+            "Q",
+            "F2",
+            "Builtins.F.General",
+            &ca,
+            &facts,
+            &args,
+            2,
+            "About.",
+            "q.so",
+        );
+        assert!(m.starts_with("import Builtins.F.General\nimport Q.Program\n"));
+        assert!(m.contains("instance : TextView Q.program.text"));
+        assert!(m.contains(
+            "theorem correct : Correct Q.program entry Builtins.F.fSem :=\n  \
+             Builtins.F.f_correct_at Q.program entry 0 contains_f calls_1 contains_g\n"
+        ));
+        assert!(m.ends_with("#print axioms Q.F2.correct\n"));
+        // A list of call sites: the slot from its first, each one decided.
+        let ca = lean_tree::find_correct_at(&idx, "p").unwrap();
+        let prog = [
+            ins(0xb7, 0, 0, 7),     // 0: g
+            EXIT,                   // 1
+            ins(0xb7, 1, 0, 1),     // 2: p
+            ins(0x85, 0x10, 0, -4), // 3: call g (p + 1)
+            ins(0xb7, 1, 0, 1),     // 4
+            ins(0x85, 0x10, 0, -6), // 5: call g (p + 3)
+            EXIT,
+        ]
+        .concat();
+        let (facts, args) = correct_at_args(&idx, &ca, &prog, 2, "Q.program").unwrap();
+        assert_eq!(
+            args,
+            [
+                "Q.program",
+                "entry",
+                "0",
+                "contains_p",
+                "contains_g",
+                "calls_pSites"
+            ]
+        );
+        assert!(facts[2].contains("∀ k ∈ Builtins.P.pSites, CallsTo Q.program (entry + k) 0"));
+        assert!(facts[2].contains("rcases hk with rfl | rfl <;>"));
+        // No call where the theorem says: no argument.
+        let flat = [ins(0xb7, 0, 0, 7), EXIT, ins(0xb7, 1, 0, 1), EXIT].concat();
+        assert!(correct_at_args(&idx, &ca, &flat, 2, "Q.program")
+            .unwrap_err()
+            .contains("no call"));
     }
 }

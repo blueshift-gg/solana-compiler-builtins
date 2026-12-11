@@ -24,9 +24,10 @@ rounded `mul` and the final `div` for `b < 0`, bit for bit; any NaN where it is 
 `powi` has no IEEE meaning of its own (LLVM leaves the order of the multiplications open,
 Rust's documentation calls its precision unspecified); the spec pins this sequence.
 
-The function calls `__muldf3` for every product and `__divdf3` for `1 / r`, and keeps `a`,
-`r` and `n = |b|` in the callee-saved registers, with one copy of the loops per sign of `b`
-(`src/float/powidf2.rs`). Its `pre` gives what the nested calls need (`Sbpf/Triple.lean`,
+The function calls `__muldf3` for every product and `__divdf3` for `1 / r`, and keeps `r`,
+`n = |b|` and the mask `m = 2^k` of the bit it takes in the callee-saved registers (`n` is
+never shifted) and the power `a` in `r0` between the calls (in a callee-saved register across
+the product), with one copy of the loops per sign of `b` (`src/float/powidf2.rs`). Its `pre` gives what the nested calls need (`Sbpf/Triple.lean`,
 "Composition"): one more frame below the depth limit, and an `r10` that does not wrap
 when the frame is pushed. It writes no memory.
 
@@ -46,7 +47,7 @@ Proof, in two layers:
 
 Every theorem here is about any program `p` that holds `__powidf2`'s code at a slot `e`,
 `__muldf3`'s at `em` and `__divdf3`'s at `ed`, with the calls at `e + k` (`k ∈
-powidf2MulSites`) reaching `em` and the one at `e + 75` reaching `ed` (`CallsTo`): the local
+powidf2MulSites`) reaching `em` and the one at `e + 76` reaching `ed` (`CallsTo`): the local
 program's run moves there by `Satisfies.reloc` (`powidf2_link`). `Builtins/Float/Powidf2.lean`
 states them for the harness at its entry.
 
@@ -55,8 +56,8 @@ cost of each input: the bytecode's own instructions (a function of the bits of `
 each call at its callee's exact cost on its operands (`Muldf3.muldf3CostOf`,
 `Divdf3.divdf3CostOf`, themselves exact: `muldf3_cu_exact`, `divdf3_cu_exact`). Every run
 uses exactly the bound (`powidf2_cu_exact`), so it is reached on every input; one CU less fails
-on `a = 0x1`, `b = 2` (226 CUs; the squaring of the least subnormal is `__muldf3`'s costliest
-path), run in the kernel (`powidf2_not_cu_at`, `Builtins/Float/Powidf2/Worst.lean`).
+on `a = 0x1`, `b = 1` (18 CUs: the entry and parity test, 15; the return of `a`, 3; no call),
+run in the kernel (`powidf2_not_cu_at`, `Builtins/Float/Powidf2/Worst.lean`).
 
 No vacuity (semantic, `Sbpf/NoVacuity.lean`): `powidf2_not_wrong_post_at` refutes the post
 with the result plus one (on `powi(1.5, 0) = 1.0`).
@@ -82,7 +83,7 @@ entry's `cuBound ≤ cu` its `pre`. -/
 theorem powidf2_verified_at (p : Program) (e em ed : Nat)
     (h : Contains p e Generated.Code.powidf2) (hm : Contains p em Generated.Code.muldf3)
     (hd : Contains p ed Generated.Code.divdf3)
-    (hcm : ∀ k ∈ powidf2MulSites, CallsTo p (e + k) em) (hcd : CallsTo p (e + 75) ed) :
+    (hcm : ∀ k ∈ powidf2MulSites, CallsTo p (e + k) em) (hcd : CallsTo p (e + 76) ed) :
     Verified p e (powidf2Sem.withBound powidf2Spec.cuBound) :=
   show Verified p e powidf2Spec from {
   sat := fun s hp hpc hfr hc => by
@@ -99,7 +100,7 @@ bound). -/
 theorem powidf2_correct_at (p : Program) (e em ed : Nat)
     (h : Contains p e Generated.Code.powidf2) (hm : Contains p em Generated.Code.muldf3)
     (hd : Contains p ed Generated.Code.divdf3)
-    (hcm : ∀ k ∈ powidf2MulSites, CallsTo p (e + k) em) (hcd : CallsTo p (e + 75) ed) :
+    (hcm : ∀ k ∈ powidf2MulSites, CallsTo p (e + k) em) (hcd : CallsTo p (e + 76) ed) :
     Correct p e powidf2Sem :=
   (powidf2_verified_at p e em ed h hm hd hcm hcd).correct
 
@@ -117,7 +118,7 @@ def powidf2PostPlusOne (s s' : State) : Prop :=
 theorem powidf2_not_wrong_post_at (p : Program) (e em ed : Nat)
     (h : Contains p e Generated.Code.powidf2) (hm : Contains p em Generated.Code.muldf3)
     (hd : Contains p ed Generated.Code.divdf3)
-    (hcm : ∀ k ∈ powidf2MulSites, CallsTo p (e + k) em) (hcd : CallsTo p (e + 75) ed) :
+    (hcm : ∀ k ∈ powidf2MulSites, CallsTo p (e + k) em) (hcd : CallsTo p (e + 76) ed) :
     ¬ Correct p e { powidf2Sem with post := powidf2PostPlusOne } :=
   have hp : powidf2Spec.pre (powidf2WitnessAt e) :=
     ⟨by decide_pc, by decide_pc, (callEntry_frameOk (argState_callEntry p _ _ _ _ _ _))⟩
@@ -134,29 +135,27 @@ theorem powidf2_not_wrong_post_at (p : Program) (e em ed : Nat)
       rw [h'] at h1
       revert h1; decide
 
-/-- The bound at `a = 0x1`, `b = 2`: 226 (the entry 18, the trailing-zero round's own 9, the
-squaring of the least subnormal at `__muldf3`'s costliest 195, the exit 4). -/
-theorem powidf2Cost_two (e : Nat) : powidf2Spec.cuBound (Powidf2.Worst.witnessAt e 0) = 226 := by
-  show Powidf2.powidf2CostOf 0x0000000000000001#64 ((2#64 : BitVec 64).setWidth 32) = 226
-  rw [Powidf2.powidf2CostOf_pos_even _ 2#64 (by decide) (by decide) (by decide),
-    Powidf2.powidf2TrailCostOf_even (by decide) (by decide),
-    Powidf2.powidf2TrailCostOf_odd (by decide) (by decide), Powidf2.powidf2RestCostOf_lt (by decide)]
-  have : Muldf3.muldf3CostOf 1#64 1#64 = 195 := by decide +kernel
-  rw [this]; rfl
+/-- The bound at `a = 0x1`, `b = 1`: 18 (the entry and parity test, 15; the return of `a`,
+3). -/
+theorem powidf2Cost_one (e : Nat) : powidf2Spec.cuBound (Powidf2.Worst.witnessAt e 0) = 18 := by
+  show Powidf2.powidf2CostOf 0x0000000000000001#64 ((1#64 : BitVec 64).setWidth 32) = 18
+  rw [Powidf2.powidf2CostOf_pos_odd _ 1#64 (by decide) (by decide) (by decide),
+    Powidf2.powidf2RestCostOf_lt (by decide)]
+  rfl
 
-/-- The bound is reached: one CU less fails on `a = 0x1`, `b = 2`, which runs out of 225 CUs
+/-- The bound is reached: one CU less fails on `a = 0x1`, `b = 1`, which runs out of 17 CUs
 (`Powidf2.Worst.faults_at`, run in the kernel, `Builtins/Float/Powidf2/Worst.lean`). (Every
 input uses exactly its bound, `Powidf2.powidf2_cu_exact_at`.) -/
 theorem powidf2_not_cu_at (p : Program) (e em ed : Nat)
     (h : Contains p e Generated.Code.powidf2) (hm : Contains p em Generated.Code.muldf3)
     (hd : Contains p ed Generated.Code.divdf3)
-    (hcm : ∀ k ∈ powidf2MulSites, CallsTo p (e + k) em) (hcd : CallsTo p (e + 75) ed) :
+    (hcm : ∀ k ∈ powidf2MulSites, CallsTo p (e + k) em) (hcd : CallsTo p (e + 76) ed) :
     ¬ Satisfies p e { powidf2Spec with cuBound := fun s => powidf2Spec.cuBound s - 1 } :=
-  Satisfies.refute_fault (Powidf2.Worst.witnessAt e 225)
+  Satisfies.refute_fault (Powidf2.Worst.witnessAt e 17)
     ⟨by decide_pc, by decide_pc, (callEntry_frameOk (argState_callEntry p _ _ _ _ _ _))⟩ rfl
     (argState_frames _ _ _ _ _ _)
-    (by show powidf2Spec.cuBound (Powidf2.Worst.witnessAt e 0) - 1 ≤ 225
-        rw [powidf2Cost_two]; decide)
+    (by show powidf2Spec.cuBound (Powidf2.Worst.witnessAt e 0) - 1 ≤ 17
+        rw [powidf2Cost_one]; decide)
     (Powidf2.Worst.faults_at p e em ed h hm hd hcm hcd)
 
 end Builtins.Float
