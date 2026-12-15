@@ -1,11 +1,13 @@
-name = "sbpf-lean"
+name = "compiler-builtins-proofs"
 version = "0.1.0"
-defaultTargets = ["Sbpf", "Builtins", "Ieee754", "sbpf-run", "sbpf-check"]
+defaultTargets = ["Builtins", "Ieee754", "sbpf-check", "proof-aid"]
 
-[[lean_lib]]
-name = "Sbpf"
-# Build the tests (Sbpf.Test.*) too, not only what Sbpf.lean imports.
-globs = ["Sbpf", "Sbpf.+"]
+# The sBPF v3 model, the proof framework (Sbpf) and sbpf-run, pinned to a commit
+# of https://github.com/blueshift-gg/sbpf-lean (bump `rev`, then `lake update sbpf-lean`).
+[[require]]
+name = "sbpf-lean"
+git = "https://github.com/blueshift-gg/sbpf-lean"
+rev = "00e530b64ed3241e74e4bc09cbe8b78638802ad6"
 
 [[lean_lib]]
 name = "Builtins"
@@ -16,10 +18,6 @@ globs = ["Builtins", "Builtins.+"]
 name = "Ieee754"
 # The binary64 reference model the float builtin specs use.
 globs = ["Ieee754.+"]
-
-[[lean_exe]]
-name = "sbpf-run"
-root = "SbpfRun"
 
 [[lean_exe]]
 name = "sbpf-check"
@@ -36,3 +34,19 @@ root = "SpecCheck"
 [[lean_exe]]
 name = "cu-bound"
 root = "CuBound"
+
+[[lean_exe]]
+name = "proof-aid"
+root = "ProofAid"
+
+[[lean_exe]]
+name = "spec-print"
+root = "SpecPrint"
+# Loads the CuBound environment at run time (lean/specs.txt; see SpecPrint.lean).
+supportInterpreter = true
+
+[[lean_lib]]
+name = "ProveSo"
+# Proofs of another program's libcall copies, written by `xtask prove-so`
+# (lean/ProveSo/<Ns>/, not committed); not a default target.
+globs = ["ProveSo.+"]

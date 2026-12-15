@@ -1,0 +1,12 @@
+dirty_hi 21
+dirty_hi_nan 20
+inf 21
+max 21
+max_nan 20
+nan 20
+nan_both 19
+nan_right 20
+neg_nan 20
+ordered 21
+snan 20
+zeros 21

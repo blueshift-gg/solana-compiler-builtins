@@ -1,0 +1,10 @@
+inf 23
+max 23
+max_nan 22
+nan 22
+nan_both 21
+nan_right 22
+neg_nan 22
+ordered 23
+snan 22
+zeros 23

@@ -19,6 +19,7 @@ pub const INLINE_MEMMOVE_BACKWARD_THRESHOLD: usize = 1;
 
 #[cfg(target_arch = "bpf")]
 #[cfg_attr(feature = "weak-linkage", linkage = "weak_odr")]
+#[inline(never)]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn memmove(dst: *mut c_void, src: *const c_void, n: usize) -> *mut c_void {
     let dst_u8 = dst.cast::<u8>();

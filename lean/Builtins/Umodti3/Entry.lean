@@ -17,9 +17,21 @@ set_option maxHeartbeats 1000000
 set_option Elab.async false
 
 -- entry
-theorem vc_entry : EntryVC Builtins.Generated.program e₀ spec (ann e₀) := by
+theorem vc_entry : EntryVC Builtins.Generated.Code.umodti3.prog e₀ spec (ann e₀) := by
   vc_goal [spec, ann]
   div_cut_entry
+  all_goals cu_only (try (simp only [cuv_eq, LCost, RCost] at ⊢; clear_all; omega))
+  all_goals cu_only (
+    simp only [cuv_eq]
+    have := dm_le s0
+    have := T37_le s0
+    by_cases hc : Close s0
+    · have := b37_close_le hc; omega
+    · have := b37_nclose_le hc
+      first
+        | omega
+        | (rw [dm_lo (by assumption)] at *; omega)
+        | (exfalso; exact hc (BitVec.not_lt.mpr (by assumption))))
   all_goals (
     have hN := Nv_eq s0
     have hD := Dv_eq s0
@@ -48,19 +60,61 @@ theorem vc_entry : EntryVC Builtins.Generated.program e₀ spec (ann e₀) := by
            | (rw [hN, hD] <;> (bv_nat; simp_all))))
 
 -- cut point e + 37
-theorem vc_37 : CutVC Builtins.Generated.program e₀ spec (ann e₀) (e₀ + 37) := by
+theorem vc_37 : CutVC Builtins.Generated.Code.umodti3.prog e₀ spec (ann e₀) (e₀ + 37) := by
   vc_goal [spec, ann]
   div_cut
+  all_goals cu_only (try (simp only [cuv_eq, LCost, RCost] at ⊢; clear_all; omega))
+  all_goals cu_only (
+    simp only [cuv_eq]
+    have hcz : cz s0 = min 1 ((s0.regs 4).toNat / 2 ^ 30) := rfl
+    rcases b37_b67 s0 with ⟨hh, -, he⟩ | ⟨hh, he⟩ | he <;>
+      first
+        | omega
+        | (rw [h67_shl32 hh]; omega)
+        | (exfalso
+           have h1 := BitVec.le_def.mp ‹4294967296#64 ≤ s0.regs 4›
+           simp only [Hi, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod] at hh h1
+           omega))
 
 -- cut point e + 67
-theorem vc_67 : CutVC Builtins.Generated.program e₀ spec (ann e₀) (e₀ + 67) := by
+theorem vc_67 : CutVC Builtins.Generated.Code.umodti3.prog e₀ spec (ann e₀) (e₀ + 67) := by
   vc_goal [spec, ann]
   div_cut
+  all_goals cu_only (try (simp only [cuv_eq, LCost, RCost] at ⊢; clear_all; omega))
+  all_goals cu_only (
+    have := b67_b93 s0
+    have := h67_eq (s.regs 7)
+    simp only [cuv_eq]
+    first
+      | omega
+      | (have := BitVec.le_def.mp ‹4611686018427387904#64 ≤ s.regs 7›
+         simp only [BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod] at this
+         first
+           | omega
+           | (have := (slt_m1_false _).mp ‹_›; simp only [Nat.reducePow] at this; omega)))
 
 -- cut point e + 93
-theorem vc_93 : CutVC Builtins.Generated.program e₀ spec (ann e₀) (e₀ + 93) := by
+theorem vc_93 : CutVC Builtins.Generated.Code.umodti3.prog e₀ spec (ann e₀) (e₀ + 93) := by
   vc_goal [spec, ann]
   div_cut
+  all_goals cu_only (try (simp only [cuv_eq, LCost, RCost] at ⊢; clear_all; omega))
+  all_goals cu_only (
+    have hN := ‹Norm (s0.regs 4) (s.regs 5).toNat›
+    obtain ⟨hc64, -, -⟩ := id hN
+    have h1 := B93_lo s0
+    simp only [cuv_eq]
+    first
+      | omega
+      | (have hc : 33 ≤ (s.regs 5).toNat := by bv_nat; omega
+         have hHi := (norm_hi hN).mp hc
+         first
+           | (have := B93_hi hHi; omega)
+           | (have hnc := q64_not_close hN (by omega) (hz := by assumption)
+               (by simp only [Nat.shiftLeft_eq, Nat.shiftRight_eq_div_pow]; bv_nat; omega)
+              have hq := q64_of_branch hN (by omega) (hz := by assumption)
+               (by simp only [Nat.shiftLeft_eq, Nat.shiftRight_eq_div_pow]; bv_nat; omega)
+              have := B93_q64 hHi hnc hq
+              omega)))
   all_goals (
     have hN := ‹Norm (s0.regs 4) (s.regs 5).toNat›
     obtain ⟨hc64, hc1, hc2⟩ := id hN
@@ -72,21 +126,24 @@ theorem vc_93 : CutVC Builtins.Generated.program e₀ spec (ann e₀) (e₀ + 93
           (by simp only [Nat.shiftLeft_eq, Nat.shiftRight_eq_div_pow]; bv_nat; omega))
 
 -- cut point e + 105
-theorem vc_105 : CutVC Builtins.Generated.program e₀ spec (ann e₀) (e₀ + 105) := by
+theorem vc_105 : CutVC Builtins.Generated.Code.umodti3.prog e₀ spec (ann e₀) (e₀ + 105) := by
   vc_goal [spec, ann]
   div_cut
+  all_goals cu_only (try (simp only [cuv_eq, LCost, RCost] at ⊢; clear_all; omega))
   all_goals try (apply ‹Q33C _ _›; with_reducible assumption)
 
 -- cut point e + 134
-theorem vc_134 : CutVC Builtins.Generated.program e₀ spec (ann e₀) (e₀ + 134) := by
+theorem vc_134 : CutVC Builtins.Generated.Code.umodti3.prog e₀ spec (ann e₀) (e₀ + 134) := by
   vc_goal [spec, ann]
   div_cut
+  all_goals cu_only (try (simp only [cuv_eq, LCost, RCost] at ⊢; clear_all; omega))
   all_goals try (apply ‹Q33C _ _›; with_reducible assumption)
 
 -- cut point e + 158
-theorem vc_158 : CutVC Builtins.Generated.program e₀ spec (ann e₀) (e₀ + 158) := by
+theorem vc_158 : CutVC Builtins.Generated.Code.umodti3.prog e₀ spec (ann e₀) (e₀ + 158) := by
   vc_goal [spec, ann]
   div_cut
+  all_goals cu_only (try (simp only [cuv_eq, LCost, RCost] at ⊢; clear_all; omega))
   all_goals (
     obtain ⟨hk64, hn1, hn2⟩ := ‹Norm (s0.regs 2) (s.regs 5).toNat›
     have hQ := ‹Q33C (s0.regs 2) (s0.regs 4)› _ hn1

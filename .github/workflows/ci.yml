@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v6
       - name: Get nightly toolchain version
         id: nightly
-        run: echo "version=$(make nightly-version)" >> $GITHUB_OUTPUT
+        run: echo "version=$(make nightly-version)" >> "$GITHUB_OUTPUT"
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ steps.nightly.outputs.version }}
@@ -41,7 +41,7 @@ jobs:
             ${{ runner.os }}-cargo-clippy-
       - name: Get nightly toolchain version
         id: nightly
-        run: echo "version=$(make nightly-version)" >> $GITHUB_OUTPUT
+        run: echo "version=$(make nightly-version)" >> "$GITHUB_OUTPUT"
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ steps.nightly.outputs.version }}
@@ -65,17 +65,14 @@ jobs:
             ${{ runner.os }}-cargo-tests-upstream
       - name: Get nightly toolchain version
         id: nightly
-        run: echo "version=$(make nightly-version)" >> $GITHUB_OUTPUT
+        run: echo "version=$(make nightly-version)" >> "$GITHUB_OUTPUT"
       - name: Install Rust
         uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ steps.nightly.outputs.version }}
           components: rust-src
-      - name: Install sbpf linker (build from source)
-        uses: taiki-e/install-action@v2
-        with:
-          tool: sbpf-linker@0.2.8
-          fallback: cargo-install
+      - name: Install sbpf linker
+        uses: ./.github/actions/sbpf-linker
       # Scenarios and CU baselines in debug, then the differential fuzzer in
       # release with FUZZ_ITERS per builtin (see the Makefile).
       - name: Run tests
@@ -86,31 +83,102 @@ jobs:
       - name: Build with weak linkage
         run: make program-test-weak
 
+  # The Lean build is split into pieces with a cache each (scripts/lean-ci.py): six
+  # shards (each the import closure of a group of builtins' proofs, built in
+  # parallel), then the `Lean proofs` job, which puts them together and runs
+  # `make lean` (the executables' roots and the links left to build) and the checks
+  # that need everything. ieee-check and spec-check need little, so they build their
+  # own executables and run alongside. A piece whose sources are unchanged is a cache
+  # hit and builds nothing; a changed one restores its previous entry and Lake
+  # rebuilds what changed. Cache keys hash the piece's own sources (with the
+  # toolchain and the Lake config), so an entry is reused by any branch that can see it.
+  lean_shard:
+    name: Lean proofs (shard ${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    strategy:
+      # Let the other shards finish and save their caches.
+      fail-fast: false
+      matrix:
+        # SHARDS in scripts/lean-ci.py; the Lean proofs job checks the count.
+        shard: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install elan
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/v4.5.0/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - id: cache
+        uses: ./.github/actions/lean-cache-restore
+        with:
+          piece: shard${{ matrix.shard }}
+          download-on-hit: false
+      # --wfail as in `make lean`: the Lean proofs job replays these modules.
+      - name: Build the shard (its modules and their C objects)
+        if: steps.cache.outputs.hit != 'true'
+        env:
+          PIECE: shard${{ matrix.shard }}
+        run: |
+          list=$(python3 scripts/lean-ci.py targets "$PIECE")
+          read -ra targets <<< "$list"
+          cd lean && lake build --wfail "${targets[@]}"
+      - uses: ./.github/actions/lean-cache-save
+        with:
+          piece: shard${{ matrix.shard }}
+          key: ${{ steps.cache.outputs.key }}
+          hit: ${{ steps.cache.outputs.hit }}
+
   lean:
     name: Lean proofs
+    needs: lean_shard
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
       - name: Install elan
         run: |
           curl -sSfL https://raw.githubusercontent.com/leanprover/elan/v4.5.0/elan-init.sh | sh -s -- -y --default-toolchain none
-          echo "$HOME/.elan/bin" >> $GITHUB_PATH
-      - uses: actions/cache@v5
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Shard count matches the shard jobs
+        run: test "$(python3 scripts/lean-ci.py shards)" = 6
+      - id: cache
+        uses: ./.github/actions/lean-cache-restore
         with:
-          path: |
-            ~/.elan/toolchains
-            lean/.lake
-          # Separate from the difftest job's key: that job builds only the model
-          # executables, and a shared key would let its smaller .lake win the save.
-          key: ${{ runner.os }}-lean-proofs-${{ hashFiles('lean/lean-toolchain', 'lean/lakefile.toml', 'lean/**/*.lean') }}
-          restore-keys: |
-            ${{ runner.os }}-lean-proofs-
+          piece: final
+      # The shards' outputs on top (a missing one is rebuilt by `make lean`).
+      - uses: ./.github/actions/lean-cache-restore
+        with:
+          piece: shard1
+      - uses: ./.github/actions/lean-cache-restore
+        with:
+          piece: shard2
+      - uses: ./.github/actions/lean-cache-restore
+        with:
+          piece: shard3
+      - uses: ./.github/actions/lean-cache-restore
+        with:
+          piece: shard4
+      - uses: ./.github/actions/lean-cache-restore
+        with:
+          piece: shard5
+      - uses: ./.github/actions/lean-cache-restore
+        with:
+          piece: shard6
       - name: Build and check proofs
+        # master is always fully proved: no pending spec on master or in a PR into
+        # it. Other branches (and PRs stacked on them) may carry pending specs.
+        env:
+          LEAN_REQUIRE_PROVED: ${{ github.ref == 'refs/heads/master' || github.base_ref == 'master' }}
         run: make lean
-      - name: IEEE-754 model vs host Float
-        run: cd lean && lake exe ieee-check
-      - name: Float builtin bytecode vs specs (CU bounds, posts)
-        run: cd lean && lake exe spec-check
+      - uses: ./.github/actions/lean-cache-save
+        with:
+          piece: final
+          key: ${{ steps.cache.outputs.key }}
+          hit: ${{ steps.cache.outputs.hit }}
+      # The committed lean/specs.txt must be what these specs give (the CU gate's
+      # spec-diff compares it with the base).
+      - name: Spec fingerprints are fresh
+        run: |
+          make specs
+          git diff --exit-code -- lean/specs.txt
       # xtask (stable Rust) supplies the scenario inputs; the proofs are built above.
       - name: Install stable Rust (xtask)
         uses: dtolnay/rust-toolchain@stable
@@ -131,6 +199,60 @@ jobs:
             ${{ runner.os }}-cargo-xtask-${{ steps.rustc.outputs.version }}-
       - name: Spec CU bounds vs measured CU
         run: make cu-bounds
+      - name: Every exported libcall proved against its bytecode
+        env:
+          LEAN_REQUIRE_PROVED: ${{ github.ref == 'refs/heads/master' || github.base_ref == 'master' }}
+        run: make libcall-check
+
+  lean_ieee:
+    name: IEEE-754 model vs host Float
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install elan
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/v4.5.0/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - id: cache
+        uses: ./.github/actions/lean-cache-restore
+        with:
+          piece: ieee
+      - name: Build ieee-check
+        run: cd lean && lake build --wfail ieee-check
+      - uses: ./.github/actions/lean-cache-save
+        with:
+          piece: ieee
+          key: ${{ steps.cache.outputs.key }}
+          hit: ${{ steps.cache.outputs.hit }}
+      - name: IEEE-754 model vs host Float
+        run: cd lean && lake exe ieee-check
+
+  lean_spec:
+    name: Builtin bytecode vs specs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install elan
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/v4.5.0/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - id: cache
+        uses: ./.github/actions/lean-cache-restore
+        with:
+          piece: spec
+      - name: Build spec-check
+        run: cd lean && lake build --wfail spec-check
+      - uses: ./.github/actions/lean-cache-save
+        with:
+          piece: spec
+          key: ${{ steps.cache.outputs.key }}
+          hit: ${{ steps.cache.outputs.hit }}
+      - name: Builtin bytecode vs specs (pre, post, footprint, CU bounds)
+        run: cd lean && lake exe spec-check
+      # Another program's copy of memcmp/bcmp (lean/Builtins/Example) against the same
+      # semantics (its proof is built by the Lean proofs job's `make lean`).
+      - name: Second build's memcmp/bcmp vs the same specs (pre, post, footprint)
+        run: cd lean && lake exe spec-check --only memcmp,bcmp --program example:123
 
   difftest:
     name: Lean model vs solana-sbpf (interpreter + JIT), generated bytecode
@@ -139,7 +261,7 @@ jobs:
       - uses: actions/checkout@v6
       - name: Get nightly toolchain version
         id: nightly
-        run: echo "version=$(make nightly-version)" >> $GITHUB_OUTPUT
+        run: echo "version=$(make nightly-version)" >> "$GITHUB_OUTPUT"
       - name: Install Rust
         uses: dtolnay/rust-toolchain@master
         with:
@@ -161,21 +283,19 @@ jobs:
           key: ${{ runner.os }}-cargo-xtask-${{ steps.rustc.outputs.version }}-${{ hashFiles('xtask/Cargo.lock', 'program-test/Cargo.lock') }}
           restore-keys: |
             ${{ runner.os }}-cargo-xtask-${{ steps.rustc.outputs.version }}-
-      - name: Install sbpf linker (build from source)
-        uses: taiki-e/install-action@v2
-        with:
-          tool: sbpf-linker@0.2.8
-          fallback: cargo-install
+      - name: Install sbpf linker
+        uses: ./.github/actions/sbpf-linker
       - name: Install elan
         run: |
           curl -sSfL https://raw.githubusercontent.com/leanprover/elan/v4.5.0/elan-init.sh | sh -s -- -y --default-toolchain none
-          echo "$HOME/.elan/bin" >> $GITHUB_PATH
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - uses: actions/cache@v5
         with:
           path: |
             ~/.elan/toolchains
             lean/.lake
-          # Separate from the Lean job's key (see there).
+          # Separate from the Lean jobs' caches (scripts/lean-ci.py): this job builds only
+          # the model executables.
           key: ${{ runner.os }}-lean-model-${{ hashFiles('lean/lean-toolchain', 'lean/lakefile.toml', 'lean/**/*.lean') }}
           restore-keys: |
             ${{ runner.os }}-lean-model-
@@ -202,6 +322,23 @@ jobs:
           path: lean/Builtins/Generated
       - name: Builtin entries (model vs VM, expected results)
         run: make extract-verify
+      # docs/libcalls.md is every libcall this toolchain emits, and only those
+      # (libcall-probe/, xtask/src/libcall_probe.rs).
+      - name: Libcall list matches the toolchain
+        run: make libcall-probe
+      # Every libcall of the harness, and of the weak-linkage build (which
+      # overwrites it), is the proved bytecode (xtask/src/verify_so.rs).
+      - name: Libcalls of the harness and the weak-linkage build are the proved bytes
+        run: |
+          make verify-so SO=program-test/target/bpfel-unknown-none/release/libprogram_test.so ARGS=--all
+          make program-test-weak
+          make verify-so SO=program-test/target/bpfel-unknown-none/release/libprogram_test.so ARGS=--all
+      # verify-so/prove-so by name, from the listing scripts/sbpf-linker-asm.sh
+      # writes, on a small program (verify-so-fixture/): its libcalls proved, the
+      # weak-linkage build's upstream copies reported, another build's listing
+      # rejected (Makefile, verify-so-fixture).
+      - name: Libcalls by name on a fixture program (linker listing)
+        run: make verify-so-fixture
 
   xtask:
     name: xtask tests

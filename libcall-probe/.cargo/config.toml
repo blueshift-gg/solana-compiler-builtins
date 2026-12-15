@@ -1,0 +1,18 @@
+# program-test's flags (program-test/.cargo/config.toml) without its --export list
+# (the probe links no builtins), linked by scripts/libcall-probe-link.sh, which
+# emits assembly instead of a .so (see there).
+[target.bpfel-unknown-none]
+linker = "../scripts/libcall-probe-link.sh"
+rustflags = [
+    "-C",
+    "panic=abort",
+    "-C",
+    "relocation-model=static",
+    "-C",
+    "link-arg=--llvm-args=--bpf-stack-size=4096",
+    "-C",
+    "link-arg=--llvm-args=--bpf-allows-libcalls",
+]
+
+[alias]
+build-bpf = "build --release --target bpfel-unknown-none -Z build-std=core,alloc"

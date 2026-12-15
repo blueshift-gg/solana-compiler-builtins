@@ -1386,6 +1386,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "sbpf-lean-conformance"
+version = "0.1.0"
+source = "git+https://github.com/blueshift-gg/sbpf-lean?rev=00e530b64ed3241e74e4bc09cbe8b78638802ad6#00e530b64ed3241e74e4bc09cbe8b78638802ad6"
+dependencies = [
+ "libsecp256k1",
+ "num-bigint",
+ "serde",
+ "serde_json",
+ "solana-account",
+ "solana-account-info",
+ "solana-big-mod-exp",
+ "solana-bls12-381-syscall",
+ "solana-bn254",
+ "solana-cpi",
+ "solana-curve25519",
+ "solana-instruction",
+ "solana-poseidon",
+ "solana-program-entrypoint",
+ "solana-program-runtime",
+ "solana-pubkey",
+ "solana-sbpf",
+ "solana-sdk-ids",
+ "solana-svm-callback",
+ "solana-svm-feature-set",
+ "solana-svm-log-collector",
+ "solana-syscalls",
+ "solana-system-interface",
+ "solana-transaction-context",
+]
+
+[[package]]
 name = "scopeguard"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2627,19 +2658,10 @@ name = "xtask"
 version = "0.1.0"
 dependencies = [
  "program-test",
- "serde",
+ "sbpf-lean-conformance",
  "serde_json",
  "sha2 0.10.9",
- "solana-account",
- "solana-program-runtime",
- "solana-pubkey",
  "solana-sbpf",
- "solana-sdk-ids",
- "solana-svm-callback",
- "solana-svm-feature-set",
- "solana-svm-log-collector",
- "solana-syscalls",
- "solana-transaction-context",
 ]
 
 [[package]]

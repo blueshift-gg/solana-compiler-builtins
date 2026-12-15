@@ -28,5 +28,8 @@ pub(crate) fn normalize_f64(significand: u64) -> (i32, u64) {
     let shift = significand
         .leading_zeros()
         .wrapping_sub(implicit_bit.leading_zeros());
-    (1i32.wrapping_sub(shift as i32), significand << shift)
+    (
+        1i32.wrapping_sub(shift as i32),
+        significand.wrapping_shl(shift),
+    )
 }

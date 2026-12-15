@@ -1,0 +1,14 @@
+dirty_hi 37
+dirty_hi_neg 39
+dirty_hi_zero 30
+max 33
+min 28
+neg_max 30
+neg_one 39
+neg_small 37
+neg_tie_odd 34
+one 41
+small 37
+tie_even 37
+zero 30
+zext_neg 37

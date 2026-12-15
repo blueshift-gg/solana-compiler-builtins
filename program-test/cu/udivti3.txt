@@ -5,6 +5,8 @@ divlu_max_corrections 143
 divlu_q0_max_corrections 154
 divlu_q1_max_corrections 142
 n_lt_d 33
+proved_worst_udiv 268
+proved_worst_umod 268
 q33_max_corrections 239
 q_33_bits_boundary 220
 q_le_33_bits 232

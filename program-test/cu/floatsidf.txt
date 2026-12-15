@@ -1,0 +1,10 @@
+bit16 35
+max 29
+min 26
+neg_max 28
+neg_one 36
+neg_small 34
+odd_mid 33
+one 37
+small 33
+zero 31

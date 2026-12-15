@@ -1,6 +1,7 @@
 use super::common::{normalize_f64, widen_mul_u64};
 
 #[cfg_attr(feature = "weak-linkage", linkage = "weak_odr")]
+#[inline(never)]
 #[cfg_attr(target_arch = "bpf", unsafe(no_mangle))]
 pub extern "C" fn __muldf3(a: f64, b: f64) -> f64 {
     let one: u64 = 1;

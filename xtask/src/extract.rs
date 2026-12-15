@@ -1,9 +1,11 @@
 //! `xtask extract`: the shipped bytecode of every builtin, as Lean.
 //!
 //! Writes `lean/Builtins/Generated/Program.lean` (the text segment of the
-//! harness `.so`, its vaddr and the `.so`'s SHA-256) and
-//! `lean/Builtins/Generated/Entries.lean` (each builtin's entry slot). Both are
-//! a pure function of the `.so`; CI regenerates them and fails on a diff.
+//! harness `.so`, its vaddr and the `.so`'s SHA-256),
+//! `lean/Builtins/Generated/Entries.lean` (each builtin's entry slot) and
+//! `lean/Builtins/Generated/Code/<Module>.lean` (each builtin's own code,
+//! [`code_of`]: no address, so it changes only with that builtin's bytes). All
+//! are a pure function of the `.so`; CI regenerates them and fails on a diff.
 //!
 //! # Finding a builtin's entry
 //!
@@ -14,7 +16,7 @@
 //!
 //! The window is located by running, not by pattern-matching the dispatch:
 //! every scenario of the builtin is run from the program entry in the
-//! reference VM (`solana-sbpf` 0.23.0 with register tracing, `crate::vm`),
+//! reference VM (`solana-sbpf` 0.23.0 with register tracing, `sbpf_lean_conformance::vm`),
 //! so the registry dispatch on the FNV-1a id routes it into that builtin's
 //! `run` by construction. On the trace, [`timed_window`] then checks the
 //! contract and fails on any deviation:
@@ -79,7 +81,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use solana_sbpf::ebpf::{MM_HEAP_START, MM_INPUT_START, MM_STACK_START};
 
-use crate::{
+use sbpf_lean_conformance::{
     difftest::{self, hexser, Case, Prog},
     elf, generate,
     vm::{self, Mode, RegionSpec},
@@ -460,7 +462,8 @@ pub fn find_entries(h: &Harness) -> Result<Vec<Entry>, String> {
         let mut found: BTreeMap<(u64, &str), (usize, BTreeSet<u64>)> = BTreeMap::new();
         let mut fixed: BTreeMap<u64, usize> = BTreeMap::new();
         for sc in (b.scenarios)() {
-            let case = difftest::harness_case(format!("{}/{}", b.name, sc.name), h.entry, &sc.data);
+            let case =
+                crate::difftest::harness_case(format!("{}/{}", b.name, sc.name), h.entry, &sc.data);
             let is_fixed = is_fixed(b.name, &sc.data);
             if is_fixed != sc.name.starts_with("fixed_") {
                 errors.push(format!(
@@ -549,7 +552,7 @@ pub fn find_entries(h: &Harness) -> Result<Vec<Entry>, String> {
     }
 }
 
-/// FNV-1a 64 (`sbpf-check --info`'s `textFnv1a64`, lean/Sbpf/Check.lean).
+/// FNV-1a 64 (`sbpf-check --info`'s `textFnv1a64`, Sbpf/Check.lean in sbpf-lean).
 pub fn fnv1a64(b: &[u8]) -> u64 {
     b.iter().fold(0xcbf2_9ce4_8422_2325, |h, &x| {
         (h ^ x as u64).wrapping_mul(0x0100_0000_01b3)
@@ -560,7 +563,7 @@ pub fn sha256_hex(b: &[u8]) -> String {
     hexser::encode(&Sha256::digest(b))
 }
 
-/// Bytes per `Nat` chunk of the generated text (see lean/Sbpf/Chunks.lean).
+/// Bytes per `Nat` chunk of the generated text (see Sbpf/Chunks.lean in sbpf-lean).
 pub const CHUNK: usize = 1024;
 
 const HEADER: &str =
@@ -572,28 +575,39 @@ regenerates this file and fails on any difference. -/";
 /// `sbpf-check --info`: nothing in Lean checks it against `chunks`. `--verify`
 /// compares the text itself (`textSize`, `textFnv1a64`).
 pub fn program_lean(h: &Harness) -> String {
+    program_lean_of(&h.bytes, &h.text, h.vaddr)
+}
+
+/// [`program_lean`] of a `.so`'s bytes, text and text vaddr.
+pub fn program_lean_of(bytes: &[u8], text: &[u8], vaddr: u64) -> String {
+    program_lean_in(bytes, text, vaddr, HEADER, "Builtins.Generated")
+}
+
+/// [`program_lean_of`] with another module doc and namespace (`xtask verify-so --lean`:
+/// any program's text, to run or prove its copies of the libcalls).
+pub fn program_lean_in(bytes: &[u8], text: &[u8], vaddr: u64, header: &str, ns: &str) -> String {
     let mut s = String::new();
     s.push_str("import Sbpf.Chunks\nimport Sbpf.State\n\n");
-    s.push_str(HEADER);
-    s.push_str("\n\nnamespace Builtins.Generated\n\n");
+    s.push_str(header);
+    s.push_str(&format!("\n\nnamespace {ns}\n\n"));
     s.push_str(&format!(
         "/-- SHA-256 of the `.so` this file was extracted from. -/\ndef soSha256 : String :=\n  \"{}\"\n\n",
-        sha256_hex(&h.bytes)
+        sha256_hex(bytes)
     ));
     s.push_str(&format!(
         "/-- Virtual address of the text segment (the `PF_X` program header). -/\ndef vaddr : BitVec 64 := {:#x}\n\n",
-        h.vaddr
+        vaddr
     ));
     s.push_str(&format!(
         "/-- Size of the text segment in bytes ({} slots). -/\ndef textSize : Nat := {}\n\n",
-        h.text.len() / 8,
-        h.text.len()
+        text.len() / 8,
+        text.len()
     ));
     s.push_str(&format!(
         "/-- The text segment in {CHUNK}-byte chunks, each a little-endian `Nat`: byte `i` of the\ntext is `Sbpf.natByte (chunks.getD (i / {CHUNK}) 0) (i % {CHUNK})` (`Sbpf.byteAt_ofChunks`). -/\ndef chunks : Array Nat := #[\n"
     ));
-    let n = h.text.len().div_ceil(CHUNK);
-    for (k, c) in h.text.chunks(CHUNK).enumerate() {
+    let n = text.len().div_ceil(CHUNK);
+    for (k, c) in text.chunks(CHUNK).enumerate() {
         let mut be = c.to_vec();
         be.reverse();
         let hex = hexser::encode(&be);
@@ -605,10 +619,15 @@ pub fn program_lean(h: &Harness) -> String {
     s.push_str(&format!(
         "/-- The text segment. -/\ndef text : ByteArray := Sbpf.ofChunks chunks {CHUNK} textSize\n\n"
     ));
-    s.push_str(
-        "/-- The harness program as the model runs it. -/\ndef program : Sbpf.Program := { text, vaddr }\n\n",
-    );
-    s.push_str("end Builtins.Generated\n");
+    let what = if header == HEADER {
+        "harness program"
+    } else {
+        "program"
+    };
+    s.push_str(&format!(
+        "/-- The {what} as the model runs it. -/\ndef program : Sbpf.Program := {{ text, vaddr }}\n\n"
+    ));
+    s.push_str(&format!("end {ns}\n"));
     s
 }
 
@@ -730,8 +749,113 @@ fn report(entries: &[Entry], text: &[u8]) {
     }
 }
 
-/// The generated files: (file name, contents).
-type Files = [(&'static str, String); 2];
+/// The generated files: (path relative to the output directory, contents).
+type Files = Vec<(String, String)>;
+
+/// Directory of the per-builtin code modules, relative to the output directory.
+pub const CODE_DIR: &str = "Code";
+
+/// A builtin's code, as `Builtins/Generated/Code/<Module>.lean` holds it: the
+/// slots from its entry through the last slot [`body`] reaches (without
+/// following calls), with the `imm` of every internal call set to 0, and the
+/// call sites (slot offset, target slot).
+pub struct CodeOf {
+    pub slots: u64,
+    pub bytes: Vec<u8>,
+    pub calls: Vec<(u64, u64)>,
+}
+
+/// [`CodeOf`] of the function at `entry`. Its bytes depend on nothing but the
+/// function: an internal call's `imm` (the distance to its callee, the one
+/// field the layout decides) is zeroed, and no address is recorded.
+pub fn code_of(text: &[u8], entry: u64) -> Result<CodeOf, String> {
+    let b = body(text, entry).ok_or_else(|| format!("a path from slot {entry} leaves the text"))?;
+    let last = *b.iter().next_back().unwrap();
+    if *b.iter().next().unwrap() != entry {
+        return Err(format!(
+            "slot {entry}: a path reaches a slot before the entry"
+        ));
+    }
+    let slots = last + 1 - entry;
+    let mut bytes = text[8 * entry as usize..8 * (last + 1) as usize].to_vec();
+    let mut calls = Vec::new();
+    let tails = lddw_tails(text);
+    for k in 0..slots {
+        let pc = entry + k;
+        if tails[pc as usize] {
+            continue;
+        }
+        let i = slot(text, pc);
+        if is_internal_call(i) {
+            calls.push((k, (pc as i64 + 1 + imm(i) as i64) as u64));
+            let at = 8 * k as usize + 4;
+            bytes[at..at + 4].copy_from_slice(&[0; 4]);
+        }
+    }
+    Ok(CodeOf {
+        slots,
+        bytes,
+        calls,
+    })
+}
+
+/// The module (file) name of a builtin's code: `fminimum_num` -> `FminimumNum`.
+pub fn code_module(name: &str) -> String {
+    name.split('_')
+        .map(|w| {
+            let mut c = w.chars();
+            c.next()
+                .map(|f| f.to_ascii_uppercase().to_string() + c.as_str())
+                .unwrap_or_default()
+        })
+        .collect()
+}
+
+const CODE_HEADER: &str =
+    "/-! Generated by `xtask extract` (xtask/src/extract.rs) from the harness `.so`. Do not edit:
+CI regenerates this file and fails on any difference. It holds this builtin's code alone, with
+no address, so it changes only when the code does (`Builtins/Code.lean`). -/";
+
+/// `Code/<Module>.lean` of the builtin `name` at `entry`: its [`CodeOf`] as
+/// `Builtins.Generated.Code.<name> : Sbpf.Code`.
+pub fn code_lean(name: &str, c: &CodeOf, entries: &[Entry]) -> String {
+    let mut s = String::new();
+    s.push_str("import Builtins.Code\n\n");
+    s.push_str(CODE_HEADER);
+    s.push_str("\n\nnamespace Builtins.Generated.Code\n\n");
+    let calls = if c.calls.is_empty() {
+        "no internal call".to_string()
+    } else {
+        let list: Vec<String> = c
+            .calls
+            .iter()
+            .map(|(k, t)| {
+                let callee = entries
+                    .iter()
+                    .find(|e| e.target == *t)
+                    .map_or("a function that is not a builtin".to_string(), |e| {
+                        format!("`{}`", e.name)
+                    });
+                format!("slot {k} calls {callee}")
+            })
+            .collect();
+        format!("internal calls (`imm` set to 0): {}", list.join(", "))
+    };
+    s.push_str(&format!(
+        "/-- The code of `{name}`: {} slots; {calls}. -/\ndef {name} : Sbpf.Code where\n",
+        c.slots
+    ));
+    let mut be = c.bytes.clone();
+    be.reverse();
+    let hex = hexser::encode(&be);
+    let hex = hex.trim_start_matches('0');
+    s.push_str(&format!(
+        "  bytes := 0x{}\n  len := {}\n\nend Builtins.Generated.Code\n",
+        if hex.is_empty() { "0" } else { hex },
+        c.slots
+    ));
+    s
+}
 
 fn generated(so: &Path) -> Result<(Harness, Vec<Entry>, Files), String> {
     let loaders = vm::loaders();
@@ -746,19 +870,54 @@ fn generated(so: &Path) -> Result<(Harness, Vec<Entry>, Files), String> {
     );
     let entries = find_entries(&h)?;
     report(&entries, &h.text);
-    let files = [
-        ("Program.lean", program_lean(&h)),
-        ("Entries.lean", entries_lean(&entries)),
+    let mut files = vec![
+        ("Program.lean".to_string(), program_lean(&h)),
+        ("Entries.lean".to_string(), entries_lean(&entries)),
     ];
+    for e in &entries {
+        let c = code_of(&h.text, e.target).map_err(|err| format!("{}: {err}", e.name))?;
+        files.push((
+            format!("{CODE_DIR}/{}.lean", code_module(e.name)),
+            code_lean(e.name, &c, &entries),
+        ));
+    }
     Ok((h, entries, files))
+}
+
+/// The `.lean` files in `out/Code` that `files` does not generate.
+fn extra_code_files(out: &Path, files: &Files) -> Result<Vec<std::path::PathBuf>, String> {
+    let dir = out.join(CODE_DIR);
+    let Ok(rd) = std::fs::read_dir(&dir) else {
+        return Ok(vec![]);
+    };
+    let mut extra = Vec::new();
+    for f in rd {
+        let p = f.map_err(|e| format!("{}: {e}", dir.display()))?.path();
+        let rel = format!(
+            "{CODE_DIR}/{}",
+            p.file_name().unwrap_or_default().to_string_lossy()
+        );
+        if p.extension().is_some_and(|x| x == "lean") && !files.iter().any(|(n, _)| *n == rel) {
+            extra.push(p);
+        }
+    }
+    extra.sort();
+    Ok(extra)
 }
 
 /// `xtask extract`.
 pub fn extract(so: &Path, out: &Path) -> Result<(), String> {
     let (_, _, files) = generated(so)?;
-    std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
-    for (name, body) in files {
+    std::fs::create_dir_all(out.join(CODE_DIR)).map_err(|e| format!("{}: {e}", out.display()))?;
+    for p in extra_code_files(out, &files)? {
+        std::fs::remove_file(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+        println!("removed {}", p.display());
+    }
+    for (name, body) in &files {
         let p = out.join(name);
+        if std::fs::read_to_string(&p).ok().as_deref() == Some(body.as_str()) {
+            continue;
+        }
         std::fs::write(&p, body).map_err(|e| format!("{}: {e}", p.display()))?;
         println!("wrote {}", p.display());
     }
@@ -769,7 +928,7 @@ pub fn extract(so: &Path, out: &Path) -> Result<(), String> {
 const GUARD: u8 = 0xA5;
 /// Heap bytes initialized (guards plus the destination buffer).
 const HEAP_INIT: usize = 1024;
-/// `sbpf-check`'s stack (lean/Sbpf/Check.lean).
+/// `sbpf-check`'s stack (Sbpf/Check.lean in sbpf-lean).
 const STACK_LEN: u64 = 64 * 4096;
 const CU: u64 = 1_400_000;
 
@@ -790,6 +949,8 @@ enum Expect {
     R0(u64),
     /// `r0` is a NaN.
     Nan,
+    /// `r0` is a zero-extended f32 NaN (`__truncdfsf2`).
+    Nan32,
     /// `(r0, r2)` equals (an i128 result, low word first).
     Pair(u64, u64),
     /// `r0 as i64 >= 0` (`__gedf2`) or `> 0` (`__gtdf2`) is the bool.
@@ -853,9 +1014,61 @@ fn call_of(name: &str, data: &[u8]) -> Result<Option<Call>, String> {
     Ok(Some(match name {
         "adddf3" | "subdf3" | "muldf3" | "divdf3" => scalar(vec![w(0), w(1)], exact(w(2))?),
         "negdf2" | "fixunsdfdi" | "floatundidf" => scalar(vec![w(0)], exact(w(1))?),
+        "fixdfdi" | "floatdidf" | "floatsidf" | "floatunsidf" => scalar(vec![w(0)], exact(w(1))?),
+        "floor" | "ceil" | "trunc" | "round" | "rint" => scalar(vec![w(0)], exact(w(1))?),
         "gedf2" => scalar(vec![w(0), w(1)], Expect::Ge(w(2) == 1)),
         "gtdf2" => scalar(vec![w(0), w(1)], Expect::Gt(w(2) == 1)),
-        "multi3" | "udivti3" | "umodti3" => {
+        "eqdf2" | "ledf2" | "ltdf2" | "nedf2" | "unorddf2" => {
+            scalar(vec![w(0), w(1)], exact(w(2))?)
+        }
+        "fdim" | "fmaximum" | "fmaximum_num" | "fminimum" | "fminimum_num" => {
+            scalar(vec![w(0), w(1)], exact(w(2))?)
+        }
+        "powidf2" => scalar(vec![w(0), w(1)], exact(w(2))?),
+        "gesf2" => scalar(vec![w(0), w(1)], Expect::Ge(w(2) == 1)),
+        "gtsf2" => scalar(vec![w(0), w(1)], Expect::Gt(w(2) == 1)),
+        "eqsf2" | "lesf2" | "ltsf2" | "nesf2" | "unordsf2" => {
+            scalar(vec![w(0), w(1)], exact(w(2))?)
+        }
+        "extendsfdf2" => scalar(vec![w(0)], exact(w(1))?),
+        "divsf3" => scalar(vec![w(0), w(1)], exact(w(2))?),
+        "fixunssfdi" | "fixsfdi" | "floatundisf" | "floatdisf" | "floatunsisf" | "floatsisf" => {
+            scalar(vec![w(0)], exact(w(1))?)
+        }
+        "floorf" | "ceilf" | "truncf" | "roundf" | "rintf" => scalar(vec![w(0)], exact(w(1))?),
+        "fmod" => scalar(vec![w(0), w(1)], exact(w(2))?),
+        "fmodf" => scalar(
+            vec![w(0), w(1)],
+            match mode {
+                MODE_NAN => Expect::Nan32,
+                _ => exact(w(2))?,
+            },
+        ),
+        "truncdfsf2" => scalar(
+            vec![w(0)],
+            match mode {
+                MODE_NAN => Expect::Nan32,
+                _ => exact(w(1))?,
+            },
+        ),
+        "fixunsdfti" | "fixdfti" | "fixunssfti" | "fixsfti" => {
+            mem_mode()?;
+            scalar(vec![w(0)], Expect::Pair(w(1), w(2)))
+        }
+        "floatuntidf" | "floattidf" | "floatuntisf" | "floattisf" => {
+            scalar(vec![w(0), w(1)], exact(w(2))?)
+        }
+        "fmaximum_numf" | "fmaximumf" | "fminimum_numf" | "fminimumf" | "mulsf3" | "addsf3"
+        | "subsf3" | "fdimf" | "powisf2" => scalar(
+            vec![w(0), w(1)],
+            match mode {
+                MODE_NAN => Expect::Nan32,
+                _ => exact(w(2))?,
+            },
+        ),
+        "sqrt" | "sqrtf" | "cbrtf" | "cbrt" => scalar(vec![w(0)], exact(w(1))?),
+        "fma" | "fmaf" => scalar(vec![w(0), w(1), w(2)], exact(w(3))?),
+        "multi3" | "udivti3" | "umodti3" | "divti3" | "modti3" => {
             mem_mode()?;
             scalar(vec![w(0), w(1), w(2), w(3)], Expect::Pair(w(4), w(5)))
         }
@@ -995,6 +1208,7 @@ fn expected(c: &Call, m: &Value, vm_heap: &[u8]) -> Result<(), String> {
     let ok = match c.expect {
         Expect::R0(v) => r0 == v,
         Expect::Nan => r0 & !(1 << 63) > 0x7FF0_0000_0000_0000,
+        Expect::Nan32 => r0 >> 32 == 0 && r0 & 0x7FFF_FFFF > 0x7F80_0000,
         Expect::Pair(lo, hi) => (r0, reg(2)) == (lo, hi),
         Expect::Ge(b) => (r0 as i64 >= 0) == b,
         Expect::Gt(b) => (r0 as i64 > 0) == b,
@@ -1084,6 +1298,9 @@ pub fn verify(so: &Path, out: &Path, exe: &Path) -> Result<(), String> {
             stale.push(p.display().to_string());
         }
     }
+    for p in extra_code_files(out, &files)? {
+        stale.push(format!("{} (no such builtin)", p.display()));
+    }
     if !stale.is_empty() {
         return Err(format!(
             "stale generated files (run `xtask extract`): {}",
@@ -1154,6 +1371,7 @@ pub fn verify(so: &Path, out: &Path, exe: &Path) -> Result<(), String> {
                 regs,
                 regions: regions_of(&c),
                 full_mem: false,
+                env: Default::default(),
             };
             let r = difftest::reference(&prog, &case);
             let mut check: Vec<(u64, u64)> = difftest::check_ranges(&prog, &case, &r.run);
@@ -1776,5 +1994,45 @@ mod tests {
         assert_eq!(groups, vec![vec!["a", "b"]]);
         // A jump out of the text has no body.
         assert_eq!(body(&text(&[ins(0x05, 0, 0, 5, 0)]), 0), None);
+    }
+    #[test]
+    fn code_modules() {
+        assert_eq!(code_module("fmod"), "Fmod");
+        assert_eq!(code_module("fminimum_numf"), "FminimumNumf");
+        // f at 0: `mov r2, 1; call +4 (g); lddw r3, 7; exit`, a slot it does not reach;
+        // g at 6: `mov r0, 2; exit`.
+        let f = vec![
+            ins(0xb7, 2, 0, 0, 1),
+            ins(0x85, 0, 1, 0, 4),
+            ins(0x18, 3, 0, 0, 7),
+            ins(0x00, 0, 0, 0, 0),
+            ins(0x95, 0, 0, 0, 0),
+            ins(0x95, 0, 0, 0, 0),
+        ];
+        let g = vec![ins(0xb7, 0, 0, 0, 2), ins(0x95, 0, 0, 0, 0)];
+        let t = text(&[f, g].concat());
+        let c = code_of(&t, 0).unwrap();
+        // The slots the entry reaches (the second `exit` is not one), the call's `imm`
+        // zeroed and recorded with its target.
+        assert_eq!(c.slots, 5);
+        assert_eq!(c.calls, vec![(1, 6)]);
+        assert_eq!(&c.bytes[8..16], &ins(0x85, 0, 1, 0, 0));
+        assert_eq!(&c.bytes[16..24], &t[16..24]);
+        // Moving `g` changes `f`'s call but not `f`'s code.
+        let mut moved = t.clone();
+        moved[12..16].copy_from_slice(&5i32.to_le_bytes());
+        assert_eq!(code_of(&moved, 0).unwrap().bytes, c.bytes);
+        let e = Entry {
+            name: "f",
+            target: 0,
+            kind: Kind::Call,
+            sites: BTreeSet::new(),
+            scenarios: 1,
+            fixed: BTreeMap::new(),
+        };
+        let l = code_lean("f", &c, &[e]);
+        assert!(l.contains("def f : Sbpf.Code where"));
+        assert!(l.contains("len := 5"));
+        assert!(l.contains("slot 1 calls a function that is not a builtin"));
     }
 }

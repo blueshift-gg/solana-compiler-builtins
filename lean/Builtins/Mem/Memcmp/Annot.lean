@@ -1,10 +1,12 @@
 import Builtins.Mem.Common
-import Builtins.VcSplit
+import Sbpf.VcSplit
+import Builtins.Generated.Code.Memcmp
+import Builtins.Contains
 
 /-!
 # `memcmp` (`src/mem/memcmp.rs`): spec, annotation and proof scripts
 
-## CFG (83 slots from the entry `e`; `bcmp` has the same body at its own entry)
+## CFG (`Builtins.Generated.Code.memcmp`, 83 slots from the entry `e`; `bcmp`'s code is the same)
 
 ```
 e+0      if r3 > 32 goto e+75                    -- syscall path
@@ -32,9 +34,9 @@ e+81     r0 = r7; exit
 
 The word compare goes through `word_step`, the byte compare through `byte_step`;
 the result `a[fd] - b[fd]` or 0 is `memcmpResult` by `memcmpResult_eq`. The
-syscall path stores 0 at `r10 - 4` before the call, so the spec requires the inputs
-to miss that slot (`SlotFree`); the syscall's `i32`, read back zero-extended, is the
-same value.
+syscall path stores 0 at `r10 - 4` before the call, in the callee's own frame, which the
+inputs miss (`OffScratch`, the uniform pre of every pointer argument,
+`Builtins/Correct.lean`); the syscall's `i32`, read back zero-extended, is the same value.
 
 ## CU bound
 
@@ -50,35 +52,31 @@ From the entry: `n > 32`: 9 instructions + `memOpCost n = max(10, n / 250)`;
 `n = 0`: 8; `1 ≤ n < 8`: `7 + 9 (n - 1) + 12 = 10 + 9 n` (a difference in the last
 byte); `8 ≤ n ≤ 32`: `5 + 55 (n / 8) + 72 = 77 + 55 (n / 8)` (a difference in the
 last byte of the last word; that costs more than equal ranges, whose tail bytes cost
-at most `5 + 9 · 7`). Each case is attained; "No vacuity" below says which are refuted
-with one CU less from the run and which only syntactically.
+at most `5 + 9 · 7`). Each case is attained, by every `n`: `Memcmp/Worst.lean` proves
+the exact cost of the worst inputs, and "No vacuity" in `Memcmp.lean` refutes the bound
+one lower at each `n` from the run.
 -/
 
 namespace Builtins.Mem
 
 open Sbpf
 
-/-- Stack frame pointer usable for the 4-byte result slot at `r10 - 4`. -/
-def StackOk (s : State) : Prop :=
-  0x200000000 + 4096 ≤ (s.regs 10).toNat ∧ (s.regs 10).toNat ≤ 0x200040000 ∧ (s.regs 10).toNat % 4 = 0
-
-/-- `[a, a + n)` misses the result slot `[r10 - 4, r10)` the syscall path uses (it is in
-the callee's own frame, so no caller's buffer is there). -/
-def SlotFree (s : State) (a : BitVec 64) (n : Nat) : Prop :=
-  n = 0 ∨ a.toNat + n ≤ (s.regs 10).toNat - 4 ∨ (s.regs 10).toNat ≤ a.toNat
+/-- The code of `memcmp` is a leaf: it stays in its slots and calls nothing (its `call` is
+a syscall). -/
+theorem memcmp_leaf : Generated.Code.memcmp.LeafOk := by leaf_ok
 
 def memcmpCost (n : Nat) : Nat :=
   if 32 < n then 9 + memOpCost n else if n = 0 then 8 else if n < 8 then 10 + 9 * n else 77 + 55 * (n / 8)
 
 def memcmpSpec : Spec where
   pre s := V3 s ∧ Readable s (s.regs 1) (s.regs 3).toNat ∧ Readable s (s.regs 2) (s.regs 3).toNat ∧ StackOk s ∧
-    SlotFree s (s.regs 1) (s.regs 3).toNat ∧ SlotFree s (s.regs 2) (s.regs 3).toNat
+    OffScratch s (s.regs 1) (s.regs 3).toNat ∧ OffScratch s (s.regs 2) (s.regs 3).toNat
   post s s' := (s'.regs 0).setWidth 32 = BitVec.ofInt 32 (memcmpResult s.mem (s.regs 1) (s.regs 2) (s.regs 3).toNat)
   writes _ _ := False
   cuBound s := memcmpCost (s.regs 3).toNat
 
 /-- Cut points: the word compare at `e + 11`, the byte compare at `e + 65`. -/
-def memcmpAnnot (e : Nat) : Annot Builtins.Generated.program where
+def memcmpAnnot (e : Nat) : Annot Generated.Code.memcmp.prog where
   cuts := [e + 11, e + 65]
   inv j := if j = e + 11 then some fun s0 s =>
       s.regs 1 = s0.regs 1 ∧ s.regs 2 = s0.regs 2 ∧ s.regs 3 = s0.regs 3 ∧ s.mem = s0.mem ∧
@@ -98,16 +96,15 @@ def memcmpAnnot (e : Nat) : Annot Builtins.Generated.program where
 
 /-! ### The proof
 
-`memcmp_tac e` proves `memcmpSpec` for the `memcmp` body at entry slot `e` (a closed term
-such as `(Generated.entry "memcmp").getD 0`, which `reduceClosedGetD` evaluates; no slot
-literal). `memcmp` and `bcmp` share it: their bodies are byte-identical (checked in
-`Bcmp.lean`), and every jump is relative. It proves the three obligations in one theorem,
-which takes about 5 GB to elaborate, so `memcmp_sat` and `bcmp_sat_memcmp` prove them one
-by one instead (`vcgen_sound_split`), with the same scripts (`memcmp_entry_tac`,
-`memcmp_word_tac`, `memcmp_byte_tac`) on the goals `memcmp_run` leaves. The word loop's
-obligation, the largest, is split once more, on whether the two words are equal
-(`WordsEq`, `CutVC.of_cases`), and each half is a module of its own (`Memcmp/WordEq.lean`,
-`Memcmp/WordNe.lean`, and the same for `bcmp`). -/
+`memcmp_tac e` proves `memcmpSpec` for the code of `memcmp` alone (`Code.memcmp.prog`) at
+entry slot `e = 0`. `memcmp` and `bcmp` share the proofs: their codes are the same (`bcmp_code`,
+`Bcmp/General.lean`), so `bcmp`'s theorems are `memcmp`'s, moved to `bcmp`'s entry. It proves
+the three obligations in one theorem, which takes about 5 GB to elaborate, so
+`memcmp_sat_local` proves them one by one instead (`vcgen_sound_split`), with the same scripts
+(`memcmp_entry_tac`, `memcmp_word_tac`, `memcmp_byte_tac`) on the goals `memcmp_run` leaves.
+The word loop's obligation, the largest, is split once more, on whether the two words are
+equal (`WordsEq`, `CutVC.of_cases`), and each half is a module of its own
+(`Memcmp/WordEq.lean`, `Memcmp/WordNe.lean`). -/
 
 /-- The entry: the syscall path, and the inline paths to the two loops. -/
 syntax (name := memcmpEntryTac) "memcmp_entry_tac" : tactic
@@ -117,8 +114,8 @@ syntax (name := memcmpWordTac) "memcmp_word_tac" (&" case")? : tactic
 syntax (name := memcmpByteTac) "memcmp_byte_tac" : tactic
 /-- `vc_run` with the definitions the `memcmp` obligations unfold. -/
 syntax (name := memcmpRun) "memcmp_run" (" [" Lean.Parser.Tactic.simpArg,* "]")? : tactic
-/-- All three obligations in one theorem (`vcgen_unfold` and the scripts), for the check
-that the scripts fail on a tighter bound (`Memcmp.lean`). -/
+/-- All three obligations in one theorem (`vcgen_unfold` and the scripts). Not used by the
+proofs, which take about 5 GB this way (see above). -/
 syntax (name := memcmpTac) "memcmp_tac" term:max (" [" Lean.Parser.Tactic.simpArg,* "]")? : tactic
 
 macro_rules
@@ -184,12 +181,12 @@ macro_rules
   | `(tactic| memcmp_run $[[$args,*]]?) => do
     let args := args.map (·.getElems) |>.getD #[]
     `(tactic| vc_run [memcmpSpec, memcmpAnnot, memcmpCost, V3, Readable, StackOk,
-      SlotFree, readLE_one, $args,*])
+      offScratch_def, readLE_one, $args,*])
   | `(tactic| memcmp_tac $e:term $[[$args,*]]?) => do
     let args := args.map (·.getElems) |>.getD #[]
     `(tactic| (
     vcgen_unfold (a := memcmpAnnot $e) [memcmpSpec, memcmpAnnot, memcmpCost, V3, Readable, StackOk,
-      SlotFree, readLE_one, $args,*]
+      offScratch_def, readLE_one, $args,*]
     · memcmp_entry_tac
     · memcmp_word_tac
     · memcmp_byte_tac))

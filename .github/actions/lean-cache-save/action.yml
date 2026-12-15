@@ -1,0 +1,27 @@
+name: Save a Lean build piece
+description: >
+  Save one piece's outputs (scripts/lean-ci.py pack: its modules' files in lean/.lake,
+  the sbpf-lean checkout) under this tree's key, unless that entry exists already.
+inputs:
+  piece:
+    description: shard1..shardN, ieee, spec or final
+    required: true
+  key:
+    description: The key lean-cache-restore gave
+    required: true
+  hit:
+    description: lean-cache-restore's hit output
+    required: true
+runs:
+  using: composite
+  steps:
+    - if: inputs.hit != 'true'
+      shell: bash
+      env:
+        PIECE: ${{ inputs.piece }}
+      run: python3 scripts/lean-ci.py pack "$PIECE" "lean-ci-cache/$PIECE.tar"
+    - if: inputs.hit != 'true'
+      uses: actions/cache/save@v5
+      with:
+        path: lean-ci-cache/${{ inputs.piece }}.tar
+        key: ${{ inputs.key }}

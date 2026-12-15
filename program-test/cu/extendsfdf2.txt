@@ -1,0 +1,16 @@
+dirty_hi 22
+dirty_hi_sub 38
+inf 21
+max 22
+max_sub 31
+min_normal 22
+min_sub 38
+nan 21
+neg_inf 21
+neg_zero 17
+normal 22
+one 22
+snan 21
+sub_half 31
+sub_mid 35
+zero 17

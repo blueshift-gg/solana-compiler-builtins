@@ -1,31 +1,13 @@
-import Sbpf.Triple
-import Builtins.Generated.Program
+import Builtins.Float.Gedf2.General
 import Builtins.Generated.Entries
-import Ieee754.Binary64
-import Builtins.Float.Entry
+import Builtins.LinkHarness
 
 /-!
-# `__gedf2`: f64 comparison, `a ≥ b` (spec; proof pending)
+# `__gedf2` in the harness
 
-ABI (the harness wrapper's call site, `llvm-objdump` of
-`program-test/target/bpfel-unknown-none/release/libprogram_test.so`): `a` and `b` are
-passed as their IEEE-754 bit patterns, `a` in `r1` and `b` in `r2`
-(`ldxdw r2, [r10 - 0x18]; ldxdw r1, [r10 - 0x20]` right before the `callx r9` at slot
-325), and the result comes back in `r0` (stored with `stxdw [r10 - 0x10], r0` right
-after the call).
-
-Contract: the libgcc predicate contract: `r0`, read as a signed 64-bit integer, is
-`≥ 0` exactly when `a ≥ b` (`Binary64.ge`), which is false when either operand is NaN
-(`-0 ≥ +0` holds). Also, `r0` is `-1`, `0` or
-`1` as a 64-bit value (sign-extended), so a caller that reads only the low 32 bits as
-an `i32`, as LLVM types the comparison libcalls, gets the same answer. Which of the
-three is returned is pinned only through the predicate.
-
-The function is a leaf: no `call`/`callx` and no load or store, so its footprint is
-empty and it needs no call-depth headroom.
-
-`gedf2_verified` is **pending** (`sorry` in its `sat` field). It is not in `proved.txt`, and no module
-listed there may import this file.
+The link of `__gedf2`'s proofs (`Builtins/Float/Gedf2/General.lean`, about any program that holds
+its code) to the harness program: its entry (`Generated/Entries.lean`), that the harness holds
+the code there (`gedf2_contains`, decided on the bytes), and each theorem at that entry.
 -/
 
 namespace Builtins.Float
@@ -35,29 +17,35 @@ open Sbpf Ieee754.Binary64
 /-- The entry slot of `__gedf2` in the harness program (`Generated/Entries.lean`). -/
 def gedf2Entry : Nat := (Generated.entry "gedf2").getD 0
 
-example : (Generated.entry "gedf2").isSome = true := by decide
+-- The extraction found the entry (otherwise `gedf2Entry` would be the `getD` default).
+#guard (Generated.entry "gedf2").isSome
 
-/-- The spec of `__gedf2`: inputs in `r1`, `r2` (any bits), result in `r0`. -/
-def gedf2Spec : Spec where
-  pre _ := True
-  post s s' := (s'.regs 0 = -1 ∨ s'.regs 0 = 0 ∨ s'.regs 0 = 1) ∧
-    (0 ≤ (s'.regs 0).toInt ↔ ge (s.regs 1) (s.regs 2) = true)
-  writes _ _ := False
-  -- The longest path through the body, which is loop-free (every jump is forward),
-  -- counting 1 CU per executed instruction (`lddw` is one). `lake exe spec-check`
-  -- recomputes this from the bytecode and fails if it differs, and also runs the
-  -- bytecode against the bound.
-  cuBound _ := 22
+/-- The harness holds the code of `__gedf2` at its entry. -/
+theorem gedf2_contains : Contains Generated.program gedf2Entry Generated.Code.gedf2 :=
+  contains_of_chunks _ rfl (by decide) (by decide +kernel)
 
-/-- `gedf2Spec` is not vacuous: a real call entry meets its `pre` and bound (proved). -/
-theorem gedf2Spec_feasible : gedf2Spec.Feasible Generated.program gedf2Entry :=
-  feasible_of_entryState (cu := 1000) trivial (by decide)
+/-- `__gedf2` computes `cmpGtGe r1 r2` within 22 CUs, writing no memory. -/
+theorem gedf2_impl : Satisfies Generated.program gedf2Entry gedf2ImplSpec :=
+  gedf2_impl_at _ _ gedf2_contains
 
-/-- `__gedf2` meets `gedf2Spec`. **Pending**: only `sat` is open; feasibility and CU
-independence are proved. -/
-theorem gedf2_verified : Verified Generated.program gedf2Entry gedf2Spec where
-  sat := sorry  -- TODO(prover)
-  feasible := gedf2Spec_feasible
-  cuIndep := fun _ _ => rfl
+/-- `__gedf2` meets `gedf2Spec`: layer 1 (`gedf2_impl`) and layer 2
+(`cmpGtGe_range`, `cmpGtGe_ge`). -/
+theorem gedf2_verified : Verified Generated.program gedf2Entry (gedf2Sem.withBound gedf2Spec.cuBound) :=
+  gedf2_verified_at _ _ gedf2_contains
+
+/-- Every build of `__gedf2` must meet `gedf2Sem`: this one does (within the harness bound). -/
+theorem gedf2_correct : Correct Generated.program gedf2Entry gedf2Sem :=
+  gedf2_correct_at _ _ gedf2_contains
+
+theorem gedf2_cu_worst : Satisfies Generated.program gedf2Entry gedf2CuSpec :=
+  gedf2_cu_worst_at _ _ gedf2_contains
+
+theorem gedf2_not_wrong_post :
+    ¬ Correct Generated.program gedf2Entry { gedf2Sem with post := gedf2PostPlusOne } :=
+  gedf2_not_wrong_post_at _ _ gedf2_contains
+
+theorem gedf2_not_cu21 :
+    ¬ Satisfies Generated.program gedf2Entry { gedf2Spec with cuBound := fun _ => 21 } :=
+  gedf2_not_cu21_at _ _ gedf2_contains
 
 end Builtins.Float

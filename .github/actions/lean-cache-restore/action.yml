@@ -1,0 +1,61 @@
+name: Restore a Lean build piece
+description: >
+  Restore the cache of one piece of the Lean build (scripts/lean-ci.py) into lean/.lake:
+  the exact entry for this tree, else the piece's latest entry (Lake rebuilds what is
+  stale), else the whole-build cache of the single Lean job this replaced.
+inputs:
+  piece:
+    description: shard1..shardN, ieee, spec or final (scripts/lean-ci.py)
+    required: true
+  download-on-hit:
+    description: Download the exact entry when there is one ('false' for a shard, which then has nothing to do)
+    default: "true"
+outputs:
+  hit:
+    description: "'true' if this tree's entry exists"
+    value: ${{ steps.exact.outputs.cache-hit }}
+  key:
+    description: This tree's cache key for the piece
+    value: ${{ steps.key.outputs.key }}
+runs:
+  using: composite
+  steps:
+    - id: key
+      shell: bash
+      env:
+        PIECE: ${{ inputs.piece }}
+      run: echo "key=${RUNNER_OS}-lean-${PIECE}-$(python3 scripts/lean-ci.py key "$PIECE")" >> "$GITHUB_OUTPUT"
+    - id: exact
+      uses: actions/cache/restore@v5
+      with:
+        path: lean-ci-cache/${{ inputs.piece }}.tar
+        key: ${{ steps.key.outputs.key }}
+        lookup-only: true
+    - id: stale
+      if: steps.exact.outputs.cache-hit != 'true' || inputs.download-on-hit == 'true'
+      uses: actions/cache/restore@v5
+      with:
+        path: lean-ci-cache/${{ inputs.piece }}.tar
+        key: ${{ steps.key.outputs.key }}
+        restore-keys: ${{ runner.os }}-lean-${{ inputs.piece }}-
+    # Transitional: the cache of the former single Lean job (same key, same paths),
+    # so that the first runs after the split reuse it. Remove once no
+    # <os>-lean-proofs-* entries are left (unused entries expire after 7 days).
+    - id: legacy
+      if: steps.stale.conclusion == 'success' && steps.stale.outputs.cache-matched-key == ''
+      uses: actions/cache/restore@v5
+      with:
+        path: |
+          ~/.elan/toolchains
+          lean/.lake
+        key: ${{ runner.os }}-lean-proofs-${{ hashFiles('lean/lean-toolchain', 'lean/lakefile.toml', 'lean/**/*.lean') }}
+        restore-keys: |
+          ${{ runner.os }}-lean-proofs-
+    - if: steps.stale.outputs.cache-matched-key != ''
+      shell: bash
+      env:
+        PIECE: ${{ inputs.piece }}
+      run: |
+        mkdir -p lean/.lake
+        tar -xf "lean-ci-cache/$PIECE.tar" -C lean/.lake
+        rm "lean-ci-cache/$PIECE.tar"
