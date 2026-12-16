@@ -45,18 +45,18 @@ theorem memcpy_not_tight_inline :
     ¬ Satisfies Builtins.Generated.program ((Builtins.Generated.entry "memcpy").getD 0) memcpySpecTightInline :=
   memcpy_not_tight_inline_at _ _ memcpy_contains
 
-/-- `n = 3`, disjoint (the syscall): 16 CUs. -/
+/-- `n = 3`, disjoint (the syscall): 18 CUs. -/
 theorem memcpy_not_tight_sys :
     ¬ Satisfies Builtins.Generated.program ((Builtins.Generated.entry "memcpy").getD 0) memcpySpecTightSys :=
   memcpy_not_tight_sys_at _ _ memcpy_contains
 
-/-- `n = 2`, `dst = src` (inline): 11 CUs. -/
+/-- `n = 3`, `dst = src` (the early return): 3 CUs. -/
 theorem memcpy_not_tight_same :
     ¬ Satisfies Builtins.Generated.program ((Builtins.Generated.entry "memcpy").getD 0) memcpySpecTightSame :=
   memcpy_not_tight_same_at _ _ memcpy_contains
 
-/-- `memcpy(p, p, 3)` faults: for `n > 2` the bytecode calls `sol_memcpy_`, which
-rejects equal pointers as an overlapping copy. So the pre cannot allow overlap. -/
+/-- `memcpy(src + 1, src, 3)` faults: for `n > 2` and `dst ≠ src` the bytecode calls
+`sol_memcpy_`, which rejects the overlapping copy. So the pre cannot allow overlap. -/
 theorem memcpy_not_overlap :
     ¬ Satisfies Builtins.Generated.program ((Builtins.Generated.entry "memcpy").getD 0) memcpySpecOverlap :=
   memcpy_not_overlap_at _ _ memcpy_contains

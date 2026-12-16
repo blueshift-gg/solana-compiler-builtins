@@ -16,10 +16,13 @@ pub unsafe extern "C" fn memcpy(dst: *mut c_void, src: *const c_void, n: usize) 
     let dst_u8 = dst.cast::<u8>();
     let src_u8 = src.cast::<u8>();
 
-    // The ranges must not overlap, and `dst == src` counts as overlap: for
-    // `n > INLINE_MEMCPY_THRESHOLD`, `sol_memcpy_` rejects it and the VM
-    // aborts the program ("Overlapping copy"). (The inline path below happens
-    // to work for `dst == src`.) Use `memmove` for overlapping buffers.
+    // LLVM's `llvm.memcpy` permits equal source and destination pointers.
+    // Return `dst` directly for a self-copy because `sol_memcpy_` rejects
+    // overlapping nonempty ranges. Use `memmove` for partial overlap.
+    if dst_u8 as *const u8 == src_u8 {
+        return dst;
+    }
+
     if n > INLINE_MEMCPY_THRESHOLD {
         sol_memcpy(dst_u8, src_u8, n);
     } else {

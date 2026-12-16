@@ -86,14 +86,6 @@ pub fn builtins(sbpf_run: &Path, so: &Path, cu_dir: &Path, fuzz: usize) -> (Stat
             .into_iter()
             .map(|sc| (sc.name.to_string(), sc.data, true))
             .collect();
-        // The calls that abort (no CU baseline): compared like fuzz inputs.
-        if b.name == "memcpy" {
-            inputs.extend(
-                program_test::builtins::memcpy::faults()
-                    .into_iter()
-                    .map(|sc| (sc.name.to_string(), sc.data, false)),
-            );
-        }
         let mut rng = HostRng::new(program_test::host::FUZZ_SEED);
         for k in 0..fuzz {
             inputs.push((format!("fuzz{k}"), (b.fuzz)(&mut rng), false));

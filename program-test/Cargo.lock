@@ -1511,7 +1511,6 @@ dependencies = [
  "mollusk-svm",
  "solana-compiler-builtins",
  "solana-instruction",
- "solana-svm-log-collector",
 ]
 
 [[package]]

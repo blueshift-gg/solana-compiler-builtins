@@ -222,7 +222,7 @@ quantifiers (`Nat.decidableBallLT`) and comparisons that core decides.
 * Memory builtins: for each length in `memLens` (0, 1, 2, 3, 7, 8, 9, 31, 32, 33, …,
   2749, 2750, …, 8192), three of the pointer pairs of `ptrPairs` (heap, input region,
   caller's frame, end of the heap; aligned and unaligned), the overlaps
-  the pre allows (`memcpy`: `dst = src` for `n ≤ 2`; `memmove`: equal, forward and
+  the pre allows (`memcpy`: `dst = src`; `memmove`: equal, forward and
   backward), for `memset` three fill values, for the comparisons equal ranges and a
   difference at the first and at the last byte, equal and shifted pointers, and the worst
   input per length; a 64 KiB call; calls at depth 5 and 63; then random draws (lengths
@@ -1331,9 +1331,9 @@ def targets : List Target :=
       excluded := sdivCases.take 3 |>.map fun (a, b) => wide (entryOf "modti3") a b 63,
       draws := 2000, loops := true },
     { target! "memcpy" memcpySpec with
-      fixed := copyFixed (entryOf "memcpy") fun n =>
-        if n ≤ 2 then [("dst = src heap+5", heapBase + 5, heapBase + 5),
-          ("dst = src stack0+1", stackBase + 1, stackBase + 1)] else [],
+      fixed := copyFixed (entryOf "memcpy") fun n => ("dst = src heap+5", heapBase + 5, heapBase + 5) ::
+        -- the caller's frame is 4096 bytes
+        if n + 1 ≤ 4096 then [("dst = src stack0+1", stackBase + 1, stackBase + 1)] else [],
       gen := copyGen (entryOf "memcpy"), draws := 500, tight := .exact, sysCost := memSys,
       excluded := scratchInputs (entryOf "memcpy") [1, 2] },
     { target! "memmove" memmoveSpec with

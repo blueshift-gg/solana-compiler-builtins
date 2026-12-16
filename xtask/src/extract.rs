@@ -65,11 +65,7 @@
 //! scenario's arguments in `r1`-`r5` (and its buffers in the heap) in both
 //! the Lean model (`sbpf-check`) and the reference VM. They must agree
 //! exactly ([`difftest::compare`]: status, CU, register trace, registers,
-//! memory) and the result must be the scenario's expected output. The
-//! `memcpy` calls that must abort (`program_test::builtins::memcpy::faults()`,
-//! `dst == src` above the inline threshold) are called the same way: model and
-//! VM must agree, the VM failing with `sol_memcpy_`'s "Overlapping copy" and
-//! the model with a syscall fault.
+//! memory) and the result must be the scenario's expected output.
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -1075,9 +1071,7 @@ fn call_of(name: &str, data: &[u8]) -> Result<Option<Call>, String> {
         "memcpy" => {
             mem_mode()?;
             // `SUB_SAME`: the same call with `src == dst` (the payload's `src`
-            // equals `dst`), so `src` points at the heap buffer too. The
-            // `same_ptr_*` scenarios are inline lengths; the longer ones are
-            // `memcpy::faults()`, which `verify` checks abort.
+            // equals `dst`), so `src` points at the heap buffer too.
             let same = sub == program_test::builtins::mem::SUB_SAME as u64;
             if !same {
                 dyn_only()?;
@@ -1241,23 +1235,6 @@ fn expected(c: &Call, m: &Value, vm_heap: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
-/// Whether a call that must abort did: the VM with `sol_memcpy_`'s overlap
-/// error, the model with a syscall fault.
-fn overlap_fault(vm: &Result<u64, solana_sbpf::error::EbpfError>, m: &Value) -> Result<(), String> {
-    match vm {
-        Err(solana_sbpf::error::EbpfError::SyscallError(e))
-            if e.to_string() == "Overlapping copy" => {}
-        other => return Err(format!("the VM gave {other:?}, not \"Overlapping copy\"")),
-    }
-    if m["status"] != "fault" || m["fault"] != "syscall" {
-        return Err(format!(
-            "model status {} (fault {}), not a syscall fault",
-            m["status"], m["fault"]
-        ));
-    }
-    Ok(())
-}
-
 /// Run `sbpf-check name -` on `scenarios`; one outcome per scenario.
 fn sbpf_check(exe: &Path, args: &[&str], stdin: Option<&Value>) -> Result<Vec<Value>, String> {
     use std::io::Write;
@@ -1336,20 +1313,8 @@ pub fn verify(so: &Path, out: &Path, exe: &Path) -> Result<(), String> {
         let b = BUILTINS.iter().find(|b| b.name == e.name).unwrap();
         let elf_bytes = elf::build(&h.text, &[], e.target);
         let prog = Prog::from_elf(format!("{}@{}", e.name, e.target), &elf_bytes, &loaders)?;
-        // Plus the calls that must abort (`memcpy::faults()`): model and VM
-        // must agree on them too, and the VM must report `sol_memcpy_`'s
-        // overlap error.
-        let faults = if e.name == "memcpy" {
-            program_test::builtins::memcpy::faults()
-        } else {
-            vec![]
-        };
-        let calls = (b.scenarios)()
-            .into_iter()
-            .map(|sc| (sc, false))
-            .chain(faults.into_iter().map(|sc| (sc, true)));
         let mut runs = Vec::new();
-        for (sc, fault) in calls {
+        for sc in (b.scenarios)() {
             if is_fixed(e.name, &sc.data) {
                 continue;
             }
@@ -1389,7 +1354,7 @@ pub fn verify(so: &Path, out: &Path, exe: &Path) -> Result<(), String> {
                 "args": c.args, "cu": CU, "regions": regions,
                 "check": check.iter().map(|(a, n)| json!([a, n])).collect::<Vec<_>>(),
             });
-            runs.push((case, c, r, sc_json, fault));
+            runs.push((case, c, r, sc_json));
         }
         if runs.is_empty() {
             failures.push(format!("{}: no scenario to call directly", e.name));
@@ -1406,7 +1371,7 @@ pub fn verify(so: &Path, out: &Path, exe: &Path) -> Result<(), String> {
             ));
         }
         let (mut agree, mut good) = (0, 0);
-        for ((case, c, r, _, fault), m) in runs.iter().zip(&outs) {
+        for ((case, c, r, _), m) in runs.iter().zip(&outs) {
             if m["entry"].as_u64() != Some(e.target) {
                 failures.push(format!(
                     "{}: sbpf-check ran entry {}",
@@ -1425,12 +1390,7 @@ pub fn verify(so: &Path, out: &Path, exe: &Path) -> Result<(), String> {
                     r.problems
                 ));
             }
-            let result = if *fault {
-                overlap_fault(&r.run.result, m)
-            } else {
-                expected(c, m, &r.run.mem[1])
-            };
-            match result {
+            match expected(c, m, &r.run.mem[1]) {
                 Ok(()) => good += 1,
                 Err(err) => failures.push(format!("{}: not the expected result: {err}", case.name)),
             }
