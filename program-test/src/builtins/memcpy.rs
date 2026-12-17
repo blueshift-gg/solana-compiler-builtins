@@ -10,12 +10,10 @@
 //!   black-boxed function pointer with a runtime `n`, so it times our builtin
 //!   alone (one `callx`).
 //! - `same_ptr_<n>` (`SUB_SAME`): as `dyn_<n>`, but with `src == dst` (the
-//!   payload's `src` equals `dst` and `expected`). `memcpy` does not allow
-//!   equal pointers. The scenarios ([`SAME_LENGTHS`]) are inline lengths,
-//!   where they happen to work. Above the inline threshold the call aborts
-//!   in `sol_memcpy_` ("Overlapping copy"): those cases ([`faults`]) are not
-//!   scenarios (no CU line) but are checked to abort, by `tests/cu.rs`,
-//!   `xtask extract --verify` and `xtask difftest`.
+//!   payload's `src` equals `dst` and `expected`). `memcpy` returns early on
+//!   equal pointers; without that, lengths above the inline threshold would
+//!   abort in `sol_memcpy_` ("Overlapping copy"). [`SAME_LENGTHS`] covers
+//!   both sides of the threshold.
 //! - `fixed_<n>` (`SUB_FIXED`): calls an `#[inline(never)]` wrapper around
 //!   `ptr::copy_nonoverlapping` with a compile-time `n`, which LLVM expands
 //!   inline for small `n` (and otherwise lowers to a `memcpy` call). It times
@@ -120,13 +118,9 @@ pub fn data_same(bytes: &[u8]) -> Vec<u8> {
     encode("memcpy", MODE_EXACT, &payload)
 }
 
-/// Lengths of the `same_ptr_<n>` scenarios: at most the inline threshold, so
-/// the copy onto itself is done inline and succeeds.
-pub const SAME_LENGTHS: [usize; 2] = [1, 2];
-
-/// Lengths of the `same_ptr_<n>` [`faults`]: above the inline threshold, so
-/// `memcpy` forwards to `sol_memcpy_`, which rejects `dst == src`.
-pub const SAME_FAULT_LENGTHS: [usize; 3] = [3, 33, 256];
+/// Lengths of the `same_ptr_<n>` scenarios. They include the inline threshold
+/// and the length above it, where `sol_memcpy_` would reject `dst == src`.
+pub const SAME_LENGTHS: [usize; 5] = [1, 2, 3, 33, 256];
 
 /// Dynamic lengths of the `dyn_<n>` scenarios. They include the inline
 /// threshold and the length above it, which a const check enforces.
@@ -142,25 +136,13 @@ const _: () = assert!(
 );
 
 #[cfg(target_arch = "bpf")]
-const _: () = {
-    let t = solana_compiler_builtins::INLINE_MEMCPY_THRESHOLD;
-    let mut i = 0;
-    while i < SAME_LENGTHS.len() {
-        assert!(
-            SAME_LENGTHS[i] <= t,
-            "same_ptr_<n> scenarios must be inline"
-        );
-        i += 1;
-    }
-    let mut i = 0;
-    while i < SAME_FAULT_LENGTHS.len() {
-        assert!(
-            SAME_FAULT_LENGTHS[i] > t,
-            "same_ptr_<n> faults must reach sol_memcpy_"
-        );
-        i += 1;
-    }
-};
+const _: () = assert!(
+    super::mem::straddles(
+        &SAME_LENGTHS,
+        solana_compiler_builtins::INLINE_MEMCPY_THRESHOLD
+    ),
+    "the same_ptr_<n> scenarios must include INLINE_MEMCPY_THRESHOLD - 1, itself and + 1"
+);
 
 #[cfg(not(target_arch = "bpf"))]
 pub fn scenarios() -> Vec<Scenario> {
@@ -178,22 +160,6 @@ pub fn scenarios() -> Vec<Scenario> {
         })
         .chain(same)
         .collect()
-}
-
-/// The `same_ptr_<n>` calls that abort: `src == dst` with `n` above the
-/// inline threshold, which `sol_memcpy_` rejects ("Overlapping copy"). Not
-/// [`scenarios`]: they have no CU and no result. `tests/cu.rs` checks that
-/// each aborts with that error, `xtask extract --verify` that the Lean model
-/// and the reference VM fault alike on the direct call, and `xtask difftest`
-/// that they agree on the whole run.
-#[cfg(not(target_arch = "bpf"))]
-pub fn faults() -> Vec<Scenario> {
-    SAME_FAULT_LENGTHS
-        .map(|n| Scenario {
-            name: name(format!("same_ptr_{n}")),
-            data: data_same(&pattern(n, 200)),
-        })
-        .into()
 }
 
 /// Random length (a quarter of them on the fixed path) and random bytes.
@@ -215,12 +181,8 @@ mod tests {
             names_of(scenarios()),
             expected_names(&[
                 ("dyn_", &[0, 1, 2, 3, 7, 8, 9, 16, 31, 32, 33, 64, 128, 256]),
-                ("same_ptr_", &[1, 2]),
+                ("same_ptr_", &[1, 2, 3, 33, 256]),
             ])
-        );
-        assert_eq!(
-            names_of(faults()),
-            ["same_ptr_256", "same_ptr_3", "same_ptr_33"]
         );
     }
 }

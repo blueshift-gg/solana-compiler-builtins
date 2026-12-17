@@ -73,7 +73,7 @@ difftest:
                   cover every (opcode, edge class) pair of the target (sbpf-lean's
                   conformance/src/coverage.rs)
   --seed S        generator seed (default 1)
-  --builtins      run every builtin scenario (+ memcpy's aborting calls, + F fuzz inputs, default 16) of the harness .so
+  --builtins      run every builtin scenario (+ F fuzz inputs, default 16) of the harness .so
   --regressions   run sbpf-lean's conformance/tests/regressions/**/*.json
   --sbpf-run PATH the model (default: sbpf-run in the sbpf-lean dependency of lean/,
                   .lake/build/bin/sbpf-run there; build it with `cd lean && lake build sbpf-run`)

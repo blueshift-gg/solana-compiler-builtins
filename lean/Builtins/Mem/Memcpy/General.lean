@@ -8,30 +8,27 @@ import Builtins.Correct
 /-!
 # `memcpy` (`src/mem/memcpy.rs`)
 
-The shipped bytecode (`Builtins.Generated.Code.memcpy`, 13 slots from the entry `e`) has no loop: `copy_forward` for
+The shipped bytecode (`Builtins.Generated.Code.memcpy`, 15 slots from the entry `e`) has no loop: `copy_forward` for
 `n ≤ INLINE_MEMCPY_THRESHOLD = 2` is straight-line code.
 
 ```
-e+0:  r6 = r1                     e+7:  *(u8 *)(r6 + 1) = w1
-e+1:  if r3 > 2 goto e+9          e+8:  goto e+11
-e+2:  if r3 == 0 goto e+11        e+9:  r1 = r6
-e+3:  w1 = *(u8 *)(r2 + 0)        e+10: call sol_memcpy_
-e+4:  *(u8 *)(r6 + 0) = w1        e+11: r0 = r6
-e+5:  if r3 != 2 goto e+11        e+12: exit
-e+6:  w1 = *(u8 *)(r2 + 1)
+e+0:  r0 = r1                     e+8:  *(u8 *)(r0 + 1) = w1
+e+1:  if r2 == r0 goto e+14       e+9:  goto e+14
+e+2:  if r3 > 2 goto e+10         e+10: r6 = r0
+e+3:  if r3 == 0 goto e+14        e+11: r1 = r6
+e+4:  w1 = *(u8 *)(r2 + 0)        e+12: call sol_memcpy_
+e+5:  *(u8 *)(r0 + 0) = w1        e+13: r0 = r6
+e+6:  if r3 != 2 goto e+14        e+14: exit
+e+7:  w1 = *(u8 *)(r2 + 1)
 ```
 
-`sol_memcpy_` faults when the ranges overlap (`nonoverlapping`), equal pointers
-included, and `memcpy` forwards every `n > 2` to it. So the spec requires
-`Disjoint dst src n ∨ (dst = src ∧ n ≤ 2)` (`Disjoint` on the unwrapped addresses):
-equal pointers only on the inline path, where they happen to work. That path
-stores `dst` before it reads `src + 1`, so the store must not change that byte:
-for disjoint ranges it is another address, and for `dst = src` the store writes the
-value already there (`src[0]` back to `src[0]`). LLVM's `llvm.memcpy` allows
-`dst == src` for any `n`; for `n > 2` this `memcpy` aborts on it, a documented
-departure (README, CONTRIBUTING).
+`dst = src` returns at once (`e+1`), as LLVM's `llvm.memcpy` allows, so it never reaches
+`sol_memcpy_`, which faults on any overlap (`nonoverlapping`), equal pointers
+included. Any other overlap is the caller's error. So the spec requires
+`Disjoint dst src n ∨ dst = src` (`Disjoint` on the unwrapped addresses).
 
-CU bound (`memcpyCost`): `n > 2`: `e+0, 1, 9, 10, 11, 12` = `6 + memOpCost n`;
+CU bound (`memcpyCost`): `dst = src`: `e+0, 1, 14` = 3; otherwise
+`n > 2`: `e+0, 1, 2, 10, 11, 12, 13, 14` = `8 + memOpCost n`;
 `n = 0`: 5, `n = 1`: 8, `n = 2`: 11, that is `5 + 3 n`. Exact per path.
 
 Every theorem here is about any program `p` that holds the code from a slot `e`
@@ -75,25 +72,25 @@ theorem memcpy_correct_at (p : Program) (e : Nat) (h : Contains p e Generated.Co
 
 Refuted from the run (`Sbpf/NoVacuity.lean`): a wrong byte in the post
 (`memcpy_not_wrong_byte_at`), and one CU less on each path (`memcpy_cu_exact_at` pins every
-path's cost: `memcpy_not_tight_inline_at`, `_sys_at`, and `_same_at`, the inline path with
-`dst = src`, which also shows that the pre's equal-pointer case is reachable).
+path's cost: `memcpy_not_tight_inline_at`, `_sys_at`, and `_same_at`, the early return
+for `dst = src` at `n = 3`, a length that reaches `sol_memcpy_` when the pointers differ).
 
 Allowing any overlap is refuted by a run that faults (`memcpy_not_overlap_at`):
-`memcpy(p, p, 3)` reaches the syscall, which rejects equal pointers as an overlapping
-copy (`Satisfies.refute_fault`). -/
+`memcpy(src + 1, src, 3)` reaches the syscall, which rejects the overlapping copy
+(`Satisfies.refute_fault`). -/
 
 def memcpySpecTightInline : Spec :=
   { memcpySpec with cuBound := fun s =>
       let n := (s.regs 3).toNat
-      if n ≤ 2 then 4 + 3 * n else memcpyCost n }
+      if (s.regs 1 = s.regs 2) then 3 else if n ≤ 2 then 4 + 3 * n else memcpyCost n }
 def memcpySpecTightSys : Spec :=
   { memcpySpec with cuBound := fun s =>
       let n := (s.regs 3).toNat
-      if 2 < n then 5 + memOpCost n else memcpyCost n }
+      if (s.regs 1 = s.regs 2) then 3 else if 2 < n then 7 + memOpCost n else memcpyCost n }
 def memcpySpecTightSame : Spec :=
   { memcpySpec with cuBound := fun s =>
       let n := (s.regs 3).toNat
-      if n ≤ 2 ∧ s.regs 1 = s.regs 2 then 4 + 3 * n else memcpyCost n }
+      if (s.regs 1 = s.regs 2) then 2 else memcpyCost n }
 def memcpySpecOverlap : Spec :=
   { memcpySpec with
     pre := fun s => V3 s ∧ Writable s (s.regs 1) (s.regs 3).toNat ∧ Readable s (s.regs 2) (s.regs 3).toNat ∧
@@ -137,7 +134,7 @@ theorem memcpy_not_tight_inline_at (p : Program) (e : Nat) (h : Contains p e Gen
     (by mem_feasible [memcpyCuSpec, memcpySpec, memcpyCost]) (by mem_feasible [memcpySpecTightInline, memcpyCost])
     (fun _ h => h) (by mem_feasible [memcpySpec, memcpyCost, memcpySpecTightInline])
 
-/-- `n = 3`, disjoint (the syscall): 16 CUs. -/
+/-- `n = 3`, disjoint (the syscall): 18 CUs. -/
 theorem memcpy_not_tight_sys_at (p : Program) (e : Nat) (h : Contains p e Generated.Code.memcpy) :
     ¬ Satisfies p e memcpySpecTightSys :=
   (memcpy_cu_exact_at p e h).refute_cu (memcpyWitness e 0x300000000 3) (by mem_feasible [memcpySpec, V3, Disjoint])
@@ -145,26 +142,26 @@ theorem memcpy_not_tight_sys_at (p : Program) (e : Nat) (h : Contains p e Genera
     (by mem_feasible [memcpyCuSpec, memcpySpec, memcpyCost]) (by mem_feasible [memcpySpecTightSys, memcpyCost])
     (fun _ h => h) (by mem_feasible [memcpySpec, memcpyCost, memcpySpecTightSys])
 
-/-- `n = 2`, `dst = src` (inline): 11 CUs. -/
+/-- `n = 3`, `dst = src` (the early return): 3 CUs. -/
 theorem memcpy_not_tight_same_at (p : Program) (e : Nat) (h : Contains p e Generated.Code.memcpy) :
     ¬ Satisfies p e memcpySpecTightSame :=
-  (memcpy_cu_exact_at p e h).refute_cu (memcpyWitness e 0x300000010 2) (by mem_feasible [memcpySpec, V3, Disjoint])
+  (memcpy_cu_exact_at p e h).refute_cu (memcpyWitness e 0x300000010 3) (by mem_feasible [memcpySpec, V3, Disjoint])
     ⟨by mem_feasible [memcpySpec, V3, Disjoint], by simp [memEntry]⟩ rfl (by simp [memEntry])
     (by mem_feasible [memcpyCuSpec, memcpySpec, memcpyCost]) (by mem_feasible [memcpySpecTightSame, memcpyCost])
     (fun _ h => h) (by mem_feasible [memcpySpec, memcpyCost, memcpySpecTightSame])
 
-/-- `memcpy(p, p, 3)` on the code alone faults in the syscall. -/
+/-- `memcpy(src + 1, src, 3)` on the code alone faults in the syscall. -/
 theorem memcpy_overlap_faults_local :
-    (runRet Generated.Code.memcpy.prog 20 (memcpyWitness 0 0x300000010 3)).faultOf = some .syscall := by
+    (runRet Generated.Code.memcpy.prog 20 (memcpyWitness 0 0x300000011 3)).faultOf = some .syscall := by
   rw [runRet, runDepth_eq_runDepthV]; decide +kernel
 
-/-- `memcpy(p, p, 3)` faults: for `n > 2` the bytecode calls `sol_memcpy_`, which
-rejects equal pointers as an overlapping copy. So the pre cannot allow overlap. -/
+/-- `memcpy(src + 1, src, 3)` faults: for `n > 2` and `dst ≠ src` the bytecode calls
+`sol_memcpy_`, which rejects the overlapping copy. So the pre cannot allow overlap. -/
 theorem memcpy_not_overlap_at (p : Program) (e : Nat) (h : Contains p e Generated.Code.memcpy) :
     ¬ Satisfies p e memcpySpecOverlap :=
-  Satisfies.refute_fault (memcpyWitness e 0x300000010 3) (by mem_feasible [memcpySpecOverlap, V3])
+  Satisfies.refute_fault (memcpyWitness e 0x300000011 3) (by mem_feasible [memcpySpecOverlap, V3])
     rfl (by simp [memEntry]) (by mem_feasible [memcpySpecOverlap, memcpySpec, memcpyCost]) (n := 20)
-    (runRet_at_leaf (s := memcpyWitness 0 0x300000010 3) memcpy_leaf h rfl (by simp [memEntry]) rfl
+    (runRet_at_leaf (s := memcpyWitness 0 0x300000011 3) memcpy_leaf h rfl (by simp [memEntry]) rfl
       memcpy_overlap_faults_local trivial)
 
 end Builtins.Mem

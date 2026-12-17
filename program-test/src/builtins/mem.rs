@@ -25,7 +25,7 @@ pub const SUB_DYN: u8 = 0;
 /// Sub-mode: call the compile-time-`n` intrinsic wrapper.
 pub const SUB_FIXED: u8 = 1;
 /// Sub-mode (`memcpy` only): as [`SUB_DYN`], with the source pointer equal
-/// to the destination (aborts for `n` above the inline threshold).
+/// to the destination.
 pub const SUB_SAME: u8 = 2;
 
 /// The `n` of the `fixed_<n>` scenarios.
