@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+## 0.4.0
+
 ### Fixed
 
 - `__divdf3` returned ±0 instead of ±`f64::MIN_POSITIVE` when a subnormal quotient rounds up to the smallest normal (for example `f64::from_bits(0x001f_ffff_ffff_ffff) / 2.0`). It affects every release, v0.1.0 through v0.3.0. The rounding tail masked the significand for every result, which dropped the carry into the exponent field; it now adds the rounded significand to the biased exponent, so the carry lands in the exponent. The `round_up_to_min_positive` scenario pins the example.
@@ -47,5 +49,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The CU-tightness proofs of `__udivti3`, `__umodti3`, `__adddf3`, `__subdf3`, `__muldf3` and `__divdf3` run the worst input in the kernel (it runs out of CUs one below the bound) instead of checking pasted machine states symbolically; the exact-cost witness theorems (`*.Worst.cu`, `subdf3_cu`) and `proof-aid states` are gone, the bound refutations are unchanged.
 - `__divdf3` is about 8× cheaper: the normal-operand case drops from 880 to 108 CU. See [docs/perf/divdf3.md](docs/perf/divdf3.md).
 - Each builtin has its own source file under `src/{mem,int,float}/`.
+- `memcpy` returns immediately when the source and destination pointers are equal.
 - The sBPF v3 Lean model, the proof framework (triples, the VC generator, the no-vacuity lemmas), `sbpf-run`, the generic differential tester with its regression cases, and `docs/sbpf-v3-semantics.md` moved to a separate repository, [sbpf-lean](https://github.com/blueshift-gg/sbpf-lean), which `lean/` and `xtask` now depend on. The builtin proofs and the builtin-specific tooling stay here.
 - The `INLINE_*_THRESHOLD` constants (`INLINE_MEMCMP_THRESHOLD`, `INLINE_MEMCPY_THRESHOLD`, `INLINE_MEMMOVE_FORWARD_THRESHOLD`, `INLINE_MEMMOVE_BACKWARD_THRESHOLD`, `INLINE_MEMSET_THRESHOLD`) are now `pub` at the crate root (bpf only) so the test harness can read them. They are `#[doc(hidden)]` and not part of the stable API: their values and names may change in any release.
